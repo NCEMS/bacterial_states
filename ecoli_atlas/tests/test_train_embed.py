@@ -905,7 +905,8 @@ def test_phase_order_term_follows_time_along_the_fitted_series(atlas_files, tmp_
     # blocks of 6 / 12 / 4: with a 6-d phase block the score has no reason to follow time without the term. A 1-d block
     # already orders 0.8 of the synthetic pairs without it (as on the atlas, where one dimension follows time best)
     hp = HParams(enc_width=32, dec_width=32, block_width=16, res_dim=4, block_dims={"phase": 6, "medium": 12, "lab_strain": 4})
-    off = TrainConfig(seed=3, test_frac=0.2, n_candidates=50, epochs=2, block_epochs=80, batch=40, hparams=hp)
+    off = TrainConfig(seed=3, test_frac=0.2, n_candidates=50, epochs=2, block_epochs=80, batch=40, hparams=hp,
+                      phase_order_weight=0.0)
     on = TrainConfig(**{**off.to_dict(), "hparams": hp, "phase_order_weight": 1.0})
     order_on, order_off = {}, {}
     for direction in (1, -1):
@@ -981,6 +982,7 @@ def test_dna_penalty(atlas_files, tmp_path):
     assert "dna_r2" in hist.columns and hist["dna_r2"].notna().any()
     # the penalty is the default; without replicate groups it is left out, and the manifest says so
     assert TrainConfig().dna_penalty_w == 1.0
+    assert TrainConfig().phase_order_weight == 1.0                            # the shipped model's settings are the defaults
     assert main(["train", "--counts", str(atlas_files["counts"]), "--metadata", str(atlas_files["metadata"]), "--qc", str(qp),
                  "--features", str(atlas_files["features"]), "--out", str(tmp_path / "x"), "--epochs", "1", "--device", "cpu"]) == 0
     mx = json.loads((tmp_path / "x" / "manifest.json").read_text())

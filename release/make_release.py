@@ -12,7 +12,8 @@ Bundles (paths relative to --root; the name in the archive is what the download 
                                      its NCBI GenBank flat file, for breseq)
                                      unpacked into the inGEST resources directory
   ecoli_atlas_training_data_<v>.tar.gz   atlas_data/ -> the training tables, the metadata with its GEO text and
-                                     evidence, and the genes called missing per sample; unpacked into atlas_data/
+                                     evidence, the genes called missing per sample and the shipped model's split;
+                                     unpacked into atlas_data/
   ecoli_atlas_models_<v>.tar.gz      outputs/models/ -> models/ (the selected bundle and all seeds); unpacked into
                                      outputs/
 """
@@ -51,6 +52,7 @@ TRAINING_FILES = (                 # (source under --root, name in the archive)
     ("atlas_data/metadata_v2_evidence.tsv", "metadata_v2_evidence.tsv"),
     ("atlas_data/metadata_v2_label_scheme.yaml", "metadata_v2_label_scheme.yaml"),
     ("outputs/models/missing_genes.tsv", "atlas_v2_missing_genes.tsv"),
+    ("outputs/models/splits.csv", "atlas_v2_splits.csv"),          # the shipped split (`train --splits`); not remade by a search
 )
 
 
@@ -105,11 +107,16 @@ def main() -> None:
     ap.add_argument("--root", default=".", help="checkout with resources/, atlas_data/ and outputs/models/ (default: here)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--version", default="v2")
+    ap.add_argument("--only", nargs="+", choices=["core", "training-data", "models"],
+                    help="build only these archives (SHA256SUMS then lists only them)")
     a = ap.parse_args()
     root, out = Path(a.root).resolve(), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     sums = []
+    kinds = {"core": "ecoli_ingest_core_", "training-data": "ecoli_atlas_training_data_", "models": "ecoli_atlas_models_"}
     for name, members in _members(root, a.version).items():
+        if a.only and not any(name.startswith(kinds[k]) for k in a.only):
+            continue
         digest = build(out / name, members)
         size = (out / name).stat().st_size
         unpacked = sum(src.stat().st_size for src, _ in members)

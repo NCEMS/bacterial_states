@@ -6,15 +6,16 @@
 #SBATCH --mem=48G
 #SBATCH --time=04:00:00
 #SBATCH --output=ecoli_atlas_train_%j.log
-# Train the atlas model on the recounted atlas tables and evaluate it on the held-out studies.
+# Train the atlas model on the recounted atlas tables and evaluate it on the held-out studies. The defaults train the
+# shipped model: the shipped split (atlas_data/atlas_v2_splits.csv), the antisense veto, the time courses of the phase-order
+# term, seeds 1-8 ranked on out-of-fold scores (--cv).
 #
-#   sbatch ecoli_atlas/scripts/slurm_train.sh                       # one model, seed 77
-#   SEEDS=1,2,3,4,5,6,7,8 CV=1 sbatch ecoli_atlas/scripts/slurm_train.sh    # seed sweep ranked on out-of-fold scores
-#   FIT=one-pass OUT=outputs/sweeps/models_one_pass SPLITS=outputs/models/splits.csv sbatch ecoli_atlas/scripts/slurm_train.sh
+#   sbatch ecoli_atlas/scripts/slurm_train.sh                       # the shipped model (8 seeds, --cv)
+#   SEEDS=77 CV=0 sbatch ecoli_atlas/scripts/slurm_train.sh         # one model, seed 77, no folds
+#   FIT=one-pass OUT=outputs/sweeps/models_one_pass sbatch ecoli_atlas/scripts/slurm_train.sh
 #                                                         # another way of fitting, on the same split
 #   MASK=0 OUT=outputs/sweeps/models_unmasked ... sbatch ...  # without the missing-gene calls (zeros of absent genes are fitted)
-#   HPARAMS=work/hpo/study1/best/trial_12.json TIME_SERIES=1 PHASE_ORDER_WEIGHT=1 SEEDS=1,2,3,4,5,6,7,8 CV=1 \
-#     SPLITS=outputs/models/splits.csv OUT=outputs/sweeps/models_hpo_12 sbatch ecoli_atlas/scripts/slurm_train.sh
+#   HPARAMS=work/hpo/study1/best/trial_12.json OUT=outputs/sweeps/models_hpo_12 sbatch ecoli_atlas/scripts/slurm_train.sh
 #                                                         # a point of a `tune` front, with the settings of the current model
 #
 # Run from the repository root. Name an x86 GPU type in --gpus (v100s, v100, a100, l40s): the conda
@@ -41,10 +42,12 @@ python -c "import torch; assert torch.cuda.is_available(), 'CUDA is not availabl
 args=(--counts "$DATA/atlas_v2_counts.tsv" --metadata "$DATA/metadata_v2.tsv" --qc "$DATA/sample_qc.tsv"
       --features "$FEATURES" --out "$OUT" --device cuda --threads "${SLURM_CPUS_PER_TASK:-8}")
 [[ -f "$DATA/atlas_v2_antisense_counts.tsv" ]] && args+=(--antisense "$DATA/atlas_v2_antisense_counts.tsv")   # veto for the missing-gene calls
-SPLITS=${SPLITS:-$OUT/splits.csv}
-[[ -f "$SPLITS" ]] && args+=(--splits "$SPLITS")                     # keep the split the figures were made from
-[[ -n "${SEEDS:-}" ]] && args+=(--seeds "$SEEDS")
-[[ -n "${CV:-}" ]] && args+=(--cv)
+# the shipped split (training-data bundle; = splits.csv of the models bundle); a new split search does not give it back
+SPLITS=${SPLITS:-$DATA/atlas_v2_splits.csv}
+[[ -f "$SPLITS" ]] && args+=(--splits "$SPLITS")
+SEEDS=${SEEDS:-1,2,3,4,5,6,7,8}
+[[ "$SEEDS" == *,* ]] && args+=(--seeds "$SEEDS") || args+=(--seed "$SEEDS")
+[[ "${CV:-1}" == 1 ]] && args+=(--cv)                                # seeds ranked on out-of-fold scores (CV=0: off)
 [[ -n "${EPOCHS:-}" ]] && args+=(--epochs "$EPOCHS")
 [[ -n "${PHASE_HEAD:-}" ]] && args+=(--phase-head "$PHASE_HEAD")     # binary (default) or ordinal
 [[ "${DNA_DECODER:-0}" == 1 ]] && args+=(--dna-decoder)               # genomic-DNA term in the expected counts (off by default)
@@ -53,6 +56,6 @@ SPLITS=${SPLITS:-$OUT/splits.csv}
 [[ "${MASK:-1}" == 0 ]] && args+=(--no-mask-missing)                  # MASK=0: genes a strain lacks stay measured zeros
 [[ -n "${FIT:-}" ]] && args+=(--fit "$FIT")                           # two-stage (default), one-pass or unstructured
 [[ -n "${HPARAMS:-}" ]] && args+=(--hparams "$HPARAMS")               # network sizes, loss weights, epochs (best/trial_<n>.json of `tune`)
-[[ "${TIME_SERIES:-0}" == 1 ]] && args+=(--time-series "$DATA/time_courses.tsv")   # time pairs of the phase-order term
-[[ -n "${PHASE_ORDER_WEIGHT:-}" ]] && args+=(--phase-order-weight "$PHASE_ORDER_WEIGHT")
+[[ "${TIME_SERIES:-1}" == 1 && -f "$DATA/time_courses.tsv" ]] && args+=(--time-series "$DATA/time_courses.tsv")   # time pairs of the phase-order term (TIME_SERIES=0: levels only)
+[[ -n "${PHASE_ORDER_WEIGHT:-}" ]] && args+=(--phase-order-weight "$PHASE_ORDER_WEIGHT")   # default 1 (0 = off)
 python -m ecoli_atlas.cli train "${args[@]}"

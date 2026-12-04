@@ -41,10 +41,11 @@ ENV_DATA_ROOT = "BS_DATA_ROOT"
 BUNDLES = {
     "training-data": {
         "url": f"{RELEASE_URL}/ecoli_atlas_training_data_{ATLAS_DATA_VERSION}.tar.gz",
-        "sha256": "2d1fa16677f2fec09b2d316021b1024188270c5f6d09b3f331db2a503dd03443",
+        "sha256": "8fd6e7abb1125dd48396b4087113d9259ec629bf0c29daadc7e35077c10b1aab",
         "size": "100 MB download, 301 MB unpacked",
         "contents": ["atlas_v2_counts.tsv", "atlas_v2_antisense_counts.tsv", "metadata_v2.tsv", "sample_qc.tsv",
                      "time_courses.tsv", "atlas_v2_missing_genes.tsv (genes called missing, per sample)",
+                     "atlas_v2_splits.csv (the shipped model's split, for train --splits)",
                      "metadata_v2_studies.tsv, metadata_v2_sample_text.tsv (GEO text)",
                      "metadata_v2_evidence.tsv (the text behind each label)", "metadata_v2_label_scheme.yaml"],
         "subdir": "atlas_data",

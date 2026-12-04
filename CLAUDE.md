@@ -53,7 +53,7 @@ the per-file checksums of the core bundle are in `resources.manifest.tsv`, the a
 download as the GFF the counting annotation is built from; not used by the workflow, it is the breseq reference of
 `examples/atlas_lab_strain_exponential_LB_comparison`; added to the `resources-v2` core asset on 2026-11-28); training-data = the `atlas_v2_*` tables,
 `metadata_v2*` with its GEO text and evidence, `sample_qc.tsv`, `time_courses.tsv`, `atlas_v2_missing_genes.tsv`
-(= `outputs/models/missing_genes.tsv`); models = `outputs/models/` with every seed. `resources-v1` (built in
+(= `outputs/models/missing_genes.tsv`), `atlas_v2_splits.csv` (= `outputs/models/splits.csv`, the shipped split; added 2026-12-03); models = `outputs/models/` with every seed. `resources-v1` (built in
 `work/release_v1/`) holds the v1 model and the old annotation. The Centrifuge index comes from the Centrifuge
 authors' bucket (`genome-idx.s3.amazonaws.com/centrifuge/`). The Apptainer images are the environment of a major
 version, not of a code release (user decision 2026-11-24, replacing per-release images): `<pkg>_env<id>.sif` in the
@@ -84,10 +84,12 @@ conda activate ecoli_atlas         # torch, sklearn, pandas, matplotlib
 pytest ecoli_atlas/tests                # in ecoli_atlas;  pytest ecoli_ingest/tests in ecoli_ingest
 cd work/experiment3 && ecoli_ingest check && ecoli_ingest run -n        # tutorial run dir
 T="--counts atlas_data/atlas_v2_counts.tsv --metadata atlas_data/metadata_v2.tsv --qc atlas_data/sample_qc.tsv \
-   --features resources/annotation/GCF_000005845.2_ASM584v2_counting_v2.features.tsv"
-ecoli_atlas train $T --out outputs/models --split-only                      # splits.csv only
+   --features resources/annotation/GCF_000005845.2_ASM584v2_counting_v2.features.tsv \
+   --antisense atlas_data/atlas_v2_antisense_counts.tsv --time-series atlas_data/time_courses.tsv"
 ecoli_atlas figures --metadata atlas_data/metadata_v2.tsv --splits outputs/models --out examples/atlas_model_figures/figures
-ecoli_atlas train $T --out outputs/models --splits outputs/models/splits.csv --device cpu --threads 8
+# the shipped model (= sbatch ecoli_atlas/scripts/slurm_train.sh with its defaults); never --split-only into outputs/models:
+# the shipped split is the 2026-11-21 search plus GSE271069 moved to TEST, and a new search does not give it back
+ecoli_atlas train $T --out outputs/models --splits atlas_data/atlas_v2_splits.csv --seeds 1,2,3,4,5,6,7,8 --cv --device cuda
 ```
 
 Temporary files go in the session scratchpad or under `work/`, never in the package directories.

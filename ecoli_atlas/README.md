@@ -118,7 +118,7 @@ Both are assets of the GitHub release
 | Bundle | Files | Size |
 |---|---|---|
 | `models` | `models/`: the selected seed (`model.pt`, `preprocessing.pt`, `manifest.json`, `splits.csv`, `evaluation.json`), the atlas it defines (`embedding.tsv`, `predictions.tsv`, `cv_predictions.tsv`, `missing_genes.tsv`), and `seed_1` ... `seed_8` (each a full bundle; `drivers` averages over them) | 312 MB download, 378 MB unpacked |
-| `training-data` | `atlas_v2_counts.tsv`, `atlas_v2_antisense_counts.tsv` (sense and antisense counts, inGEST feature ids x GSM), `metadata_v2.tsv` (labels per sample, with replicate groups), `sample_qc.tsv` (QC values; `in_model` = the model's samples), `time_courses.tsv` (the phase-order term's series), `atlas_v2_missing_genes.tsv` (genes called missing in each sample, `sample` / `feature`), and the metadata's sources: `metadata_v2_studies.tsv` and `metadata_v2_sample_text.tsv` (GEO text), `metadata_v2_evidence.tsv` (the passage behind each label), `metadata_v2_label_scheme.yaml` | 100 MB download, 301 MB unpacked |
+| `training-data` | `atlas_v2_counts.tsv`, `atlas_v2_antisense_counts.tsv` (sense and antisense counts, inGEST feature ids x GSM), `metadata_v2.tsv` (labels per sample, with replicate groups), `sample_qc.tsv` (QC values; `in_model` = the model's samples), `time_courses.tsv` (the phase-order term's series), `atlas_v2_missing_genes.tsv` (genes called missing in each sample, `sample` / `feature`), `atlas_v2_splits.csv` (the shipped model's split, for `train --splits`), and the metadata's sources: `metadata_v2_studies.tsv` and `metadata_v2_sample_text.tsv` (GEO text), `metadata_v2_evidence.tsv` (the passage behind each label), `metadata_v2_label_scheme.yaml` | 100 MB download, 301 MB unpacked |
 
 `ecoli_atlas download modules` fetches the curated gene modules for `drivers --modules` from their own sites (they are
 not shipped) and builds `atlas_data/modules/modules.tsv`; see [Curated gene modules](#curated-gene-modules).
@@ -182,15 +182,16 @@ least 200,000 reads on CDS features and a genomic-DNA estimate of at most 10%.
 
 ```bash
 T="--counts atlas_data/atlas_v2_counts.tsv --metadata atlas_data/metadata_v2.tsv --qc atlas_data/sample_qc.tsv \
-   --features resources/annotation/GCF_000005845.2_ASM584v2_counting_v2.features.tsv"
+   --features resources/annotation/GCF_000005845.2_ASM584v2_counting_v2.features.tsv \
+   --antisense atlas_data/atlas_v2_antisense_counts.tsv --time-series atlas_data/time_courses.tsv"
 
-# the study split only (splits.csv), then the figures of the data
-ecoli_atlas train $T --out outputs/models --split-only
+# the shipped model: its split (training-data bundle), 8 seeds ranked on out-of-fold scores
+ecoli_atlas train $T --out outputs/models --splits atlas_data/atlas_v2_splits.csv --seeds 1,2,3,4,5,6,7,8 --cv [--device cuda]
+ecoli_atlas train $T --out work/one_model --splits atlas_data/atlas_v2_splits.csv      # one model, seed 77
+
+# a new study split only (splits.csv), then the figures of the data
+ecoli_atlas train $T --out work/new_split --split-only
 ecoli_atlas figures --metadata atlas_data/metadata_v2.tsv --splits outputs/models --out examples/atlas_model_figures/figures
-
-# train on that split and evaluate on the held-out studies
-ecoli_atlas train $T --out outputs/models --splits outputs/models/splits.csv [--device cuda]
-ecoli_atlas train $T --out outputs/models --splits outputs/models/splits.csv --seeds 1,2,3,4 --cv
 
 # evaluate a bundle again; embed new samples
 ecoli_atlas evaluate $T --models outputs/models --out work/evaluation
@@ -272,8 +273,9 @@ further along the growth curve than sample i:
 
 Pairs are only made within a study or a series, never across studies, and only among the
 samples a fit uses (folds included). Each step draws `phase_order_batch` (256) pairs so that every
-(source, study) group counts the same. Weight 0 (the default) is the model without the term; then
-the table changes nothing. The manifest records the weight and the pairs (`phase_order_term`).
+(source, study) group counts the same. Weight 1 is the default and the shipped model's; weight 0 is the
+model without the term, and then the table changes nothing. `train` and `tune` warn when the term is on without
+`--time-series` (the term then has the phase levels only), and when `--antisense` is not given. The manifest records the weight and the pairs (`phase_order_term`).
 With `--time-series` the evaluation also reports `series_order` (TEST, withheld and training
 studies) and, with `--cv`, `cv_series_order`: along every series of 3 or more samples, the share of
 time pairs whose phase score is in time order, and the Spearman correlation, as means over
@@ -303,6 +305,11 @@ equivalent, and it leaves 8 of the 44 TEST studies and 75 of the 302 fold studie
 
 The studies of the examples and case studies (`GSE128997`, `GSE189154`, `GSE271069`, `GSE67402`) are
 always TEST (`config.py`). A study with more than the TEST share of the reference samples stays in the training pool.
+
+The shipped split is data, not something `train` makes again: it is the split search of 2026-11-21 with
+`GSE271069` moved into TEST on 2026-11-22, and a new search (`--split-only`) gives a different split. To train the
+shipped model, give its split as `--splits`: `atlas_data/atlas_v2_splits.csv` of the training-data bundle (the same file
+as `splits.csv` in the models bundle).
 
 All statistics (size-factor reference, z-scores, covariate scaling) come from the reference samples
 of the training pool.

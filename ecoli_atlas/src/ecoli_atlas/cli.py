@@ -241,6 +241,17 @@ def _train_config(args):
     return cfg
 
 
+def _warn_unlike_shipped(args, cfg) -> None:
+    """The shipped model was trained with the antisense table (veto of the missing-gene calls) and the time courses (time
+    pairs of the phase-order term); say so when a fit leaves either out."""
+    if not getattr(args, "antisense", None):
+        _info("warning: no --antisense: the missing-gene calls are made without the antisense veto, unlike the shipped model "
+              "(atlas_data/atlas_v2_antisense_counts.tsv)")
+    if cfg.phase_order_weight > 0 and not getattr(args, "time_series", None):
+        _info("warning: no --time-series: the phase-order term uses phase levels only, unlike the shipped model "
+              "(atlas_data/time_courses.tsv)")
+
+
 def cmd_train(args) -> int:
     import torch
     from .splits import SPLIT_COLUMNS
@@ -255,6 +266,7 @@ def cmd_train(args) -> int:
         from .splits import bucket_labels
         _info(f"wrote {out / 'splits.csv'}: " + ", ".join(f"{k} {v}" for k, v in bucket_labels(splits).value_counts().sort_index().items()))
         return 0
+    _warn_unlike_shipped(args, cfg)
     device = pick_device(args.device)
     seeds = [int(s) for s in args.seeds.split(",")] if args.seeds else [cfg.seed]
     if len(seeds) == 1:
@@ -300,6 +312,7 @@ def cmd_tune(args) -> int:
     if args.threads:
         torch.set_num_threads(args.threads)
     tables, fs, splits = _training_inputs(args, cfg)
+    _warn_unlike_shipped(args, cfg)
     device = pick_device(args.device)
     seeds = tuple(int(s) for s in args.trial_seeds.split(","))
     run_tune(tables, fs, cfg, splits, device, args.out, args.trials, max_total=args.max_total_trials, trial_seeds=seeds,
@@ -1120,9 +1133,10 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--qc-module", action="store_true",
                         help="all technical terms in one module: --gc-offset --gc-scale fixed --dna-decoder --clean-inputs "
                         "--no-encoder-covariates")
-        sp.add_argument("--phase-order-weight", type=float, default=0.0,
-                        help="weight of the phase-order term of the phase block (0 = off): a ranking loss on the phase score over pairs of samples "
-                        "whose order along the growth curve is known, inside a study (phase levels) or a culture series (--time-series)")
+        sp.add_argument("--phase-order-weight", type=float, default=1.0,
+                        help="weight of the phase-order term of the phase block (default 1, as in the shipped model; 0 = off): a ranking "
+                        "loss on the phase score over pairs of samples whose order along the growth curve is known, inside a study "
+                        "(phase levels) or a culture series (--time-series)")
         sp.add_argument("--block-dims", help="sizes of embedding blocks, e.g. phase=6,medium=12,lab_strain=4 or residual=16 (default: 1 per call, "
                         "residual 24; blocks not named keep their size). The bundle records the sizes")
         sp.add_argument("--no-pool", action="store_true", help="do not pool the missing-gene calls over a study's samples of one strain")
