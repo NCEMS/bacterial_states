@@ -11,6 +11,7 @@ or a local file) so the page works offline, or loaded from a CDN (``plotly_js="c
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 from datetime import date
@@ -325,6 +326,99 @@ def neighbours(atlas: np.ndarray, query: np.ndarray, k: int, metric: str = "cosi
     return idx, dist
 
 
+def atlas_neighbours(emb: np.ndarray, study: np.ndarray, k: int, metric: str = "cosine", chunk: int = 512) -> tuple[np.ndarray, np.ndarray]:
+    """The k nearest atlas samples of every atlas sample outside its own study (the rule of `ecoli_atlas
+    neighbors`; a sample is in its own study, so it is never its own neighbour). Rows of fewer than k
+    candidates are padded with index -1."""
+    X = np.asarray(emb, float)
+    n = len(X)
+    if metric == "cosine":
+        X = X / np.maximum(np.linalg.norm(X, axis=1, keepdims=True), 1e-12)
+    elif metric != "euclidean":
+        raise ValueError(f"unknown metric {metric}")
+    sq = (X * X).sum(1)
+    codes = pd.factorize(pd.Series(study))[0]
+    kk = min(k, n)
+    idx = np.full((n, kk), -1, dtype=np.int64)
+    dist = np.full((n, kk), np.inf)
+    for a in range(0, n, chunk):
+        b = min(n, a + chunk)
+        if metric == "cosine":
+            d = 1.0 - X[a:b] @ X.T
+        else:
+            d = np.sqrt(np.maximum(sq[a:b, None] + sq[None, :] - 2.0 * X[a:b] @ X.T, 0.0))
+        d[codes[a:b, None] == codes[None, :]] = np.inf
+        part = np.argpartition(d, kk - 1, axis=1)[:, :kk] if kk < n else np.tile(np.arange(n), (b - a, 1))
+        pd_ = np.take_along_axis(d, part, axis=1)
+        order = np.argsort(pd_, axis=1, kind="stable")
+        part, pd_ = np.take_along_axis(part, order, axis=1), np.take_along_axis(pd_, order, axis=1)
+        ok = np.isfinite(pd_)
+        idx[a:b] = np.where(ok, part, -1)
+        dist[a:b] = np.where(ok, np.maximum(pd_, 0.0), np.inf)
+    return idx, dist
+
+
+REPLICATE_COLUMN = re.compile(r"^(bio(logical)?_?)?(rep|repl|replicate|replicates|rep_?id|replicate_?id)$", re.IGNORECASE)
+
+
+def replicate_groups(gse: pd.Series, cond: pd.Series) -> tuple[np.ndarray, list[str], list[str]]:
+    """Atlas replicate groups: the samples of one study with the same condition (the curated labels that vary
+    within the study). Returns the group of every sample (0..G-1, in order of first appearance), and per group
+    its study and condition."""
+    key = gse.astype(str) + "\u0001" + cond.astype(str)
+    codes, uniq = pd.factorize(key)
+    study = [k.split("\u0001", 1)[0] for k in uniq]
+    condition = [k.split("\u0001", 1)[1] for k in uniq]
+    return codes, study, condition
+
+
+def own_replicate_groups(ids: list, samples: list, sets: list, sheet: pd.DataFrame | None) -> tuple[np.ndarray, list[str]]:
+    """Replicate groups of your samples, per set: samples with the same values in the sample-sheet columns that
+    describe a condition (left out: a replicate column and columns with a different value for every sample, such
+    as accessions or titles); without a sheet, the sample names without their replicate part (``wt_rep2`` -> ``wt``).
+    Returns the group of every sample and the name of every group."""
+    page = pd.Series(range(len(ids)), index=ids)
+    name = {}
+    for s in sets:
+        sub_ids = s["ids"]
+        if sheet is not None:
+            sub = sheet.loc[sub_ids].astype(str)
+            cols = [c for c in sub.columns if not REPLICATE_COLUMN.match(str(c))
+                    and not (len(sub) > 1 and sub[c].nunique() == len(sub) and (sub[c] != "").all())]
+            vary = [c for c in cols if sub[c].nunique() > 1]
+            if "condition" in vary and sub.groupby(vary).ngroups == sub["condition"].nunique():
+                vary = ["condition"]                     # the sheet's own condition column already tells the groups apart
+        else:
+            vary = []
+        for i, smp in zip(sub_ids, s["samples"]):
+            if sheet is not None:
+                label = " · ".join(f"{c}: {sheet.at[i, c] or '–'}" for c in vary) if vary else "all samples"
+            else:
+                label = title_group(str(smp)) or str(smp)
+            name[i] = (f"{s['name']} · " if len(sets) > 1 else "") + label
+    labels = pd.Series([name[i] for i in ids], index=ids)
+    codes, uniq = pd.factorize(labels)
+    return codes, list(uniq)
+
+
+def group_centroids(X: np.ndarray, group: np.ndarray, n_groups: int, metric: str) -> np.ndarray:
+    """The centre of every group in the embedding: the mean of its unit vectors (cosine) or of its vectors."""
+    X = np.asarray(X, float)
+    if metric == "cosine":
+        X = X / np.maximum(np.linalg.norm(X, axis=1, keepdims=True), 1e-12)
+    out = np.zeros((n_groups, X.shape[1]))
+    np.add.at(out, group, X)
+    return out / np.bincount(group, minlength=n_groups)[:, None]
+
+
+def pack_neighbours(idx: np.ndarray, dist: np.ndarray, metric: str) -> dict:
+    """Neighbours as base64 little-endian arrays: index + 1 as uint32 (0 = none), distance x 10^4 as uint16."""
+    dist = np.where(np.isfinite(dist), dist, 0.0)
+    return {"k": int(idx.shape[1]), "metric": metric, "exclude": "same study", "unit": "replicate group",
+            "idx": base64.b64encode((idx + 1).astype("<u4").tobytes()).decode("ascii"),
+            "dist": base64.b64encode(np.clip(np.rint(dist * 1e4), 0, 65535).astype("<u2").tobytes()).decode("ascii")}
+
+
 def load_presets(path: str | Path | None, studies: set, layouts: set, log=print) -> list[dict]:
     if path is None:
         text = resources.files("ecoli_atlas.viewer").joinpath("presets.json").read_text(encoding="utf-8")
@@ -372,7 +466,8 @@ def page_layout(L: dict, layouts: list[dict]) -> dict:
 
 def build_payload(models: str | Path, metadata: str | Path | None = None, studies: str | Path | None = None,
                   sample_text: str | Path | None = None, embeddings: list[str] | None = None, presets: str | Path | None = None,
-                  umap: bool = True, k: int = 10, metric: str = "cosine", seed: int = 77, title: str | None = None,
+                  umap: bool = True, k: int = 25, metric: str = "cosine", seed: int = 77, title: str | None = None,
+                  atlas_k: int = 25,
                   counts: str | Path | None = None, qc: str | Path | None = None, n_pcs: int = 10,
                   modules: str | Path | None = None, time_series: str | Path | None = None,
                   overlay_metadata: list[str] | None = None, overlay_series: str | None = None,
@@ -470,12 +565,25 @@ def build_payload(models: str | Path, metadata: str | Path | None = None, studie
         "sample_text": ({f: stext[f].fillna("").tolist() for f in SAMPLE_TEXT_FIELDS if f in stext.columns}
                         if stext is not None else {}),
     }
+    # replicate groups are the unit of the neighbours: the nearest groups of a group, by the distance between centres
+    group, g_study, g_cond = replicate_groups(gse, cond)
+    payload["replicates"] = {"group": group.tolist(), "study": g_study, "condition": g_cond}
+    centres = group_centroids(emb.to_numpy(float), group, len(g_study), metric)
+    if atlas_k > 0:
+        a_idx, a_dist = atlas_neighbours(centres, np.array(g_study), atlas_k, metric)
+        payload["atlas_neighbors"] = pack_neighbours(a_idx, a_dist, metric)
+        log(f"neighbours: {atlas_k} nearest replicate groups in other studies for each of {len(g_study)} replicate groups "
+            f"of the atlas ({metric}, between group centres)")
     if overlay is not None:
         idx, dist = neighbours(emb.to_numpy(float), overlay[emb.columns].to_numpy(float), k, metric)
+        o_group, o_names = own_replicate_groups(list(overlay.index), overlay_info["sample"].tolist(), overlay_sets, sheet)
+        o_centres = group_centroids(overlay[emb.columns].to_numpy(float), o_group, len(o_names), metric)
+        g_idx, g_dist = neighbours(centres, o_centres, k, metric)
         oc = calls_frame(overlay_probs)
         ov = {"ids": list(overlay.index), "sample": overlay_info["sample"].tolist(), "set": overlay_info["set"].tolist(),
               "neighbors": [[[int(i), round(float(x), 4)] for i, x in zip(ri, rd)] for ri, rd in zip(idx, dist)],
-              "metric": metric, "calls": {}}
+              "metric": metric, "calls": {}, "group": o_group.tolist(), "group_names": o_names,
+              "group_neighbors": [[[int(i), round(float(x), 4)] for i, x in zip(ri, rd)] for ri, rd in zip(g_idx, g_dist)]}
         for h, (neg, pos) in HEADS.items():
             if f"{h}_pred" in oc.columns:
                 ov["calls"][h] = {"call": [None if v is None else str(v) for v in oc[f"{h}_pred"]],

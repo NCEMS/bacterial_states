@@ -17,7 +17,7 @@ window.addEventListener("error", function (e) {
 <header id="bar">
   <div class="brand"><span id="title">__TITLE__</span><span id="subtitle" class="muted"></span></div>
   <div class="controls">
-    <label>Example <select id="preset"><option value="">— choose an example —</option></select></label>
+    <label>Example <select id="preset"><option value="">— none: the whole atlas —</option></select></label>
     <div class="search">
       <input id="search" type="search" placeholder="GSE, GSM or words in a study title" list="search-list" autocomplete="off">
       <datalist id="search-list"></datalist>
@@ -47,12 +47,14 @@ window.addEventListener("error", function (e) {
       <button data-tab="study">Study</button>
       <button data-tab="regulon" hidden>Regulon</button>
       <button data-tab="mine" hidden>Your samples</button>
+      <button data-tab="neighbors" hidden>Neighbors</button>
       <button data-tab="about">About</button>
     </nav>
     <section id="tab-sample" class="tab active"><p class="muted">Hover over a point to see the sample; click it to open it here.</p></section>
     <section id="tab-study" class="tab"><p class="muted">Pick a study with the search box, an example, or the “Show this study” button of a sample.</p></section>
     <section id="tab-regulon" class="tab"></section>
     <section id="tab-mine" class="tab"></section>
+    <section id="tab-neighbors" class="tab"></section>
     <section id="tab-about" class="tab"></section>
   </aside>
 </main>

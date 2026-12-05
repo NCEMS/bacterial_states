@@ -1,4 +1,5 @@
 """`ecoli_atlas view`: the interactive 3-D page of the atlas."""
+import base64
 import json
 import re
 
@@ -9,7 +10,7 @@ import pytest
 from ecoli_atlas.cli import main
 from ecoli_atlas.compare import read_embedding
 from ecoli_atlas.io import read_counts
-from ecoli_atlas.viewer.build import build_payload, encode_field, title_group
+from ecoli_atlas.viewer.build import atlas_neighbours, build_payload, encode_field, group_centroids, own_replicate_groups, title_group
 from ecoli_atlas.viewer.layouts import build_layouts
 
 QUERY = ["GSM0000", "GSM0105", "GSM0300"]
@@ -131,6 +132,28 @@ def test_view_page(trained, atlas_files, text_tables, query_dir, tmp_path):
     assert all(len(n) == 5 for n in ov["neighbors"])
     assert [ids[n[0][0]] for n in ov["neighbors"]] == QUERY
     assert set(ov["calls"]) == {"phase", "medium", "lab_strain"}
+    # replicate groups (study + condition) and their nearest groups in other studies, between group centres
+    rg = p["replicates"]
+    n_groups = len(rg["study"])
+    g = fields["gse"]
+    gs = np.array([g["levels"][v] for v in g["values"]])
+    cv = fields["condition"]
+    conds = np.array([cv["levels"][v] for v in cv["values"]])
+    grp = np.array(rg["group"])
+    assert len(grp) == len(ids) and grp.max() == n_groups - 1
+    assert all(rg["study"][grp[i]] == gs[i] and rg["condition"][grp[i]] == conds[i] for i in range(len(ids)))
+    assert len({(a, b) for a, b in zip(rg["study"], rg["condition"])}) == n_groups
+    an = p["atlas_neighbors"]
+    kk = an["k"]
+    assert kk == min(25, n_groups) and an["metric"] == "cosine" and an["exclude"] == "same study" and an["unit"] == "replicate group"
+    a_idx = np.frombuffer(base64.b64decode(an["idx"]), "<u4").reshape(n_groups, kk).astype(int) - 1
+    a_dist = np.frombuffer(base64.b64decode(an["dist"]), "<u2").reshape(n_groups, kk) / 1e4
+    gstudy = np.array(rg["study"])
+    ok = a_idx >= 0
+    assert ok.any() and not (gstudy[np.where(ok, a_idx, 0)] == gstudy[:, None])[ok].any()
+    assert all((np.diff(a_dist[r][ok[r]]) >= 0).all() for r in range(n_groups))
+    # your samples: replicate groups and their nearest atlas groups
+    assert len(ov["group"]) == len(QUERY) and len(ov["group_neighbors"]) == len(ov["group_names"])
     # QC covariates: composition from the counts, QC from the QC table, as the model computes them
     qcf = p["meta"]["qc_fields"]
     assert {"cov:log_mrna_reads", "cov:log_tRNA_to_mrna", "cov:duplication_rate", "cov:log_substitution_rate", "cov:instrument",
@@ -278,3 +301,35 @@ def test_shipped_presets():
     assert len({p["id"] for p in presets}) == len(presets) >= 11
     assert all({"id", "title", "gse", "layout", "color_by", "caption"} <= set(p) and p["gse"] for p in presets)
     assert any(p["gse"] == ["GSE147611"] for p in presets)
+
+
+def test_atlas_neighbours_leave_out_the_own_study():
+    rng = np.random.default_rng(1)
+    X = rng.normal(size=(40, 6))
+    study = np.repeat(["A", "B", "C", "D"], 10)
+    for metric in ("cosine", "euclidean"):
+        idx, dist = atlas_neighbours(X, study, 5, metric, chunk=7)
+        Y = X / np.linalg.norm(X, axis=1, keepdims=True) if metric == "cosine" else X
+        for i in range(len(X)):
+            d = 1 - Y @ Y[i] if metric == "cosine" else np.linalg.norm(Y - Y[i], axis=1)
+            d[study == study[i]] = np.inf
+            assert list(idx[i]) == list(np.argsort(d, kind="stable")[:5])
+            assert dist[i] == pytest.approx(d[idx[i]])
+    idx, _ = atlas_neighbours(X[:12], study[:12], 5)          # study B has 2 samples: A's samples find 2, B's find 5
+    assert (idx[:10, 2:] == -1).all() and (idx[:10, :2] >= 10).all() and (idx[10:] >= 0).all()
+
+
+def test_own_replicate_groups():
+    ids = ["a1", "a2", "b1", "b2", "c1"]
+    sets = [{"name": "mine", "ids": ids, "samples": ["wt_rep1", "wt_rep2", "ko_rep1", "ko_rep2", "ko_6h"]}]
+    sheet = pd.DataFrame({"time_h": ["3", "3", "3", "3", "6"], "genotype": ["wt", "wt", "ko", "ko", "ko"], "replicate": ["1", "2", "1", "2", "1"],
+                          "accession": ["G1", "G2", "G3", "G4", "G5"], "library": ["x"] * 5}, index=ids)
+    g, names = own_replicate_groups(ids, sets[0]["samples"], sets, sheet)
+    assert list(g) == [0, 0, 1, 1, 2] and names == ["time_h: 3 · genotype: wt", "time_h: 3 · genotype: ko", "time_h: 6 · genotype: ko"]
+    g, names = own_replicate_groups(ids, sets[0]["samples"], sets, sheet.assign(condition=["wt3", "wt3", "ko3", "ko3", "ko6"]))
+    assert names == ["condition: wt3", "condition: ko3", "condition: ko6"]          # the sheet's own condition column names the groups
+    g, names = own_replicate_groups(ids, sets[0]["samples"], sets, None)            # no sheet: names without the replicate part
+    assert list(g) == [0, 0, 1, 1, 2] and names == ["wt", "ko", "ko_6h"]
+    X = np.array([[1.0, 0], [3.0, 0], [0, 2.0], [0, 1.0], [1.0, 1.0]])
+    c = group_centroids(X, np.array([0, 0, 1, 1, 2]), 3, "cosine")
+    assert c[0] == pytest.approx([1, 0]) and c[1] == pytest.approx([0, 1]) and c[2] == pytest.approx([2 ** -0.5] * 2)

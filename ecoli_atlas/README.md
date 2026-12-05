@@ -706,6 +706,7 @@ ecoli_atlas figures $T --models outputs/models --out examples/atlas_model_figure
 | `head_gene_correlates` | `fig_head_gene_correlates`, `head_gene_correlations.{txt,tsv}` | Spearman rho of every gene's expression with each head's probability (the `.txt` lists the top 50 each way, for gene-set enrichment) |
 | `study_leakage` | `fig_study_leakage` | share of a TEST sample's 25 nearest neighbours from its own study, in the z-scored expression and in the embedding |
 | `threshold_curves` | `fig_threshold_curves`, `cv_predictions.tsv` | balanced accuracy against the threshold on the out-of-fold probabilities |
+| `atlas_umap`, `atlas_pca` | `fig_atlas_umap`, `fig_atlas_pca`, `atlas_map.tsv` | every sample of the tables on a UMAP of the embedding (that of `neighbors --umap`: all columns, cosine, 30 neighbours, min_dist 0.3, seed 77; needs umap-learn) and on PC1 against PC2 of the embedding; six panels each: split, the three calls' labels, the phase score, the 10 largest studies |
 
 `figure_metrics.json` holds the numbers of every figure and two checks against the bundle: the
 embedding made from the tables against `embedding.tsv`, and the TEST metrics against the manifest

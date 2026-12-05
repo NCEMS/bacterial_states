@@ -18,7 +18,7 @@ Two independently installable packages in one repo (GitHub `NCEMS/bacterial_stat
   atlas of a bundle), `extract` (atlas studies as an `embed` output, for the tools made for new samples), `neighbors` (atlas studies against the rest of it) and `view` (one self-contained HTML page with an
   interactive 3-D map of a bundle's atlas; `viewer/`, presets in `viewer/presets.json`; optional: `--modules` colours by RegulonDB sets only, all of them
   (`viewer/regulons.py`; user decision 2026-11-25: no iModulons, KEGG or single genes), `--time-series` lines, `--overlay-metadata` sample sheet /
-  `--overlay-series` / `--overlay-counts` for own samples, seed agreement from `seed_<n>/`; check any page change in a real browser: Playwright
+  `--overlay-series` / `--overlay-counts` for own samples, seed agreement from `seed_<n>/`, neighbours between replicate groups (atlas: study + condition, other studies only; own samples: same sample-sheet values) by the distance between group centres (`--atlas-k`, `-k`, default 25; selecting a sample rings its replicates at half tone and the nearest groups' samples in pink; Neighbors tab lists the groups); check any page change in a real browser: Playwright
   Chromium with `--use-angle=swiftshader`, `work/viewer_check/`; the read-based examples write `atlas/atlas_view.html`, `run.sh view`). Everything is on `main`
   (`update-atlas` and `ingest-update` were merged on 2026-11-22). The v1 package is only in the code release
   `v1.0.0`; see "v1 history" at the end.
@@ -172,7 +172,8 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   `in_model` (usable, counted, at least 200,000 reads on CDS features, DNA estimate at most 10%). `ecoli_atlas` uses the
   samples with `in_model` set.
 - Atlas model (`ecoli_atlas/README.md`): features are the inGEST ids; mRNA and other RNAs are
-  inputs and outputs, rRNA and tRNA only covariates; size factors from mRNA. Phase head: `mid_exponential` against `stationary` where `phase2` is set;
+  inputs and outputs, rRNA and tRNA are not used (neither features nor covariates; composition moves with the cells'
+  state); size factors from mRNA. QC covariates (`config.COVARIATES`, 11) enter only the decoder's low-rank linear term. Phase head: `mid_exponential` against `stationary` where `phase2` is set;
   **`late_stationary` has no label and is in no phase evaluation, not even as a check.** The embedding
   has one block per call (phase 1, medium 1, lab strain 1; v1's 6 / 12 / 4 held nothing more, 2026-11-21, `train
   --block-dims`) and a residual of 24, fitted in v1's two stages: block encoders

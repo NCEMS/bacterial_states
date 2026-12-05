@@ -75,11 +75,41 @@
     regCache[key] = out;
     return out;
   }
+  // Replicate groups (the samples of one study with the same curated labels; for your samples, those with the same
+  // values in the sample sheet) are the unit of the neighbours: the nearest groups of a group, by the distance between
+  // group centres in the whole embedding. Atlas groups leave out the groups of their own study.
+  const RG = D.replicates || { group: D.ids.map((_, i) => i), study: D.ids.map((_, i) => val("gse", i)), condition: D.ids.map(() => "") };
+  const groupOf = i => RG.group[i];
+  const groupMembers = RG.study.map(() => []);
+  RG.group.forEach((g, i) => groupMembers[g].push(i));
+  const AN = D.atlas_neighbors || null;
+  let anIdx = null, anDist = null;
+  function groupNeighbors(g) {          // [[atlas group, distance], ...] of atlas group g, nearest first
+    if (!AN) return [];
+    if (!anIdx) {
+      const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let k = 0; k < b.length; k++) u[k] = b.charCodeAt(k); return u.buffer; };
+      anIdx = new Uint32Array(bytes(AN.idx)); anDist = new Uint16Array(bytes(AN.dist));
+    }
+    const out = [];
+    for (let r = 0; r < AN.k; r++) { const v = anIdx[g * AN.k + r]; if (v) out.push([v - 1, anDist[g * AN.k + r] / 1e4]); }
+    return out;
+  }
+  const ownMembers = [];                // your replicate groups -> your sample indices
+  if (OV && OV.group) OV.group.forEach((g, j) => { (ownMembers[g] = ownMembers[g] || []).push(j); });
+  const hasOwnGroups = !!(OV && OV.group_neighbors);
+  // neighbours of the group of a query {kind: "atlas"|"own", g}
+  const nbOfQuery = q => q.kind === "atlas" ? groupNeighbors(q.g) : (OV.group_neighbors[q.g] || []);
+  const queryOf = sel => !sel ? null : sel.kind === "atlas" ? { kind: "atlas", g: groupOf(sel.i) } : (hasOwnGroups ? { kind: "own", g: OV.group[sel.i] } : null);
   const seedsOf = (h, i) => (F[h + "_seed_agreement"] && val(h + "_seed_agreement", i) !== "") ? `${val(h + "_seed_agreement", i)}/${D.meta.n_seeds}` : "";
 
   // studies -> sample indices
   const studySamples = {};
   for (let i = 0; i < N; i++) { const g = gseOf(i); (studySamples[g] = studySamples[g] || []).push(i); }
+  function condNamed(g, c) {           // a condition with the names of the labels it is made of
+    const vary = (D.studies[g] || {}).varying || [], vals = String(c || "").split(" · ");
+    if (!vary.length || vals.length !== vary.length) return esc(c || "–");
+    return vary.map((f, n) => `<span class="muted">${esc(f.replace(/_/g, " "))}:</span> ${vals[n] === "–" ? "<span class='muted'>not given</span>" : esc(vals[n])}`).join(" · ");
+  }
   const idIndex = {};
   D.ids.forEach((s, i) => { idIndex[s] = i; });
 
@@ -101,8 +131,11 @@
     const lines = [`<b>${esc(OV.sample[j])}</b> · your samples: ${esc(OV.set[j])}`];
     Object.keys(OV.calls || {}).forEach(h => { const c = OV.calls[h]; lines.push(`${esc(h.replace("_", " "))}: ${esc(c.call[j])} (p=${fmtP(c.p[j])})`); });
     Object.keys(OVF).slice(0, 5).forEach(c => { const v = ovVal(c, j); if (v !== "") lines.push(`${esc(c.replace(/_/g, " "))}: ${esc(v)}`); });
-    const nb = OV.neighbors[j][0];
-    if (nb) lines.push(`nearest atlas sample: ${esc(D.ids[nb[0]])} (${esc(gseOf(nb[0]))})`);
+    if (hasOwnGroups) {
+      lines.push(`replicate group: ${esc(OV.group_names[OV.group[j]])} (${ownMembers[OV.group[j]].length})`);
+      const nb = OV.group_neighbors[OV.group[j]][0];
+      if (nb) lines.push(`nearest atlas group: ${esc(RG.study[nb[0]])} · ${esc(RG.condition[nb[0]] || "–")}`);
+    }
     ovHover.push(lines.join("<br>"));
   }
 
@@ -122,8 +155,10 @@
     cols: {},                        // layout name -> the three columns drawn (layouts with selectable columns)
     regulon: null,                   // index of the regulon set that colours the map
     lines: true,                     // time courses as lines
-    ovColor: null,                   // your samples coloured by a sheet column or "call:<head>"; null = by set
-    rotate: false
+    ovColor: null,                   // your samples coloured by "set", a sheet column or "call:<head>"; null = as the map
+    rotate: false,
+    nbQuery: null,                   // Neighbors tab: the replicate group asked about, {kind: "atlas"|"own", g}
+    nbHl: null                       // atlas indices ringed from a row of the Neighbors tab
   };
   const colsOf = lay => S.cols[lay.name] || lay.default || [0, 1, 2];
 
@@ -166,7 +201,11 @@
       c[d] = +e.target.value; S.cols[l.name] = c; draw(from); writeHash();
     }));
     fillPcs();
-    col.addEventListener("change", () => { S.color = col.value; if (S.regulon !== null) setRegulon(null, true); else draw(); });
+    col.addEventListener("change", () => {           // the colour menu colours the whole atlas: it leaves an example or study
+      S.color = col.value;
+      if (S.study) { overview(false); if (S.regulon !== null) setRegulon(null, true); return; }
+      if (S.regulon !== null) setRegulon(null, true); else { draw(); if (OV) renderMine(); }
+    });
     // regulons
     $("regulon-box").hidden = !R;
     document.querySelector('.tabs button[data-tab="regulon"]').hidden = !R;
@@ -183,10 +222,12 @@
     $("lines").addEventListener("change", e => { S.lines = e.target.checked; draw(); });
     $("rotate").addEventListener("click", () => setRotate(!S.rotate));
     document.querySelector('.tabs button[data-tab="mine"]').hidden = !OV;
+    document.querySelector('.tabs button[data-tab="neighbors"]').hidden = !OV && !AN;
+    renderNeighbors();
     if (OV) renderMine();
     $("size").addEventListener("input", e => { S.size = +e.target.value; draw(); });
-    $("reset").addEventListener("click", () => { S.study = null; S.selected = null; S.hl = null; S.onlyGroup = null; setCaption(null); draw(); renderSample(); renderStudy(); writeHash(); flyHome(); });
-    pre.addEventListener("change", () => { if (pre.value !== "") applyPreset(D.presets[+pre.value]); });
+    $("reset").addEventListener("click", () => overview(true));
+    pre.addEventListener("change", () => { if (pre.value !== "") applyPreset(D.presets[+pre.value]); else overview(false); });
     $("search").addEventListener("keydown", e => { if (e.key === "Enter") search($("search").value); });
     $("search").addEventListener("change", e => { if (D.studies[e.target.value.trim()]) search(e.target.value); });
     document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
@@ -216,8 +257,20 @@
     S.caption = p;
     if (!p) { c.hidden = true; $("preset").value = ""; return; }
     c.hidden = false;
-    c.innerHTML = `<b>${esc(p.title)}</b>${esc(p.caption || "")}<button id="cap-close">close</button>`;
-    $("cap-close").addEventListener("click", () => setCaption(null));
+    c.innerHTML = `<b>${esc(p.title)}</b>${esc(p.caption || "")}<button id="cap-leave" title="back to the whole atlas in the colour menu's colours">leave example</button><button id="cap-close" title="hide this text, stay in the example">hide</button>`;
+    $("cap-close").addEventListener("click", () => { c.hidden = true; });
+    $("cap-leave").addEventListener("click", () => overview(false));
+  }
+
+  function overview(clearSelection) {    // leave the example or study: the whole atlas in the colour menu's colours
+    const was = !!S.study;
+    S.study = null; S.hl = null; S.onlyGroup = null; S.hideOthers = false;
+    if (clearSelection) S.selected = null;
+    setCaption(null);
+    $("color").value = S.color;
+    if (clearSelection) S.nbQuery = null;
+    draw(); renderSample(); renderStudy(); if (OV) renderMine(); renderNeighbors(); writeHash();
+    if (was || clearSelection) flyHome();
   }
 
   function applyPreset(p) {
@@ -272,7 +325,7 @@
     else if (!opts.includes(S.studyColor)) S.studyColor = "condition";
     else if (!colorBy) S.studyColor = defaultStudyColor(gses);
     if (!keepSelection) S.selected = null;
-    draw(); renderStudy(); if (!keepSelection) renderSample();
+    draw(); renderStudy(); if (!keepSelection) renderSample(); if (OV) renderMine(); renderNeighbors();
     showTab("study"); writeHash();
     flyTo(studyIndices(gses).filter(visible));
   }
@@ -303,6 +356,9 @@
     keep.forEach((k, n) => groups.push({ name: k, color: PALETTE[n % PALETTE.length], idx: by.get(k) }));
     if (rest.length) groups.push({ name: `other (${rest.length} values)`, color: OTHER, idx: [].concat(...rest.map(k => by.get(k))) });
     if (by.has(null)) groups.push({ name: "not given", color: MISSING, idx: by.get(null) });
+    mapCats = {};
+    keep.forEach((k, n) => { mapCats[k] = PALETTE[n % PALETTE.length]; });
+    rest.forEach(k => { mapCats[k] = OTHER; });
     return groups;
   }
 
@@ -339,10 +395,13 @@
     const f = F[field];
     const have = idx.filter(i => f.values[i] != null), miss = idx.filter(i => f.values[i] == null);
     const isP = field.startsWith("p_");
+    let lo = Infinity, hi = -Infinity;
+    have.forEach(i => { const v = f.values[i]; if (v < lo) lo = v; if (v > hi) hi = v; });
+    if (isP) { lo = 0; hi = 1; } else if (!(lo < hi)) { lo = (lo === Infinity ? 0 : lo) - 0.5; hi = lo + 1; }
+    mapScale = { colorscale: isP ? "RdBu" : "Viridis", reversescale: isP, cmin: lo, cmax: hi };
     const out = [pointTrace(lay, have, {
       name, showlegend: false,
-      marker: { size, opacity: 0.9, color: have.map(i => f.values[i]), colorscale: isP ? "RdBu" : "Viridis", reversescale: isP,
-        cmin: isP ? 0 : undefined, cmax: isP ? 1 : undefined, colorbar: { title: { text: nice(field), side: "right" }, thickness: 12, len: 0.6 } }
+      marker: Object.assign({ size, opacity: 0.9, color: have.map(i => f.values[i]), colorbar: { title: { text: nice(field), side: "right" }, thickness: 12, len: 0.6 } }, mapScale)
     })];
     if (miss.length) out.push(pointTrace(lay, miss, { name: "not given", marker: { size, color: MISSING, opacity: 0.6 } }));
     return out;
@@ -379,7 +438,27 @@
         return out;
       }
     }
-    const field = S.ovColor;
+    const fol = S.ovColor === null ? ovFollow() : null;
+    ovColors = {};
+    if (fol && fol.get) {                  // as the map: the same field, colours and scale as the atlas samples
+      const have = all.filter(j => fol.get(j) !== ""), rest = all.filter(j => fol.get(j) === "");
+      if (fol.kind === "num" && mapScale) {
+        if (have.length) out.push(base(have, `your samples: ${fol.label} (${have.length})`, Object.assign({ color: have.map(j => Number(fol.get(j))), showscale: false }, mapScale)));
+      } else {
+        const by = new Map();
+        have.forEach(j => { const k = String(fol.get(j)); if (!by.has(k)) by.set(k, []); by.get(k).push(j); });
+        const used = new Set(Object.values(mapCats || {}));
+        const spare = PALETTE.filter(c => !used.has(c));
+        [...by.keys()].sort(natural).forEach(k => {
+          const color = (mapCats && mapCats[k]) || spare.shift() || hashColor(k);
+          ovColors[k] = color;
+          out.push(base(by.get(k), `your samples: ${k}${fol.note ? " (" + fol.note + ")" : ""} (${by.get(k).length})`, { color }));
+        });
+      }
+      if (rest.length) { ovColors["not given"] = MISSING; out.push(base(rest, `your samples: no ${fol.label} (${rest.length})`, { color: MISSING })); }
+      return out;
+    }
+    const field = S.ovColor === "set" || S.ovColor === null ? null : S.ovColor;
     if (field && OVF[field] && OVF[field].kind === "num") {
       const have = all.filter(j => ovVal(field, j) !== ""), rest = all.filter(j => ovVal(field, j) === "");
       out.push(base(have, `your samples: ${field} (${have.length})`, { color: have.map(j => ovVal(field, j)), colorscale: "Viridis", showscale: false }));
@@ -389,13 +468,38 @@
     const by = new Map();
     all.forEach(j => { const v = field ? (ovVal(field, j) === "" ? "not given" : String(ovVal(field, j))) : OV.set[j]; if (!by.has(v)) by.set(v, []); by.get(v).push(j); });
     const keys = field ? [...by.keys()].sort(natural) : [...by.keys()];
-    ovColors = {};
     keys.forEach((k, n) => {
       const color = k === "not given" && field ? MISSING : (keys.length <= OVERLAY.length ? OVERLAY[n] : PALETTE[n % PALETTE.length]);
       ovColors[k] = color;
-      out.push(base(by.get(k), `your samples: ${k} (${by.get(k).length})`, { color }));
+      out.push(base(by.get(k), `your samples: ${k}${fol && !field ? " (no " + fol.label + " for them)" : ""} (${by.get(k).length})`, { color }));
     });
     return out;
+  }
+
+  // The field of the map that your samples follow: {label, kind, get(j) -> value or '', note}; get = null when
+  // your samples have no such value (they keep their set colours). Model fields come from the calls of your
+  // samples, curated fields from a column of your sample sheet with the same name.
+  function ovFollow() {
+    const field = S.study ? S.studyColor : S.color;
+    if (!field || !F[field]) return null;
+    const label = nice(field), kind = F[field].kind;
+    const asKind = v => (v === "" || v == null) ? "" : (kind === "num" ? (isNaN(Number(v)) ? "" : Number(v)) : String(v));
+    if (["condition", "title_group", "gse", "split"].includes(field)) return { label, get: null };   // only defined for atlas studies
+    for (const h of Object.keys(HEAD_POS)) {
+      const c = (OV.calls || {})[h];
+      if (!c) continue;
+      if (field === h + "_call") return { label, kind: "cat", get: j => c.call[j] || "" };
+      if (field === h + "_label") return { label, kind: "cat", note: "model call", get: j => c.call[j] || "" };
+      if (field === "p_" + HEAD_POS[h]) return { label, kind: "num", get: j => asKind(c.p[j]) };
+      if (field === h + "_seed_agreement") {
+        const a = (OV.seed_agreement || {})[h];
+        return { label, kind: "num", get: a ? (j => asKind(a[j])) : null };
+      }
+    }
+    if (OVF[field]) return { label, kind, get: j => asKind(ovVal(field, j)) };
+    if (field === "n_missing_genes" && OV.n_missing_genes) return { label, kind, get: j => asKind(OV.n_missing_genes[j]) };
+    if (OV.covariates && OV.covariates[field]) return { label, kind, get: j => asKind(OV.covariates[field][j]) };
+    return { label, get: null };
   }
   let ovColors = {};                   // group of your samples -> colour (for the "Your samples" tab)
 
@@ -434,13 +538,14 @@
   }
 
   let groupColors = {};                // study mode: group value -> colour (for the study panel)
+  let mapCats = null, mapScale = null; // the map's colours of this draw: category -> colour, or the numeric scale
 
   function buildTraces() {
     const lay = L[S.layout];
     const traces = [];
     const all = [];
     for (let i = 0; i < N; i++) if (visible(i)) all.push(i);
-    groupColors = {};
+    groupColors = {}; mapCats = null; mapScale = null;
     regNow = S.regulon !== null ? regulonValues(S.regulon) : null;
     if (S.study) {
       const inStudy = new Set(studyIndices(S.study));
@@ -472,16 +577,24 @@
     }
     traces.push(...lineTraces(lay));
     if (OV) traces.push(...overlayTraces(lay));
-    const mark = [];
-    if (S.selected) mark.push(S.selected);
-    if (S.hl !== null) mark.push({ kind: "atlas", i: S.hl });
-    if (S.selected && S.selected.kind === "overlay") OV.neighbors[S.selected.i].forEach(([i]) => mark.push({ kind: "nb", i }));
+    const mark = [], STYLE = {
+      sel: [5, "#000"], hl: [5, "#000"], rep: [4, "rgba(0,0,0,0.38)"], nbgroup: [3, "rgba(230,0,126,0.35)"], nb: [3.4, "#e6007e"] };
+    const q = S.nbQuery;
+    if (q && !S.nbHl) nbOfQuery(q).forEach(([g]) => groupMembers[g].forEach(i => mark.push({ kind: "nbgroup", i })));
+    if (S.nbHl) S.nbHl.forEach(i => mark.push({ kind: "nb", i }));
+    if (S.selected) {
+      const sel = S.selected;
+      if (sel.kind === "atlas") groupMembers[groupOf(sel.i)].forEach(i => { if (i !== sel.i) mark.push({ kind: "rep", i }); });
+      else if (hasOwnGroups) ownMembers[OV.group[sel.i]].forEach(j => { if (j !== sel.i) mark.push({ kind: "rep", i: j, own: true }); });
+      mark.push({ kind: "sel", i: sel.i, own: sel.kind === "overlay" });
+    }
+    if (S.hl !== null) mark.push({ kind: "hl", i: S.hl });
     if (mark.length) {
       const x = [], y = [], z = [], sz = [], col = [];
       mark.forEach(m => {
-        const c = xyz(lay, [m.i], m.kind === "overlay" ? "overlay" : "atlas");
+        const c = xyz(lay, [m.i], m.own ? "overlay" : "atlas");
         x.push(c.x[0]); y.push(c.y[0]); z.push(c.z[0]);
-        sz.push(m.kind === "nb" ? S.size * 3 : S.size * 5); col.push(m.kind === "nb" ? "#e6007e" : "#000");
+        sz.push(S.size * STYLE[m.kind][0]); col.push(STYLE[m.kind][1]);
       });
       traces.push({ type: "scatter3d", mode: "markers", name: "selected", showlegend: false, hoverinfo: "skip", x, y, z,
         marker: { size: sz, symbol: "circle-open", color: col, line: { width: 3, color: col } } });
@@ -628,6 +741,7 @@
 
   function select(sel) {
     S.selected = sel; S.hl = null;
+    if (sel) { S.nbQuery = queryOf(sel); renderNeighbors(); }
     draw(); renderSample(); showTab("sample"); writeHash();
   }
 
@@ -666,6 +780,7 @@
       h += `<tr><td class="k">${esc(c.replace(/_/g, " "))}</td><td>${esc(v)}</td><td class="basis">${esc(b)}</td></tr>`;
     });
     h += `</table>`;
+    h += replicateSection(groupMembers[groupOf(i)], i, k => D.ids[k], k => text("title", k), condNamed(g, RG.condition[groupOf(i)]));
     h += qcTable(n => val(n, i));
     if (D.meta.has_text) {
       h += `<h3>GEO sample record</h3><table>`;
@@ -678,6 +793,32 @@
     }
     el.innerHTML = h;
     $("go-study").addEventListener("click", () => enterStudy([g], null, true));
+    wireReplicateSection(el, "atlas");
+  }
+
+  // the replicate group of a selected sample (its replicates, ringed at half tone) and its nearest groups
+  function replicateSection(members, self, name, title, label) {
+    const others = members.filter(k => k !== self);
+    let h = `<h3>Replicate group <span class="muted">${members.length} sample${members.length === 1 ? "" : "s"}</span></h3><p>${label}</p>`;
+    if (others.length) h += `<table>` + others.map(k => `<tr class="click" data-rep="${k}"><td>${esc(name(k))}</td><td>${esc(title(k))}</td></tr>`).join("") + `</table><p class="muted">ringed at half tone in the plot</p>`;
+    else h += `<p class="muted">No replicates: the group is this sample alone.</p>`;
+    const nb = S.nbQuery ? nbOfQuery(S.nbQuery) : [];
+    if (nb.length) {
+      h += `<h3>Nearest replicate groups</h3><table>` + nb.slice(0, 5).map(([g2, d], r) =>
+        `<tr class="click" data-grp="${g2}"><td>${r + 1}</td><td><b>${esc(RG.study[g2])}</b> ${condNamed(RG.study[g2], RG.condition[g2])}</td><td>${groupMembers[g2].length}</td><td>${d.toFixed(3)}</td></tr>`).join("") +
+        `</table><p class="muted">All ${nb.length} in the <a href="#" id="to-nb">Neighbors</a> tab; their samples are ringed in pink at half tone.</p>`;
+    }
+    return h;
+  }
+  function wireReplicateSection(el, kind) {
+    el.querySelectorAll("tr[data-rep]").forEach(r => r.addEventListener("click", () => select({ kind, i: +r.dataset.rep })));
+    el.querySelectorAll("tr[data-grp]").forEach(r => r.addEventListener("click", () => showGroup(+r.dataset.grp)));
+    if ($("to-nb")) $("to-nb").addEventListener("click", e => { e.preventDefault(); showTab("neighbors"); });
+  }
+  function showGroup(g2) {             // an atlas replicate group shown alone in its study
+    S.nbHl = null;
+    enterStudy([RG.study[g2]], "condition", true);
+    S.onlyGroup = RG.condition[g2]; draw(); renderStudy();
   }
 
   function renderOverlaySample(j) {
@@ -696,18 +837,12 @@
     if (rv) h += `<p><b>${esc(R.sets[S.regulon].name)}</b>: ${rv[j] == null ? "no value" : fmtReg(rv[j])}</p>`;
     if (OV.n_missing_genes) h += `<p class="muted">${OV.n_missing_genes[j]} genes called missing</p>`;
     if (OV.covariates) h += qcTable(n => { const c = OV.covariates[n]; return c ? (c[j] == null ? "" : c[j]) : ""; });
-    h += `<h3>Nearest atlas samples (${esc(OV.metric)} distance, whole embedding)</h3><table><tr><th>#</th><th>sample</th><th>study</th><th>dist</th><th>phase / medium</th></tr>`;
-    OV.neighbors[j].forEach(([i, d], r) => {
-      h += `<tr class="click" data-i="${i}"><td>${r + 1}</td><td>${esc(D.ids[i])}</td><td>${esc(gseOf(i))}</td><td>${d.toFixed(3)}</td><td>${esc(val("growth_phase", i) || val("phase_label", i))} / ${esc(val("base_medium", i) || val("medium_label", i))}</td></tr>`;
-    });
-    h += `</table>`;
-    const studies = {};
-    OV.neighbors[j].forEach(([i]) => { const g = gseOf(i); studies[g] = (studies[g] || 0) + 1; });
-    h += `<h3>Their studies</h3>` + Object.entries(studies).sort((a, b) => b[1] - a[1]).map(([g, n]) =>
-      `<div class="results"><div data-gse="${esc(g)}"><b>${esc(g)}</b> ×${n} ${esc((D.studies[g] || {}).title || "")}</div></div>`).join("");
+    if (hasOwnGroups) {
+      const og = OV.group[j];
+      h += replicateSection(ownMembers[og], j, k => OV.sample[k], () => "", esc(OV.group_names[og]));
+    }
     el.innerHTML = h;
-    el.querySelectorAll("tr[data-i]").forEach(r => r.addEventListener("click", () => select({ kind: "atlas", i: +r.dataset.i })));
-    el.querySelectorAll("[data-gse]").forEach(d => d.addEventListener("click", () => enterStudy([d.dataset.gse], null, true)));
+    wireReplicateSection(el, "overlay");
   }
 
   function studyCard(g) {
@@ -759,7 +894,7 @@
         `</table></div>`;
     });
     el.innerHTML = h;
-    $("study-color").addEventListener("change", e => { S.studyColor = e.target.value; S.onlyGroup = null; draw(); renderStudy(); });
+    $("study-color").addEventListener("change", e => { S.studyColor = e.target.value; S.onlyGroup = null; draw(); renderStudy(); if (OV) renderMine(); });
     $("hide-others").addEventListener("change", e => { S.hideOthers = e.target.checked; draw(); });
     el.querySelectorAll(".group").forEach(gEl => {
       const k = gEl.dataset.k;
@@ -781,7 +916,7 @@
   function setRegulon(k, keepColor) {
     S.regulon = k;
     $("regulon").value = k === null ? "" : R.sets[k].name;
-    draw(); renderRegulon(); renderSample(); if (S.study) renderStudy();
+    draw(); renderRegulon(); renderSample(); if (S.study) renderStudy(); if (OV) renderMine();
     if (k !== null) showTab("regulon");
     writeHash();
   }
@@ -828,24 +963,86 @@
   // ------------------------------------------------------------------ your samples
   function renderMine() {
     const el = $("tab-mine");
-    const opts = [["", "set"]].concat(Object.keys(OVF).map(c => [c, c.replace(/_/g, " ")]), Object.keys(OV.calls || {}).map(k => ["call:" + k, k.replace("_", " ") + " call"]));
+    const fol = ovFollow();
+    const opts = [["", `as the map${fol ? ": " + fol.label : ""}`], ["set", "set"]].concat(Object.keys(OVF).map(c => [c, c.replace(/_/g, " ")]), Object.keys(OV.calls || {}).map(k => ["call:" + k, k.replace("_", " ") + " call"]));
     let h = `<h2>Your samples <span class="muted">${NO}</span></h2>`;
     h += `<div class="row-actions"><label class="muted">colour by <select id="mine-color">` + opts.map(([v, t]) => `<option value="${esc(v)}" ${v === (S.ovColor || "") ? "selected" : ""}>${esc(t)}</option>`).join("") +
       `</select></label><button id="mine-fly">Turn the camera to them</button></div>`;
-    if (!Object.keys(OVF).length) h += `<p class="muted">No sample sheet in this page (build it with --overlay-metadata to colour and group your samples by condition).</p>`;
+    if (S.ovColor === null && S.regulon === null && fol && !fol.get) h += `<p class="muted">Your samples have no ${esc(fol.label)}${Object.keys(OVF).length ? ` (no column “${esc(S.study ? S.studyColor : S.color)}” in your sample sheet)` : ""}, so they keep the colours of their sets. Model calls (phase, medium, lab strain) and their p values always colour them.</p>`;
+    if (!Object.keys(OVF).length) h += `<p class="muted">No sample sheet in this page (build it with --overlay-metadata to colour and group your samples by condition; a column named like a curated field, e.g. growth_phase or strain_name, colours them along with the atlas).</p>`;
     const heads = Object.keys(OV.calls || {});
-    h += `<table><tr><th></th><th>sample</th>${S.ovColor ? `<th>${esc(S.ovColor.replace(/^call:/, "").replace(/_/g, " "))}</th>` : ""}` + heads.map(k => `<th>p(${esc(OV.calls[k].positive)})</th>`).join("") + `</tr>`;
+    const following = S.ovColor === null && fol && fol.get && S.regulon === null;
+    const sheetCol = S.ovColor && S.ovColor !== "set" ? S.ovColor : null;
+    const colName = sheetCol ? sheetCol.replace(/^call:/, "").replace(/_/g, " ") : following ? fol.label : null;
+    h += `<table><tr><th></th><th>sample</th>${colName ? `<th>${esc(colName)}</th>` : ""}` + heads.map(k => `<th>p(${esc(OV.calls[k].positive)})</th>`).join("") + `</tr>`;
     OV.ids.forEach((_, j) => {
-      const g = S.ovColor ? (ovVal(S.ovColor, j) === "" ? "not given" : String(ovVal(S.ovColor, j))) : OV.set[j];
-      h += `<tr class="click" data-j="${j}"><td><span class="swatch" style="background:${ovColors[g] || MISSING}"></span></td><td>${esc(OV.sample[j])}</td>${S.ovColor ? `<td>${esc(g)}</td>` : ""}` +
+      let g = OV.set[j], shown = "";
+      if (sheetCol) { g = ovVal(sheetCol, j) === "" ? "not given" : String(ovVal(sheetCol, j)); shown = g; }
+      else if (following) { const v = fol.get(j); g = v === "" ? "not given" : String(v); shown = fol.kind === "num" && v !== "" ? fmtNum(v) : g; }
+      const sw = following && fol.kind === "num" ? "" : `<span class="swatch" style="background:${ovColors[g] || MISSING}"></span>`;
+      h += `<tr class="click" data-j="${j}"><td>${sw}</td><td>${esc(OV.sample[j])}</td>${colName ? `<td>${esc(shown)}</td>` : ""}` +
         heads.map(k => `<td>${fmtP(OV.calls[k].p[j])}</td>`).join("") + `</tr>`;
     });
     h += `</table>`;
     if ((OV.series || []).length) h += `<p class="muted">${OV.series.length} series joined by lines (the cross marks the last sample of each).</p>`;
     el.innerHTML = h;
     $("mine-color").addEventListener("change", e => { S.ovColor = e.target.value || null; draw(); renderMine(); });
+    renderNeighbors();
     $("mine-fly").addEventListener("click", () => flyTo(OV.ids.map((_, j) => j), "overlay"));
     el.querySelectorAll("tr[data-j]").forEach(r => r.addEventListener("click", () => select({ kind: "overlay", i: +r.dataset.j })));
+  }
+
+  // ------------------------------------------------------------------ neighbors
+  // The nearest replicate groups of one replicate group: that of the selected sample, or one of your groups.
+  function renderNeighbors() {
+    const el = $("tab-neighbors");
+    if (!AN && !hasOwnGroups) return;
+    const q = S.nbQuery;
+    let opts = "";
+    const atlasQ = q && q.kind === "atlas" ? q.g : (S.selected && S.selected.kind === "atlas" ? groupOf(S.selected.i) : null);
+    if (AN && atlasQ !== null) opts += `<option value="a:${atlasQ}">${esc(RG.study[atlasQ])} · ${esc(RG.condition[atlasQ] || "–")} (${groupMembers[atlasQ].length})</option>`;
+    if (hasOwnGroups) opts += `<optgroup label="your replicate groups">` + OV.group_names.map((n, g) => `<option value="o:${g}">${esc(n)} (${ownMembers[g].length})</option>`).join("") + `</optgroup>`;
+    let h = `<h2>Nearest replicate groups</h2>`;
+    if (!q) {
+      h += `<p class="muted">Click a sample: its replicate group (the samples of its study with the same curated labels) is compared with the other replicate groups of the atlas.</p>`;
+      if (hasOwnGroups) h += `<div class="row-actions"><label class="muted">or pick one of your groups <select id="nb-query"><option value=""></option>${opts}</select></label></div>`;
+      el.innerHTML = h;
+      if ($("nb-query")) $("nb-query").addEventListener("change", e => pickQuery(e.target.value));
+      return;
+    }
+    const members = q.kind === "atlas" ? groupMembers[q.g] : ownMembers[q.g];
+    if (hasOwnGroups) h += `<div class="row-actions"><label class="muted">for <select id="nb-query">${opts}</select></label></div>`;
+    if (q.kind === "atlas") {
+      const s0 = D.studies[RG.study[q.g]] || {};
+      h += `<p><b>${esc(RG.study[q.g])}</b> ${condNamed(RG.study[q.g], RG.condition[q.g])}<br><span class="muted">${esc(s0.title || "")} · ${members.length} replicate${members.length === 1 ? "" : "s"}</span></p>`;
+    } else {
+      h += `<p><b>your samples</b> ${esc(OV.group_names[q.g])}<br><span class="muted">${members.length} replicate${members.length === 1 ? "" : "s"}: ${esc(members.map(j => OV.sample[j]).join(", "))}</span></p>`;
+    }
+    const nb = nbOfQuery(q), metric = q.kind === "atlas" ? AN.metric : OV.metric;
+    h += `<p class="muted">Replicate groups compared by the distance between their centres in the whole embedding (${esc(metric)}${q.kind === "atlas" ? "; groups of the same study are left out" : ""}). Hover a group to ring its samples, click it to show it in its study.</p>`;
+    h += `<div class="nb-list">`;
+    nb.forEach(([g2, d], r) => {
+      const st = RG.study[g2], s1 = D.studies[st] || {}, t = s1.title || "", n = groupMembers[g2].length;
+      h += `<div class="nb" data-g="${g2}" title="${esc(st)}: ${esc(t)}">` +
+        `<div class="nb-head"><span class="muted">${r + 1}</span><b>${esc(st)}</b>${F.split ? `<span class="pill">${esc(val("split", groupMembers[g2][0]))}</span>` : ""}` +
+        `<span class="nb-n">${d.toFixed(3)}</span></div>` +
+        `<div class="nb-title">${condNamed(st, RG.condition[g2])}</div>` +
+        `<div class="muted nb-meta">${n} replicate${n === 1 ? "" : "s"} · ${esc(t.length > 90 ? t.slice(0, 87) + "…" : t)}</div></div>`;
+    });
+    h += `</div>`;
+    el.innerHTML = h;
+    if ($("nb-query")) { $("nb-query").value = (q.kind === "atlas" ? "a:" : "o:") + q.g; $("nb-query").addEventListener("change", e => pickQuery(e.target.value)); }
+    el.querySelectorAll(".nb[data-g]").forEach(r => {
+      const g2 = +r.dataset.g;
+      r.addEventListener("mouseenter", () => { S.nbHl = groupMembers[g2]; draw(); });
+      r.addEventListener("mouseleave", () => { S.nbHl = null; draw(); });
+      r.addEventListener("click", () => showGroup(g2));
+    });
+  }
+  function pickQuery(v) {
+    if (!v) return;
+    S.nbQuery = { kind: v[0] === "a" ? "atlas" : "own", g: +v.slice(2) };
+    draw(); renderNeighbors(); if (S.selected) renderSample();
   }
 
   function renderAbout() {
@@ -855,7 +1052,8 @@
     h += `<h3>Layouts</h3><table>` + D.layouts.map(l => `<tr><td class="k">${esc(l.label)}</td><td>${l.axes.slice(0, 3).map(esc).join(" · ")}${l.choose ? ` · … (${l.axes.length} columns; pick any three with X / Y / Z)` : ""}</td></tr>`).join("") + `</table>`;
     h += `<p class="muted">PCA and UMAP are fitted on the atlas samples; your samples are projected onto the same fit. Distances between neighbours are computed in the full embedding, not in the 3-D map.</p>`;
     h += `<h3>Using the map</h3><p>Drag to rotate, scroll to zoom, right-drag to pan. Click a legend entry to hide a group, double-click to show it alone. Click a point to open the sample; “Show this study” draws its study on top of the rest of the atlas, grouped by the labels that differ between its samples. The split filters show training samples, the held-out TEST studies and projected samples (in the atlas but not fitted).</p>`;
-    if (OV) h += `<p>Your samples (${NO}) are drawn as diamonds; clicking one lists its nearest atlas samples. The “Your samples” tab lists them and colours them by a column of your sample sheet.</p>`;
+    if (OV) h += `<p>Your samples (${NO}) are drawn as diamonds; clicking one lists its nearest atlas samples. The “Your samples” tab lists them and colours them by a column of your sample sheet; the “Neighbors” tab lists the atlas replicate groups nearest to each of their replicate groups (samples with the same values in your sample sheet).</p>`;
+    if (AN) h += `<h3>Neighbors</h3><p>Neighbours are found between replicate groups, the samples of one study with the same curated labels: for each group the page holds its ${AN.k} nearest groups in other studies, by the distance between group centres in the whole embedding (${esc(AN.metric)}). Clicking a sample rings its replicates at half tone and the samples of the nearest groups in pink; the “Neighbors” tab lists those groups.</p>`;
     if (R) h += `<h3>Regulons</h3><p>The Regulon box colours the map by the expression of a RegulonDB set (${R.sets.length} sets from ${esc(R.source || "RegulonDB")}): the mean over the set's genes of their log expression, each gene as SDs from its mean over the atlas, minus the sample's median over all genes. Genes a strain lacks are left out for its samples.</p>`;
     if ((D.series || []).length) h += `<h3>Time courses</h3><p>In a study with time courses (${D.series.length} in the atlas) a line joins the samples of each course in their order; a cross marks the last one. “Lines” switches them off.</p>`;
     if (m.n_seeds) h += `<p class="muted">Seeds: the model was fitted ${m.n_seeds} times from different random starts; “seeds that agree” counts the fits that make the same call as the model of this page.</p>`;

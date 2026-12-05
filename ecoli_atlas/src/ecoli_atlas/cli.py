@@ -655,7 +655,7 @@ def cmd_view(args) -> int:
         out = write_view(args.out, plotly_js=args.plotly, log=_info, models=args.models, metadata=args.metadata,
                          studies=args.studies, sample_text=args.sample_text, embeddings=args.embeddings or None,
                          presets=args.presets, umap=not args.no_umap, k=args.k, metric=args.metric, seed=args.seed,
-                         title=args.title, counts=args.counts, qc=args.qc, n_pcs=args.n_pcs, modules=args.modules,
+                         atlas_k=args.atlas_k, title=args.title, counts=args.counts, qc=args.qc, n_pcs=args.n_pcs, modules=args.modules,
                          time_series=args.time_series, overlay_metadata=args.overlay_metadata or None,
                          overlay_series=args.overlay_series, overlay_counts=args.overlay_counts or None)
     except (ValueError, FileNotFoundError) as exc:
@@ -714,6 +714,7 @@ def _model_figures(args, names: list, out: Path, formats: tuple) -> tuple[dict, 
     from .figures.test_eval import fig_head_test_eval, misclassified_table
     from .figures.thresholds import CV_FILE, cv_metrics, fig_threshold_curves, load_cv_predictions
     from .figures.head_scores import fig_head_scores
+    from .figures.atlas_map import fig_atlas_pca, fig_atlas_umap
     ctx, tables, splits = _figure_context(args)
     manifest = ctx.bundle.manifest
     metrics = {"models": str(args.models), "embedding_check": ctx.embedding_check(args.models)}
@@ -746,7 +747,8 @@ def _model_figures(args, names: list, out: Path, formats: tuple) -> tuple[dict, 
             "gsea": lambda: fig_gsea_batch(ctx, out, formats, permutations=args.gsea_permutations, gene_sets=args.gene_sets,
                                            sides=args.gsea_sides or "one", modules=args.modules,
                                            threads=args.threads or 4),
-            "batch_tracking": lambda: fig_batch_tracking(ctx, out, formats, modules=args.modules, x=args.tracking_x)}
+            "batch_tracking": lambda: fig_batch_tracking(ctx, out, formats, modules=args.modules, x=args.tracking_x),
+            "atlas_umap": lambda: fig_atlas_umap(ctx, out, formats), "atlas_pca": lambda: fig_atlas_pca(ctx, out, formats)}
     for name in names:
         try:
             metrics[name] = draw[name]()
@@ -1323,7 +1325,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--plotly", default="auto", metavar="auto|inline|cdn|PATH",
                     help="where plotly.js comes from: inlined from the plotly Python package (auto falls back to the CDN when it "
                          "is not installed), the cdnjs CDN (smaller file, needs a network connection), or a local plotly.min.js")
-    sp.add_argument("-k", type=int, default=10, help="nearest atlas samples listed for each of your samples")
+    sp.add_argument("-k", type=int, default=25, help="nearest atlas replicate groups listed for each replicate group of your samples (default 25)")
+    sp.add_argument("--atlas-k", type=int, default=25,
+                    help="nearest replicate groups in other studies stored for each atlas replicate group (default 25; 0: none)")
     sp.add_argument("--metric", default="cosine", choices=["cosine", "euclidean"])
     sp.add_argument("--seed", type=int, default=77)
     sp.add_argument("--title", help="page title")

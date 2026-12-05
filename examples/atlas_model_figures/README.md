@@ -22,3 +22,4 @@ manifest; both checks pass (embedding within 5e-5 over 7,731 samples).
 | `fig_head_gene_correlates` | genes most correlated with each head's probability |
 | `fig_study_leakage` | share of a TEST sample's 25 neighbours from its own study: 0.18 in the expression, 0.07 in the call blocks, 0.09 in the embedding |
 | `fig_threshold_curves` | balanced accuracy against the threshold, out-of-fold |
+| `fig_atlas_umap`, `fig_atlas_pca` (added 2026-12-03) | the whole atlas (7,731 samples, 428 studies) on a UMAP and on PC1 against PC2 of the embedding, coloured by split, the three calls' labels, the phase score and the 10 largest studies; coordinates in `atlas_map.tsv`. The UMAP separates rich from minimal medium and lab from non-lab strains, with stationary samples at its edges; PC1 and PC2 (35% and 28% of the variance) follow the residual block and separate the labels much less |
