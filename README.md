@@ -109,4 +109,5 @@ project maintainers.
 ## License
 
 MIT License. Copyright (c) 2026 National Synthesis Center for Emergence in the Molecular and
-Cellular Sciences (NCEMS).
+Cellular Sciences (NCEMS). The full text is in `LICENSE` (a copy is in each package
+directory, so that each package carries it when installed or split off).

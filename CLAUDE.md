@@ -133,7 +133,9 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   writes `work/atlas_manifest/{runs,samples,studies}.tsv` from ENA; `atlas_build/prescreen/
   prescreen.py` screens a 200,000-read subsample per sample into `work/prescreen/samples/<GSM>.json`;
   `qc_table.py` keeps `atlas_data/sample_qc.tsv` (`pre_*` prescreen, `full_*` full run, `in_model`).
-  Both tiers are parsed by `qc_metrics.py`. Never run Centrifuge with `--mm` on an index that
+  Both tiers are parsed by `qc_metrics.py`. The workflow's Centrifuge rules classify a random sample of the reads
+  (`centrifuge_max_reads`, default 1,000,000 reads or pairs, 0 = all; `scripts/subsample_fastq.py`, fixed seed, total from
+  the fastp report; user decision 2026-12-05). Never run Centrifuge with `--mm` on an index that
   sits on the network file system (minutes per sample); the prescreen copies it to `/dev/shm`.
   Species check: `species_metrics` (share of genus-resolved Centrifuge reads in Escherichia or
   Shigella, largest other genus), not the workflow's `pct_ecoli` gate, which fails real E. coli
@@ -152,7 +154,10 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   re-running Centrifuge. `keep_alignments: false` makes `_sort.bam` temporary (deleted
   after the QC steps); default is to keep it. The `.gam`, the gzipped trimmed reads and Centrifuge's
   other intermediates (`centrifuge/tmp/`) are always deleted once used. `qc_table.py add-full` turns each record into
-  `full_*` columns (`qc_metrics.RECORD_COLUMNS`). `dna_fraction_est` in the record is the
+  `full_*` columns (`qc_metrics.RECORD_COLUMNS`). `background_share` / `background_share_gc` in the record are the antisense
+  depth of the typical gene as a share of the aligned bases outside rRNA and tRNA genes (user, 2026-12-05: not of everything
+  aligned, which moves with rRNA depletion), without and with the GC bias taken off (`gene_background`;
+  `add-full --bed --genome` adds them to older records from the saved tracks). `dna_fraction_est` in the record is the
   coverage-based estimate (median over bins of the lower strand's depth), calibrated with
   DNA-spiked twins (`atlas_build/twins/make_twins.py`, `work/dna_calibration/`); the antisense fit
   is kept as `dna_fraction_fit` only. `gc_bias` in the record (`gc_bias.py`: GC slope and curvature of the coverage
@@ -173,7 +178,7 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   samples with `in_model` set.
 - Atlas model (`ecoli_atlas/README.md`): features are the inGEST ids; mRNA and other RNAs are
   inputs and outputs, rRNA and tRNA are not used (neither features nor covariates; composition moves with the cells'
-  state); size factors from mRNA. QC covariates (`config.COVARIATES`, 11) enter only the decoder's low-rank linear term. Phase head: `mid_exponential` against `stationary` where `phase2` is set;
+  state); size factors from mRNA. Covariates (`config.COVARIATES`, 12: 11 QC values and the short-feature level made from the counts) enter only the decoder's low-rank linear term. Phase head: `mid_exponential` against `stationary` where `phase2` is set;
   **`late_stationary` has no label and is in no phase evaluation, not even as a check.** The embedding
   has one block per call (phase 1, medium 1, lab strain 1; v1's 6 / 12 / 4 held nothing more, 2026-11-21, `train
   --block-dims`) and a residual of 24, fitted in v1's two stages: block encoders
@@ -264,13 +269,6 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
 
 ## Round-2 backlog
 
-Found while running the examples (2026-11-13), not fixed: (1) input functions list passed samples
-by globbing `checkpoints/passed/*.pass` instead of `checkpoints.qc_passed_samples.get()`, so when
-the QC checkpoint is re-run in a directory that already has pass files, rules planned before it
-(featureCounts, the checkpoint's own inputs) use the old sample list; a second `ecoli_ingest run
--- --forcerun featurecounts_combined` repairs it. (2) Centrifuge takes up to 75 min for 4 GB of
-reads per mate.
-
 Next after the DNA term is settled (user, 2026-11-21): how the QC covariates enter the model. The model is not trained
 without QC (user decision: no hiding of covariates in training), and `embed` refuses samples without QC values (except, on request, a missing GC fit: `embed --fill-missing-gc
 study|atlas`, user decision 2026-11-22, recorded in `gc_filled`) (done
@@ -288,7 +286,7 @@ form and technical effects separable from biology (covariates are near-constant 
 from between-study differences; within one strain and condition the between-study share is still ~4x the null, and the
 measured covariates remove ~0.01-0.02 of it). Order:
 1. BUILT 2026-11-21 (`technical.py`, `reference/feature_gc_counting_v2.tsv`; GC covariates kept at the sample's own values in the
-   swap so GC is not taken off twice). Still to do: the metrics as a report. `embed --corrected-counts` (observed + W (c_ref - c) - GC offset; reference c: paired-end, training means, paired-end
+   swap so GC is not taken off twice). `embed --corrected-counts` (observed + W (c_ref - c) - GC offset; reference c: paired-end, training means, paired-end
    mean fragment sizes, gc_slope = gc_curv = 0) and `--decoded-counts` (denoised), with metrics, on the current model, no
    retraining: between-study share of one reference condition (MG1655 / K-12, mid exponential, aerobic, 37 C, M9 glucose
    and LB) against a shuffled-label null; within-study `phase_lfc` and medium contrasts kept; no gene GC / length trend
@@ -302,10 +300,7 @@ measured covariates remove ~0.01-0.02 of it). Order:
    scale (the gene-level check gave factor 1.05, R2 0.39; `work/gc_bias/`); same idea for fragment size x gene length.
    Preview without fitting: subtracting it from the observed counts removes the per-sample GC trend entirely (corr with
    gc_slope 0.61 -> 0.02; the learned linear term only 0.61 -> 0.35) and keeps within-study LFCs (r 0.9995).
-3. Technical twins (`atlas_build/twins/make_twins.py`; only the DNA variants exist): the ~200-sample set of t36/t50/t75,
-   se, se_t50, d1M, d250k (about 1,400 short inGEST runs, the user submits); in training, an invariance loss that
-   makes a twin pair share z, so the covariate term is identified inside a sample. Truncation does not cover fragment
-   size, depletion kit or prep chemistry.
+3. Technical twins beyond the DNA variants, and an invariance loss on twin pairs: will not be done (user, 2026-12-05).
 4. Replaced 2026-11-22 by the QC covariate module (user decision: no batch correction between studies; study
    clustering within a condition is not explained by the QC covariates, `work/batch_correction/`). Goal: all
    technical variation in one module, so that z carries biology only and true biological replicates agree in the
@@ -339,19 +334,53 @@ measured covariates remove ~0.01-0.02 of it). Order:
    contrasts r 0.80 kept, kNN phase / medium / lab strain 0.78 / 0.89 / 0.86, matched same-study 0.67 -> 0.60, TEST NLL
    6.220 (6.206 without). Open: GC between studies within matched conditions came back to R2 0.15 (0.03 without the
    penalty, 0.30 baseline); within replicates it stays at 0.01.
+   REVISED 2026-12-05 (user decisions; `work/dna_revisit/NOTES.md`, `work/depth_trial/NOTES.md`): the penalty takes named
+   values, `train --replicate-penalty W --penalty-targets a,b` (`config.PENALTY_TARGETS`; manifest `replicate_penalty`;
+   `evaluate` reports every target under `replicate_leakage`). Defaults (2026-12-06): `strand_purity` (made from the strand
+   fractions; what is off the strand is an even layer, genomic DNA, plus reads that lost their strand in proportion to
+   expression, `work/dna_revisit/strand_loss.txt`; it replaces the DNA estimate as the target, the 10% gate stays on
+   `dna_fraction_est`) and `short_feature_level` (computed from the GC-cleaned counts at training: median log2 count of
+   features under 200 bp minus that of CDS genes of 600+ bp; `preprocess.short_feature_level`; it has 0.3 of the penalty weight, `config.PENALTY_WEIGHTS`, user decision 2026-12-06:
+   it moves with growth phase within studies and at the full weight the decoded treatment contrasts fell from r 0.79 to 0.78,
+   while 0.1-0.5 still take it out of z between replicates; `work/dna_revisit/NOTES.md`). Both are also decoder
+   covariates (`config.COVARIATES`, 12: the earlier 11 plus the short-feature level; its feature sets are in the bundle).
+   The decoder covariates alone leave both values in z; the penalty alone leaves the short-feature level between studies
+   (0.57 over all samples, 0.17 with both). The background share (`background_share_gc`) was the DNA target for a day: as a
+   decoder covariate it lowered the decoded phase fold changes on TEST (8/8 seeds), and strand purity does the same work in
+   the penalty; it stays a QC value of the record that the model does not use. The gene-length trend of the counts was the largest technical signal in z between
+   replicates (R2 0.71 without a penalty, 0.45 with the DNA penalty, 0.03 now). Tried and not adopted: gene-body slope,
+   the background share, tRNA ratio (follows growth phase across studies), standalone short RNAs (follow growth phase), and a
+   penalty over the whole covariate panel (user: too much unexplained; `work/c3_panel/`, do not re-propose).
+   Encoder input since 2026-12-05: log2((count + c m_g) / (s + c) + 1), c = `train --input-shrink` 0.03, m_g the gene's
+   typical normalised count (stored in the bundle as `input_mean`; `preprocess.input_log`): thinning deep libraries to
+   250,000 mRNA reads changed 7% of phase and 11% of medium calls before, 2.5% and 4% with it. Tried and not adopted for
+   depth: thinning augmentation (kNN lower, 8x training time), masking low expected counts (phase call worse), the size
+   factor as an encoder input. The depth gate stays at 200,000 CDS reads (user).
+   Between-gene GC trend (reopened and closed by the user on 2026-12-06, left out of the model; do not re-propose;
+   `work/gene_gc/NOTES.md`): a sample's slope and curvature of its counts on the GC of the genes' 300 bp windows
+   (`gc_gene_slope`, `gc_gene_curv`; `preprocess.gene_gc_trend`, fitted on one fixed set of well-expressed CDS genes: a set of
+   "genes with enough reads in the sample" moves with depth and biases the curvature). As penalty targets they leave z
+   (slope 0.41 -> 0.14 over all samples, 0 within replicates) and raise kNN, but the decoded within-study contrasts fall at
+   weight 1; as decoder covariates they over-correct GC in the decoded counts; off the inputs they do little. At weight 0.3
+   or 0.1 the cost is small, but nothing a user receives improves, the trend is partly biology (lower in stationary phase,
+   AT-rich gene classes) and the weight would be chosen on TEST. The code stays, off by default (`train --gene-gc-inputs`,
+   the two names in `--penalty-targets` / `--covariates`, `--penalty-targets NAME:F` for a target's own weight).
+   Closed without a change (user, 2026-12-05; do not re-propose): a gene-level GC normalisation of the encoder inputs (the
+   within-gene fit leaves a gene-level GC trend, 74% between studies, that z carries; taking it off with decoder covariates
+   cost kNN phase), likelihood refinement of the residual block (brings back what the penalty removes), any further depth
+   work, and the counting rule (`-O` with fragments: `docs/counting.md`; the gene-length trend is partly this geometry).
    Study adversary and twins for batch removal are dropped; read-1-only recounts of paired-end libraries could give
    real layout / fragment-size twins for C4.
 5. A nonlinear covariate branch on c alone (kept out of f(z)), only if the replicate measures show it is needed.
 
-Atlas model, second stage: refinement of the missing-gene calls (decoder mean, coverage), corrected counts,
+Atlas model, second stage: corrected counts,
 hyper-parameter search (`tune` BUILT 2026-11-23; study `work/hpo/study1`, 160 trials, run 2026-11-24: the current model is KEPT,
 user decision. The front's small block encoders raised out-of-fold phase AUROC but lost within-study phase order and kNN phase
 (8/8 seeds) with no TEST gain; the best variant (trial 31's residual and decoder with the current blocks and loss weights,
 `outputs/sweeps/models_hpo_31_blocks0_losses0`) gave NLL -0.055 and 13% lower decoded replicate spread, at the cost of a
 same-study rate of 0.345 vs 0.323 and lower kNN lab strain; sweeps in `outputs/sweeps/models_hpo_*`); the re-run of the GSE271069 example from its reads (`examples/GSE271069_*/run.sh ingest`).
-`atlas_build/` cleanup (`combine_counts.sh` assumes the old column layout; `postprocessing/process.py` names the old
-image path), first build and push of both images (then pin their SHA-256), LICENSE file, tutorial-data bundle, a
-Snakefile rule that emits an atlas-ready counts TSV.
+MultiQC report: update its tables and `workflow/scripts/multiqc_config.yaml` (user, 2026-12-05). Known to be out of date: the
+Centrifuge panel's `pattern` names a path the workflow does not write.
 
 ## v1 history
 
