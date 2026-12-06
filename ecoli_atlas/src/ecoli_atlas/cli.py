@@ -230,8 +230,17 @@ def _train_config(args):
         raise SystemExit("--gc-scale applies to the GC term: give --gc-offset too")
     cfg.clean_inputs, cfg.encoder_covariates, cfg.qc_module = args.clean_inputs, args.encoder_covariates, args.qc_module
     cfg.apply_qc_module()
-    cfg.dna_penalty_w = args.dna_penalty
+    cfg.replicate_penalty_w = args.replicate_penalty
+    if args.penalty_targets is not None:
+        named = [n.partition(":") for n in args.penalty_targets.split(",") if n]      # name or name:factor
+        cfg.penalty_targets = tuple(n for n, _, _ in named)
+        cfg.penalty_weights = {n: float(f) for n, _, f in named if f}
     cfg.phase_order_weight = args.phase_order_weight
+    if args.input_shrink is not None:
+        cfg.input_shrink = args.input_shrink
+    cfg.gene_gc_inputs = bool(getattr(args, "gene_gc_inputs", False))
+    if getattr(args, "covariates", None):
+        cfg.covariates = tuple(n for n in args.covariates.split(",") if n)
     if args.block_dims:
         try:
             cfg.hparams = cfg.hparams.with_block_dims(args.block_dims)
@@ -1047,6 +1056,7 @@ def cmd_axes(args) -> int:
 
 # ---------------------------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
+    from .config import PENALTY_TARGETS, PENALTY_WEIGHTS
     from .casestudy import CASE_STUDIES
     from .casestudy.oxygen import OXYGEN_CASE_STUDIES
     from .figures import MODEL_FIGURES
@@ -1128,10 +1138,24 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--encoder-covariates", action=argparse.BooleanOptionalAction, default=False,
                         help="give the technical covariates to the residual encoder too (--no-encoder-covariates, expression only, "
                         "is the default)")
-        sp.add_argument("--dna-penalty", type=float, default=1.0,
-                        help="weight of the genomic-DNA penalty on the residual block (default 1; 0 = off): the R2 of the DNA estimate "
-                        "from the residual within biological replicate groups (metadata_v2 replicate_group), added to the loss; left out "
-                        "when the metadata has no replicate groups")
+        sp.add_argument("--replicate-penalty", type=float, default=1.0, metavar="W",
+                        help="weight of the replicate penalty on the residual block (default 1; 0 = off): for each QC value of "
+                        "--penalty-targets, the R2 of that value from the residual within biological replicate groups (metadata_v2 "
+                        "replicate_group), added to the loss; left out when the metadata has no replicate groups")
+        sp.add_argument("--penalty-targets", metavar="COLUMNS", default=None,
+                        help="QC columns the replicate penalty acts on, comma-separated (default: "
+                        + ",".join(PENALTY_TARGETS) + "); a column the QC table has no values for is left out; short_feature_level is "
+                        "computed from the counts (short features against long genes); NAME:F gives a target F times the weight "
+                        "(default factors: " + ", ".join(f"{k}:{v}" for k, v in PENALTY_WEIGHTS.items()) + "; naming the targets here replaces them)")
+        sp.add_argument("--covariates", metavar="NAMES", default=None,
+                        help="the decoder's covariates, comma-separated (default: config.COVARIATES); for comparisons")
+        sp.add_argument("--gene-gc-inputs", action="store_true",
+                        help="take each sample's between-gene GC trend (gc_gene_slope, gc_gene_curv: its counts against the genes' typical "
+                             "counts on the GC of the genes' 300 bp windows) off the encoder inputs. The two values can also be named in "
+                             "--penalty-targets and --covariates. Off by default")
+        sp.add_argument("--input-shrink", type=float, default=None, metavar="C",
+                        help="encoder input log2((count + C m) / (s + C) + 1), m the gene's typical normalised count: a gene with "
+                        "few reads in a shallow library stays near its typical value (default 0.03; 0 = log2(count / s + 1))")
         sp.add_argument("--qc-module", action="store_true",
                         help="all technical terms in one module: --gc-offset --gc-scale fixed --dna-decoder --clean-inputs "
                         "--no-encoder-covariates")

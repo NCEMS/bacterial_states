@@ -41,9 +41,34 @@ FITS = ("two_stage", "one_pass", "unstructured")
 COVARIATES = ("paired", "fragment_q25", "fragment_q50", "fragment_q75",           # layout, fragment sizes (paired-end)
               "length_q05_r1", "length_q50_r1", "length_q95_r1",                  # read lengths after trimming
               "strand_purity", "log_substitution_rate",
-              "gc_slope", "gc_curv")                                              # GC bias of the coverage inside genes
+              "gc_slope", "gc_curv",                                              # GC bias of the coverage inside genes
+              "short_feature_level")                                              # short features against long genes, from the counts
+# (2026-12-06, user decision: the two values of the replicate penalty, strand purity and the short-feature level, are
+# also covariates of the decoder; the short-feature level is the new one. Bundles made before have the 11 covariates
+# of their manifest.)
 
 
+# Values the replicate penalty acts on (TrainConfig.penalty_targets): QC columns, values made from them (strand_purity),
+# or SHORT_FEATURE_LEVEL, which is computed from the counts (preprocess.short_feature_level). The defaults (user decision
+# 2026-12-06): strand purity (the share of reads on the expected strand: what is off it is genomic DNA, an even layer, and
+# reads that lost their strand, in proportion to expression) and the level of short features against long genes (what
+# differs between replicates in the retention of short RNAs and in the length dependence of the counts)
+# The between-gene GC trend of a sample (optional; preprocess.gene_gc_trend): slope and curvature of its counts on the
+# GC of the genes' 300 bp windows, against the genes' typical counts, with gene length held fixed; what the within-gene
+# GC fit of the coverage leaves. Fitted on one fixed set of CDS genes, those with at least GENE_GC_MIN_EXPECTED reads
+# expected in a library of GENE_GC_DEPTH mRNA reads: a set of "genes with enough reads in this sample" moves with
+# depth and biases the curvature (thinned to 250,000 mRNA reads: +1.6 SD; the fixed set: +0.02; work/gene_gc).
+# Usable as penalty targets (--penalty-targets), decoder covariates (--covariates) and taken off the encoder inputs
+# (TrainConfig.gene_gc_inputs); none of these is a default
+GENE_GC_NAMES = ("gc_gene_slope", "gc_gene_curv")
+GENE_GC_MIN_EXPECTED, GENE_GC_DEPTH = 20.0, 200_000
+SHORT_FEATURE_LEVEL = "short_feature_level"
+PENALTY_TARGETS = ("strand_purity", SHORT_FEATURE_LEVEL)
+# A target's own factor on the penalty weight (a target not named has 1). The short-feature level moves with growth phase
+# within studies: at the full weight the decoded within-study contrasts fall (treatment contrasts r 0.792 -> 0.777), at
+# 0.3 they are kept (0.787) and the value is still out of z between replicates (user decision 2026-12-06)
+PENALTY_WEIGHTS = {SHORT_FEATURE_LEVEL: 0.3}
+SHORT_MAX_LENGTH, LONG_MIN_LENGTH, SHORT_MIN_MEAN_COUNT = 200, 600, 20.0    # the two feature sets of the short-feature level
 GC_SCALES = ("learned", "fixed")     # the scale of the decoder's GC term (TrainConfig.gc_scale)
 
 
@@ -152,6 +177,13 @@ class TrainConfig:
     # shipped model's (user decision 2026-12-03: the default trains what is shipped)
     phase_order_weight: float = 1.0
     phase_order_batch: int = 256     # pairs drawn per step of the phase block
+    # encoder input: log2((count + c m_g) / (s + c) + 1), m_g the gene's typical normalised count (preprocess.input_log;
+    # stored in the bundle). c = 0: log2(count / s + 1), where a shallow library's genes with few reads fall to 0 and
+    # the calls change with depth (thinning deep libraries to 250,000 mRNA reads changed 7% of the phase and 11% of the
+    # medium calls; with c = 0.03, about 131,000 mRNA reads added to every library in the genes' typical proportions,
+    # 2.5% and 4%; work/depth_trial, user decision 2026-12-05). Bundles made before have c = 0
+    input_shrink: float = 0.03
+    gene_gc_inputs: bool = False     # the between-gene GC trend (GENE_GC_NAMES) is taken off the encoder inputs
     dna_decoder: bool = False        # the count mean is size factor x RNA rate + expected DNA reads
     dna_inputs: bool = False         # the encoder inputs and size factors are made from the counts minus the expected DNA reads
     # mechanistic GC bias in the decoder (models.GCTerm): the library's GC fit at every feature's GC content, one learned scale;
@@ -175,15 +207,19 @@ class TrainConfig:
     # leaves a per-sample constant, SD 0.04, correlated 0.62 with gc_slope, that only z could fit). False in bundles
     # made before 2026-11-22
     gc_size_factors: bool = True
-    # genomic-DNA penalty on the residual block (default since 2026-11-22, user decision; 0 = off; `work/qc_module/`):
-    # each step also encodes the samples of dna_penalty_groups biological replicate groups (metadata_v2
-    # `replicate_group`) of the training rows and adds dna_penalty_w x the in-sample R2 of the regression of their DNA
-    # estimate on the residual block, both centred within the groups. Replicates share their biology, so what the
-    # residual holds of DNA between them is technical. On the atlas: z -> DNA within replicates 0.38 -> -0.03, decoded
-    # treatment contrasts kept (r 0.80), kNN phase / medium / lab strain 0.74 / 0.86 / 0.73 -> 0.78 / 0.89 / 0.86. Without
-    # replicate groups or DNA estimates in the data the term is left out (manifest `dna_penalty`)
-    dna_penalty_w: float = 1.0
-    dna_penalty_groups: int = 256
+    # replicate penalty on the residual block (0 = off): each step also encodes the samples of replicate_penalty_groups
+    # biological replicate groups (metadata_v2 `replicate_group`) of the training rows and adds, for every QC value of
+    # penalty_targets (columns `full_<name>` or `<name>` of the QC table), replicate_penalty_w x the in-sample R2 of the
+    # regression of that value on the residual block, both centred within the groups. Replicates share their biology, so
+    # what the residual holds of a technical value between them is technical. Targets (user decision 2026-12-04,
+    # `work/dna_revisit/NOTES.md`): `background_share` (antisense depth inside a typical gene as a share of everything
+    # aligned: genomic DNA and other strand-blind reads) and `gene_body_slope` (5' to 3' coverage slope: degradation).
+    # A target the QC table has no values for is left out, and so is the term without replicate groups (manifest
+    # `replicate_penalty`). Bundles made before 2026-12-04 penalised the DNA estimate alone (`dna_fraction_est`)
+    replicate_penalty_w: float = 1.0
+    replicate_penalty_groups: int = 256
+    penalty_targets: tuple = PENALTY_TARGETS
+    penalty_weights: dict = field(default_factory=lambda: dict(PENALTY_WEIGHTS))   # {target: factor on replicate_penalty_w}
     qc_module: bool = False
     # training
     block_epochs: int = 40       # of each block encoder
@@ -218,7 +254,12 @@ class TrainConfig:
     def from_dict(cls, d: dict) -> "TrainConfig":
         known = {f.name for f in fields(cls)}
         kw = {k: v for k, v in d.items() if k in known and k != "hparams"}
-        for k in ("withheld_studies", "test_studies", "covariates"):
+        if "replicate_penalty_w" not in d and "dna_penalty_w" in d:          # a bundle made before 2026-12-04: the DNA estimate alone
+            kw["replicate_penalty_w"] = d["dna_penalty_w"]
+            kw["replicate_penalty_groups"] = d.get("dna_penalty_groups", 256)
+            kw["penalty_targets"] = ("dna_fraction_est", *d.get("penalty_also", ()))
+        kw.setdefault("penalty_weights", {})                                 # a bundle made before the factors: every target at 1
+        for k in ("withheld_studies", "test_studies", "covariates", "penalty_targets"):
             if k in kw:
                 kw[k] = tuple(kw[k])
         hp_known = {f.name for f in fields(HParams)}

@@ -7,7 +7,7 @@ import torch
 
 from ecoli_atlas.artifacts import MODEL_FILE, PREPROCESSING_FILE, ModelBundle
 from ecoli_atlas.cli import main
-from ecoli_atlas.config import HParams, TrainConfig
+from ecoli_atlas.config import PENALTY_TARGETS, HParams, TrainConfig
 from ecoli_atlas.data import build_training, load_tables
 from ecoli_atlas.embed import embed_counts
 from ecoli_atlas.features import FeatureSet, read_feature_table
@@ -617,7 +617,8 @@ def _fake_ingest_run(atlas_files, run_dir, samples):
             "alignment": {"vg_stats": {"total": 1000, "aligned": 950}, "substitution_rate": num("substitution_rate")},
             "strand": {"layout": r["layout"], "fraction_forward": num("fraction_forward"), "fraction_reverse": num("fraction_reverse")},
             "composition": {"by_type": {"CDS": 900, "rRNA": 100}, "short_features": {"reads": 20}},
-            "dna": {"dna_fraction_est": num("dna_fraction_est"), "leakage_b": num("leakage_b"), "intergenic_share": num("intergenic_share")},
+            "dna": {"dna_fraction_est": num("dna_fraction_est"), "leakage_b": num("leakage_b"), "intergenic_share": num("intergenic_share"),
+                    "background_share_gc": num("background_share_gc")},
             "gene_body_slope": num("gene_body_slope"), "species": {"pct_top_other_genus_nostable": num("pct_top_other_genus_nostable")},
             "gc_bias": {"gc_slope": num("gc_slope"), "gc_curv": num("gc_curv")},
         }
@@ -957,37 +958,144 @@ def test_within_series_order_counts_studies_equally():
     assert o["share_in_order"] == 0.75 and o["spearman"] == pytest.approx(0.5)
 
 
-def test_dna_penalty(atlas_files, tmp_path):
+def test_replicate_penalty(atlas_files, tmp_path):
     from ecoli_atlas.losses import within_group_r2
     # the in-sample R2 within groups: 1 for y in the span of z, ~0 when y is constant within groups
     g = torch.tensor(np.repeat(np.arange(20), 3))
     z = torch.randn(60, 4, generator=torch.Generator().manual_seed(0))
     assert abs(float(within_group_r2(z, z @ torch.tensor([1.0, -2.0, 0.5, 0.0]), g)) - 1) < 1e-3
     assert float(within_group_r2(z, torch.repeat_interleave(torch.arange(20.0), 3), g)) == 0.0
-    # training with the penalty: replicate groups in the metadata, DNA estimates in the QC table
+    # training with the penalty: replicate groups in the metadata, the targets in the QC table (one of them with gaps)
     meta = pd.read_csv(atlas_files["metadata"], sep="\t", dtype=str, keep_default_na=False)
     meta["replicate_group"] = meta["GSE"] + ":" + (np.arange(len(meta)) // 2 % 5).astype(str)
     qc = pd.read_csv(atlas_files["qc"], sep="\t", dtype=str, keep_default_na=False)
-    qc["full_dna_fraction_est"] = [f"{x:.4f}" for x in np.random.default_rng(3).uniform(0, 0.05, len(qc))]
+    qc["full_background_share_gc"] = [f"{x:.4f}" for x in np.random.default_rng(3).uniform(0, 0.05, len(qc))]
+    qc["full_other_value"] = ["" if i % 7 == 0 else f"{x:.4f}" for i, x in enumerate(np.random.default_rng(4).normal(0, 1, len(qc)))]
     mp, qp = tmp_path / "metadata.tsv", tmp_path / "qc.tsv"
     meta.to_csv(mp, sep="\t", index=False)
     qc.to_csv(qp, sep="\t", index=False)
     out = tmp_path / "pen"
     args = ["train", "--counts", str(atlas_files["counts"]), "--metadata", str(mp), "--qc", str(qp), "--features", str(atlas_files["features"]),
-            "--out", str(out), "--epochs", "3", "--device", "cpu", "--test-frac", "0.2", "--dna-penalty", "1.0"]
+            "--out", str(out), "--epochs", "3", "--device", "cpu", "--test-frac", "0.2", "--replicate-penalty", "1.0",
+            "--penalty-targets", "strand_purity,background_share_gc,short_feature_level,other_value,absent_value"]
     assert main(args) == 0
     mf = json.loads((out / "manifest.json").read_text())
-    assert mf["config"]["dna_penalty_w"] == 1.0 and mf["dna_penalty"]["applied"] and mf["dna_penalty"]["replicate_groups"] >= 10
+    pen = mf["replicate_penalty"]
+    assert mf["config"]["replicate_penalty_w"] == 1.0 and pen["applied"] and pen["replicate_groups"] >= 10
+    # a column the table lacks is left out; the short-feature level comes from the counts (one feature under 200 bp, 80 long genes)
+    # (strand purity is not a column: it is made from the two strand fractions, as for the covariates)
+    assert pen["targets"] == ["strand_purity", "background_share_gc", "short_feature_level", "other_value"] and pen["missing"] == ["absent_value"]
+    assert pen["short_feature_level"] == {"short": 1, "long": 80}
     hist = pd.read_csv(out / "history.tsv", sep="\t")
-    assert "dna_r2" in hist.columns and hist["dna_r2"].notna().any()
+    assert all(c in hist.columns and hist[c].notna().any() for c in ("strand_purity_r2", "background_share_gc_r2", "short_feature_level_r2", "other_value_r2"))
+    assert "absent_value_r2" not in hist.columns
+    assert set(json.loads((out / "evaluation.json").read_text())["replicate_leakage"]) >= {"strand_purity", "background_share_gc", "short_feature_level", "other_value"}
     # the penalty is the default; without replicate groups it is left out, and the manifest says so
-    assert TrainConfig().dna_penalty_w == 1.0
+    assert TrainConfig().replicate_penalty_w == 1.0 and TrainConfig().penalty_targets == PENALTY_TARGETS
+    assert PENALTY_TARGETS == ("strand_purity", "short_feature_level")
+    assert TrainConfig().penalty_weights == {"short_feature_level": 0.3}          # the short-feature level at 0.3 of the weight
+    assert TrainConfig.from_dict({"penalty_targets": ["strand_purity"]}).penalty_weights == {}      # a bundle made before the factors
+    old = TrainConfig.from_dict({"dna_penalty_w": 0.5})                       # a bundle made before the targets were named
+    assert old.replicate_penalty_w == 0.5 and old.penalty_targets == ("dna_fraction_est",)
     assert TrainConfig().phase_order_weight == 1.0                            # the shipped model's settings are the defaults
     assert main(["train", "--counts", str(atlas_files["counts"]), "--metadata", str(atlas_files["metadata"]), "--qc", str(qp),
                  "--features", str(atlas_files["features"]), "--out", str(tmp_path / "x"), "--epochs", "1", "--device", "cpu"]) == 0
     mx = json.loads((tmp_path / "x" / "manifest.json").read_text())
-    assert mx["dna_penalty"] == {"weight": 1.0, "replicate_groups": 0, "applied": False}
-    assert "dna_r2" not in pd.read_csv(tmp_path / "x" / "history.tsv", sep="\t").columns
+    assert mx["replicate_penalty"] == {"weight": 1.0, "factors": {}, "targets": [], "missing": list(PENALTY_TARGETS), "replicate_groups": 0, "applied": False,
+                                       "short_feature_level": {"short": 1, "long": 80}}
+    assert not [c for c in pd.read_csv(tmp_path / "x" / "history.tsv", sep="\t").columns if c.endswith("_r2")]
+
+
+def test_short_feature_level():
+    from ecoli_atlas.preprocess import short_feature_level, short_feature_sets
+    ids = ["CDS_a", "CDS_b", "CDS_c", "ncRNA_x", "CDS_short", "ncRNA_rare"]
+    lengths = np.array([900, 1200, 500, 120, 150, 90])
+    short, long_ = short_feature_sets(ids, lengths, np.array([100.0, 50.0, 80.0, 40.0, 30.0, 2.0]), 200, 600, 20.0)
+    assert short.tolist() == [False, False, False, True, True, False]          # under 200 bp with reads; a short CDS counts
+    assert long_.tolist() == [True, True, False, False, False, False]          # CDS genes of 600+ bp
+    X = np.array([[100.0, 100.0, 7.0, 25.0, 25.0, 0.0], [100.0, 100.0, 7.0, 50.0, 50.0, 0.0]])
+    lev = short_feature_level(X, short, long_)
+    assert lev[0] == pytest.approx(np.log2(25.5) - np.log2(100.5)) and lev[1] - lev[0] == pytest.approx(np.log2(50.5 / 25.5))
+    assert np.isnan(short_feature_level(X, np.zeros(6, bool), long_)).all()    # no short feature: no value
+
+
+def test_gene_gc_trend():
+    from ecoli_atlas.preprocess import gene_gc_set, gene_gc_trend
+    rng = np.random.default_rng(0)
+    n = 600
+    ids = [f"CDS_g{i}" for i in range(n - 20)] + [f"ncRNA_r{i}" for i in range(20)]
+    gc = rng.uniform(0.35, 0.65, n)
+    lengths = rng.integers(300, 3000, n)
+    typical = rng.lognormal(4.0, 1.0, n)
+    typical[:50] = 1e-4                                                          # barely expressed: not in the set
+    use = gene_gc_set(ids, gc, typical, np.ones(n, bool), 20.0, 200_000)
+    assert not use[:50].any() and not use[-20:].any() and use[50:-20].sum() > 400   # CDS genes with enough expected reads
+    # two samples made from the typical counts with a planted trend; one at a tenth of the depth
+    x = (gc - 0.5) * 10
+    x = x - x[use].mean()
+    planted = np.array([[0.30, -0.05], [-0.20, 0.10]])
+    s = np.array([50.0, 5.0])
+    X = np.vstack([s[i] * typical * np.exp(planted[i, 0] * x + planted[i, 1] * (x ** 2 - (x[use] ** 2).mean())) for i in range(2)])
+    coef, off = gene_gc_trend(X, s, typical, gc, lengths, use)
+    assert np.allclose(coef, planted, atol=0.02)                                 # recovered at both depths, from the same genes
+    assert off.shape == X.shape and np.allclose((np.log(X / s[:, None]) - off)[:, use], np.log(typical[use])[None, :], atol=0.05)
+    miss = np.zeros(X.shape, bool)
+    miss[1] = True                                                               # no gene left: no value, no offset
+    coef2, off2 = gene_gc_trend(X, s, typical, gc, lengths, use, miss)
+    assert np.allclose(coef2[0], coef[0]) and np.isnan(coef2[1]).all() and (off2[1] == 0).all()
+
+
+def test_input_shrinkage(trained, atlas_files):
+    from ecoli_atlas.preprocess import input_log, log_expression, typical_counts
+    # the transform: a weighted mean of count / s and the gene's typical count, weight s / (s + c) on the sample's own
+    X, s, m = np.array([[0.0, 8.0], [0.0, 80.0]]), np.array([0.1, 1.0]), np.array([16.0, 16.0])
+    assert np.array_equal(input_log(X, s), log_expression(X, s)) and input_log(X, s)[0, 0] == 0.0
+    sh = input_log(X, s, m, 0.1)
+    assert sh[0, 0] == pytest.approx(np.log2((0.1 * 16) / 0.2 + 1)) and sh[1, 1] == pytest.approx(np.log2((80 + 1.6) / 1.1 + 1))
+    assert sh[0, 0] > 3 and abs(sh[1, 1] - np.log2(81)) < 0.15                  # a zero in a shallow library stays near the typical value
+    with pytest.raises(ValueError, match="typical"):
+        input_log(X, s, None, 0.1)
+    assert typical_counts(np.log2(np.array([[3.0], [15.0]]) + 1))[0] == pytest.approx(7.0)     # 2^(mean log2(x + 1)) - 1
+    # the default; the bundle stores the genes' typical counts and `embed` uses them (the embedding test covers the round trip)
+    assert TrainConfig().input_shrink == 0.03
+    bundle = ModelBundle.load(trained)
+    assert bundle.config.input_shrink == 0.03 and bundle.input_mean is not None and len(bundle.input_mean) == bundle.fs.n
+    counts = read_counts(atlas_files["counts"])[["GSM0000", "GSM0105"]]
+    qc = pd.read_csv(atlas_files["qc"], sep="\t", dtype=str, keep_default_na=False).set_index("GSM")
+    with_shrink = embed_counts(bundle, counts, qc)["embedding"].to_numpy()
+    # a bundle made before the shrinkage has neither the setting nor the typical counts: the plain transform
+    del bundle.manifest["config"]["input_shrink"]
+    assert bundle.config.input_shrink == 0.0
+    assert not np.allclose(embed_counts(bundle, counts, qc)["embedding"].to_numpy(), with_shrink, atol=1e-4)
+
+
+def test_replicate_leakage(trained):
+    from types import SimpleNamespace
+    from ecoli_atlas.evaluate import LEAKAGE_TARGETS, replicate_leakage
+    # 40 studies x 3 replicate groups x 3 samples; a 3-d call part and a 4-d residual. The DNA estimate follows the
+    # residual within groups (and the group, which is biology); the GC slope differs between studies only
+    rng = np.random.default_rng(0)
+    study, group = np.repeat(np.arange(40), 9), np.repeat(np.arange(120), 3)
+    z = rng.normal(size=(360, 7))
+    dna = 0.01 * z[:, 5] + 0.02 * rng.normal(size=120)[group] + 0.001 * rng.normal(size=360)
+    dna[:3] = np.nan                                                 # samples without the value are left out
+    raw = pd.DataFrame({"gc_slope": rng.normal(size=40)[study] + 0.3 * rng.normal(size=360), "strand_purity": 0.99})
+    group = np.where(np.arange(360) >= 351, -1, group)               # the last study has no replicate groups
+    data = SimpleNamespace(tr_rows=np.arange(300), te_rows=np.arange(300, 360), gse_codes=study,
+                           extra={"dna_estimate": dna, "covariates_raw": raw, "replicate_group": group})
+    cfg = TrainConfig(hparams=HParams(res_dim=4))
+    out = replicate_leakage(data, z, cfg)
+    assert set(out) == {"dna_estimate", "gc_slope", "strand_purity"} and set(out) <= set(LEAKAGE_TARGETS)   # no gc_curv column
+    w = out["dna_estimate"]["within_replicates"]
+    assert w["n"] == 348 and w["groups"] == 116 and w["residual"] > 0.9 and w["embedding"] > 0.9
+    assert out["dna_estimate"]["all_samples"]["n"] == 357 and out["dna_estimate"]["all_samples"]["residual"] < 0.5   # the group part is not in z
+    assert abs(out["gc_slope"]["within_replicates"]["residual"]) < 0.15 and out["gc_slope"]["all_samples"]["embedding"] < 0.15
+    assert out["strand_purity"]["all_samples"]["embedding"] is None                                  # a constant: no R2
+    # without the residual: its direction is gone; an unstructured embedding has one part
+    z0 = z.copy(); z0[:, 5] = rng.normal(size=360)
+    assert abs(replicate_leakage(data, z0, cfg)["dna_estimate"]["within_replicates"]["residual"]) < 0.15
+    assert set(replicate_leakage(data, z, TrainConfig(fit="unstructured"))["gc_slope"]["all_samples"]) == {"n", "embedding"}
+    assert "replicate_leakage" in json.loads((trained / "evaluation.json").read_text())             # part of every evaluation
 
 
 def test_embed_flags_low_depth(trained, atlas_files, tmp_path):

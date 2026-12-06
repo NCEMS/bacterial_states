@@ -27,11 +27,16 @@ from .models import build_model
 from .technical import GC_BINS
 
 
-def dna_penalty_report(data, cfg) -> dict:
-    """The DNA penalty of a fit: its weight and the number of replicate groups it used (0: left out)."""
-    from .train import replicate_sampler
-    reps = replicate_sampler(data, data.tr_rows) if cfg.dna_penalty_w > 0 else None
-    return {"weight": float(cfg.dna_penalty_w), "replicate_groups": 0 if reps is None else len(reps), "applied": reps is not None}
+def replicate_penalty_report(data, cfg) -> dict:
+    """The replicate penalty of a fit: its weight (`factors`: a target's own factor on it), the QC values it acted on (`missing`: targets without values in the QC
+    table) and the number of replicate groups it used (0: left out)."""
+    from .train import penalty_targets_used, replicate_sampler
+    reps = replicate_sampler(data, data.tr_rows) if cfg.replicate_penalty_w > 0 else None
+    used = penalty_targets_used(data, data.tr_rows) if reps is not None else []
+    return {"weight": float(cfg.replicate_penalty_w), "factors": {n: float(cfg.penalty_weights[n]) for n in used if n in cfg.penalty_weights},
+            "targets": used, "missing": [n for n in cfg.penalty_targets if n not in used],
+            "replicate_groups": 0 if reps is None else len(reps), "applied": reps is not None} | (
+        {} if data.extra.get("short_features") is None else {"short_feature_level": data.extra["short_features"]})
 from .preprocess import ZScore
 
 SCHEMA_VERSION = 2
@@ -67,6 +72,9 @@ class ModelBundle:
     manifest: dict
     low: np.ndarray | None = None      # low end of every feature's normalised count; None = a bundle without missing-gene calls
     low_pool: np.ndarray | None = None # the same for counts summed over a group of samples; None = no pooled calls
+    input_mean: np.ndarray | None = None   # the genes' typical normalised counts of the input shrinkage (config.input_shrink); None = a bundle without it
+    gene_gc: dict | None = None            # between-gene GC trend: {'features': bool over the features, 'typical': typical counts}; None = not used
+    short_sets: tuple | None = None        # (short features, long genes), bool over the features: the sets of the short-feature level
 
     @property
     def config(self) -> TrainConfig:
@@ -76,8 +84,12 @@ class ModelBundle:
                 setattr(cfg, key, False)
         if "encoder_covariates" not in self.manifest["config"]:    # bundles made before: the encoder saw the covariates
             cfg.encoder_covariates = True
-        if "dna_penalty_w" not in self.manifest["config"]:         # ... and were trained without the DNA penalty
-            cfg.dna_penalty_w = 0.0
+        if not {"dna_penalty_w", "replicate_penalty_w"} & set(self.manifest["config"]):   # ... and without a replicate penalty
+            cfg.replicate_penalty_w = 0.0
+        if "input_shrink" not in self.manifest["config"] or self.input_mean is None:      # ... and without the input shrinkage
+            cfg.input_shrink = 0.0
+        if self.gene_gc is None:                           # ... and without the between-gene GC trend
+            cfg.gene_gc_inputs = False
         if "covariates" not in self.manifest["config"]:    # a bundle made before the choice: the covariates it was trained with
             cfg.covariates = tuple(self.manifest["covariates"]["names"])
         return cfg
@@ -107,7 +119,11 @@ class ModelBundle:
                    CovariateScaler(cov["names"], cov["numeric"], pre["cov_mu"].numpy(), pre["cov_sd"].numpy()),
                    pre["ref_log"].numpy().astype(np.float64), manifest,
                    pre["missing_low"].numpy().astype(np.float64) if "missing_low" in pre else None,
-                   pre["missing_low_pool"].numpy().astype(np.float64) if "missing_low_pool" in pre else None)
+                   pre["missing_low_pool"].numpy().astype(np.float64) if "missing_low_pool" in pre else None,
+                   pre["input_mean"].numpy().astype(np.float64) if "input_mean" in pre else None,
+                   {"features": pre["gene_gc_features"].numpy().astype(bool), "typical": pre["gene_gc_typical"].numpy().astype(np.float64)}
+                   if "gene_gc_features" in pre else None,
+                   (pre["short_features"].numpy().astype(bool), pre["long_features"].numpy().astype(bool)) if "short_features" in pre else None)
 
 
 def save_bundle(path: str | Path, model, data: TrainingData, cfg: TrainConfig, device, seed: int,
@@ -118,6 +134,11 @@ def save_bundle(path: str | Path, model, data: TrainingData, cfg: TrainConfig, d
     torch.save({"ref_log": torch.tensor(data.ref_log), "z_mu": torch.tensor(data.zscore.mu), "z_sd": torch.tensor(data.zscore.sd),
                 "cov_mu": torch.tensor(data.scaler.mu), "cov_sd": torch.tensor(data.scaler.sd),
                 "log_mean": torch.tensor(data.log_mean)}
+               | ({} if data.extra.get("input_mean") is None else {"input_mean": torch.tensor(data.extra["input_mean"])})
+               | ({} if data.extra.get("short_sets") is None else {"short_features": torch.tensor(data.extra["short_sets"][0]),
+                                                                  "long_features": torch.tensor(data.extra["short_sets"][1])})
+               | ({} if data.extra.get("gene_gc") is None else {"gene_gc_features": torch.tensor(data.extra["gene_gc"]["features"]),
+                                                               "gene_gc_typical": torch.tensor(data.extra["gene_gc"]["typical"])})
                | ({} if data.low is None else {"missing_low": torch.tensor(data.low)})
                | ({} if data.low_pool is None else {"missing_low_pool": torch.tensor(data.low_pool)}), path / PREPROCESSING_FILE)
     data.splits.to_csv(path / SPLITS_FILE)
@@ -149,7 +170,7 @@ def save_bundle(path: str | Path, model, data: TrainingData, cfg: TrainConfig, d
         "gc_term": {"on": hasattr(model, "gc_term"),
                     "scale": float(model.gc_term.scale.detach()) if hasattr(model, "gc_term") else None,
                     "profile": ("window300" if model.gc_term.n_bins else "gene") if hasattr(model, "gc_term") else None},
-        "dna_penalty": dna_penalty_report(data, cfg),
+        "replicate_penalty": replicate_penalty_report(data, cfg),
         "encoder_inputs": {"gc_cleaned": bool(cfg.clean_inputs), "gc_cleaned_samples": int(data.extra.get("gc_cleaned", 0)),
                            "gc_profile": data.extra["feature_gc"].kind if cfg.clean_inputs else None,
                            "covariates": bool(cfg.encoder_covariates)},

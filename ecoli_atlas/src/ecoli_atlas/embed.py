@@ -7,7 +7,9 @@ import torch
 
 from .artifacts import ModelBundle
 from .config import HEADS
-from .data import _qc_value, check_qc, check_stranded, qc_covariates, covariate_frame, dna_density, dna_reads, gc_cleaned_counts
+from .data import _qc_value, gene_gc_values, check_qc, check_stranded, qc_covariates, covariate_frame, dna_density, dna_reads, gc_cleaned_counts
+from .config import GENE_GC_NAMES, SHORT_FEATURE_LEVEL
+from .preprocess import gene_gc_trend, input_log, short_feature_level
 from .preprocess import align_counts, call_groups, group_calls, log_expression, missing_genes, size_factors
 from .technical import GCProfile, feature_gc_for, load_feature_gc, technical_counts
 from .train import encode
@@ -137,7 +139,19 @@ def embed_counts(bundle: ModelBundle, counts: pd.DataFrame, qc: pd.DataFrame, de
                                       low_fraction=cfg.mask_low_fraction, **veto)
         s = size_factors(Ysf, bundle.ref_log, miss)
     Xin = Ygc if cfg.clean_inputs else Yin
-    X = torch.tensor(bundle.zscore.apply(log_expression(Xin, s), miss))
+    short_in = Xin
+    if bundle.gene_gc is not None:                          # the between-gene GC trend, with the bundle's genes and typical counts
+        gcoef, goff = gene_gc_trend(Xin, s, bundle.gene_gc["typical"], gene_gc_values(bundle_feature_gc(bundle, feature_gc)),
+                                    bundle.fs.lengths, bundle.gene_gc["features"], miss)
+        for k, name in enumerate(GENE_GC_NAMES):
+            cov[name] = gcoef[:, k]
+        if cfg.gene_gc_inputs:
+            Xin = Xin * np.exp(-goff)
+    X = torch.tensor(bundle.zscore.apply(input_log(Xin, s, bundle.input_mean, cfg.input_shrink), miss))
+    if SHORT_FEATURE_LEVEL in bundle.scaler.names:          # the decoder's count-derived covariate, with the bundle's feature sets
+        if bundle.short_sets is None:
+            raise ValueError("the bundle takes the short-feature level as a covariate but does not hold its feature sets")
+        cov[SHORT_FEATURE_LEVEL] = short_feature_level(short_in, *bundle.short_sets)
     C = torch.tensor(bundle.scaler.apply(cov))
     enc = encode(bundle.model, X, C, device)
     emb = pd.DataFrame(enc["z"], index=ids, columns=[f"z{i + 1}" for i in range(enc["z"].shape[1])])

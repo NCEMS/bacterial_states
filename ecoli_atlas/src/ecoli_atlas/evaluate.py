@@ -6,6 +6,10 @@
     same_study_rate    share of a sample's nearest neighbours from its own study (lower = better mixing)
     covariate_r2       how well each technical covariate can be predicted from z (ridge fitted on the
                        training pool, R2 on TEST; lower = less technical signal in the embedding)
+    replicate_leakage  how well the genomic-DNA estimate, strand purity and the GC fit can be predicted from the
+                       embedding and from its residual block: within biological replicate groups (both centred
+                       within groups; replicates share their biology, so what is predicted is technical) and over
+                       all samples; out-of-fold R2, folds by study
     counts             negative binomial deviance term per feature, and the correlation of observed
                        with expected log counts per sample
     phase_lfc          per study with both phase classes: correlation over mRNA features of the observed
@@ -24,7 +28,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import torch
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import Ridge, RidgeCV
+from sklearn.model_selection import GroupKFold
 
 from .config import HEADS, TrainConfig
 from .data import COMPOSITION_NAMES, QC_NUMERIC, TrainingData
@@ -35,6 +40,8 @@ from .models import count_log_mean
 from .train import encode, head_metrics
 
 MIN_PER_CLASS = 2      # samples of each phase class a study needs for the fold-change check
+LEAKAGE_TARGETS = ("dna_estimate", "strand_purity", "gc_slope", "gc_curv")     # replicate_leakage; the first is not a covariate
+LEAKAGE_FOLDS = 5
 
 
 @torch.no_grad()
@@ -99,6 +106,60 @@ def covariate_r2(data: TrainingData, z: np.ndarray) -> dict:
     return out
 
 
+def _cv_r2(X: np.ndarray, y: np.ndarray, study: np.ndarray) -> float | None:
+    """Out-of-fold R2 of a ridge regression of y on X, folds by study; None with too few studies or a constant y."""
+    if len(np.unique(study)) < LEAKAGE_FOLDS or np.ptp(y) <= 1e-12 * max(1.0, float(np.abs(y).max())):      # constant up to rounding
+        return None
+    pred = np.zeros_like(y)
+    for fit_r, val_r in GroupKFold(LEAKAGE_FOLDS).split(X, y, study):
+        pred[val_r] = RidgeCV(alphas=np.logspace(-2, 4, 13)).fit(X[fit_r], y[fit_r]).predict(X[val_r])
+    return float(1.0 - ((y - pred) ** 2).sum() / ((y - y.mean()) ** 2).sum())
+
+
+def _centre_within(a: np.ndarray, group: np.ndarray) -> np.ndarray:
+    _, inv = np.unique(group, return_inverse=True)
+    a2 = a.reshape(len(a), -1).astype(np.float64)
+    sums = np.zeros((inv.max() + 1, a2.shape[1]))
+    np.add.at(sums, inv, a2)
+    return (a2 - (sums / np.bincount(inv)[:, None])[inv]).reshape(a.shape)
+
+
+def replicate_leakage(data: TrainingData, z: np.ndarray, cfg: TrainConfig) -> dict:
+    """Technical signal in the embedding, per target of LEAKAGE_TARGETS (the genomic-DNA estimate as in the QC table,
+    not a covariate; strand purity and the GC fit, covariates) and per QC value of the replicate penalty: out-of-fold R2 of a ridge regression from the whole
+    embedding and from its residual block (`_cv_r2`, folds by study), `within_replicates` (z and the target centred
+    within biological replicate groups of 2+ samples) and over `all_samples`. Samples of the training pool and TEST
+    that have the value. Unlike the replicate penalty's in-sample R2, a value near 0 or below means nothing is predicted."""
+    used = np.concatenate([data.tr_rows, data.te_rows])
+    raw = data.extra.get("covariates_raw")
+    values = {"dna_estimate": data.extra.get("dna_estimate")}
+    for name in LEAKAGE_TARGETS[1:]:
+        if raw is not None and name in raw.columns:
+            values[name] = pd.to_numeric(raw[name], errors="coerce").to_numpy(dtype=np.float64)
+    values.update(data.extra.get("penalty_targets", {}))                # the QC values of the replicate penalty
+    parts = {"embedding": slice(None)}
+    if cfg.fit != "unstructured":
+        parts["residual"] = slice(z.shape[1] - cfg.hparams.res_dim, z.shape[1])
+    code = data.extra.get("replicate_group")
+    out = {}
+    for name, y in values.items():
+        if y is None:
+            continue
+        rows = used[np.isfinite(y[used])]
+        if len(rows) < 2 * LEAKAGE_FOLDS:
+            continue
+        rec = {"all_samples": {"n": int(len(rows)), **{k: _cv_r2(z[rows][:, s], y[rows], data.gse_codes[rows]) for k, s in parts.items()}}}
+        if code is not None:
+            r = rows[code[rows] >= 0]
+            r = r[np.bincount(code[r])[code[r]] >= 2] if len(r) else r
+            if len(r) >= 2 * LEAKAGE_FOLDS:
+                zc, yc = _centre_within(z[r], code[r]), _centre_within(y[r], code[r])
+                rec["within_replicates"] = {"n": int(len(r)), "groups": int(len(np.unique(code[r]))),
+                                            **{k: _cv_r2(zc[:, s], yc, data.gse_codes[r]) for k, s in parts.items()}}
+        out[name] = rec
+    return out
+
+
 def evaluate(model, data: TrainingData, cfg: TrainConfig, device) -> dict:
     """Returns {"report": nested dict, "embedding": frame, "predictions": frame, "phase_lfc": frame}."""
     enc = encode(model, data.X, data.C, device)
@@ -119,6 +180,7 @@ def evaluate(model, data: TrainingData, cfg: TrainConfig, device) -> dict:
         rate = same_study_rate(z[used], data.gse_codes[used], ident["cond_id"][used], ident["is_annot"][used])
         report["same_study_rate"] = {"n": int(len(rate)), "mean": float(rate.mean()) if len(rate) else None}
     report["covariate_r2"] = covariate_r2(data, z) if len(te) > 1 else {}
+    report["replicate_leakage"] = replicate_leakage(data, z, cfg)
     report["counts"] = {"test": count_fit(model, data, te, device) if len(te) else {}, "training_pool": count_fit(model, data, tr, device)}
     lfc = phase_fold_changes(model, data, z, device)
     report["phase_lfc"] = {name: {"n_studies": int(len(sub)), "median_pearson": float(sub["pearson"].median()) if len(sub) else None}

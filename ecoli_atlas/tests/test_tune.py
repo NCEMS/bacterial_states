@@ -74,4 +74,4 @@ def test_tune_runs_resumes_and_writes_the_front(train_args, split_file, tmp_path
                  "--epochs", "2", "--device", "cpu"]) == 0
     # another fixed configuration in the same directory is refused
     with pytest.raises(SystemExit, match="different fixed_config"):
-        main([*args, "--trials", "1", "--dna-penalty", "0"])
+        main([*args, "--trials", "1", "--replicate-penalty", "0"])

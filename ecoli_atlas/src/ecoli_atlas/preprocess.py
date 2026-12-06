@@ -74,6 +74,81 @@ def log_expression(Y: np.ndarray, s: np.ndarray) -> np.ndarray:
     return np.log2(Y / s[:, None] + 1.0)
 
 
+def input_log(X: np.ndarray, s: np.ndarray, gene_mean: np.ndarray | None = None, shrink: float = 0.0) -> np.ndarray:
+    """The encoders' log expression: log2 of the normalised count + 1. With ``shrink`` c > 0 the count is first drawn
+    towards the gene's typical normalised count m_g (``gene_mean``): (count + c m_g) / (s + c), a weighted mean of
+    count / s (weight s / (s + c)) and m_g, so that a gene with few reads in a shallow library stays near its typical
+    value and does not fall to 0."""
+    if shrink > 0:
+        if gene_mean is None:
+            raise ValueError("the input shrinkage needs the genes' typical normalised counts (a bundle made with it stores them)")
+        return np.log2((X + shrink * gene_mean[None, :]) / (s[:, None] + shrink) + 1.0)
+    return log_expression(X, s)
+
+
+def typical_counts(logx: np.ndarray, w: np.ndarray | None = None, missing: np.ndarray | None = None) -> np.ndarray:
+    """A gene's typical normalised count: 2^(mean of log2(x + 1)) - 1 over the samples (weights ``w``, without the
+    entries ``missing``)."""
+    return 2.0 ** ZScore.fit(logx, w, 0.0, missing).mu.astype(np.float64) - 1.0
+
+
+def short_feature_sets(ids: list, lengths: np.ndarray, mean_count: np.ndarray, short_max: int, long_min: int, min_mean: float) -> tuple:
+    """(short, long): model features under ``short_max`` bp, and CDS genes of at least ``long_min`` bp, both with a mean
+    count of at least ``min_mean``."""
+    ok = np.asarray(mean_count) >= min_mean
+    lengths = np.asarray(lengths)
+    cds = np.array([str(f).startswith("CDS_") for f in ids])
+    return ok & (lengths < short_max), ok & cds & (lengths >= long_min)
+
+
+def short_feature_level(X: np.ndarray, short: np.ndarray, long_: np.ndarray) -> np.ndarray:
+    """Per sample: median log2(count + 0.5) over the short features minus that over the long genes (``X``: counts,
+    samples x features; the GC-cleaned counts when the model cleans its inputs). NaN without both sets."""
+    if not short.any() or not long_.any():
+        return np.full(len(X), np.nan)
+    L = np.log2(X + 0.5)
+    return np.median(L[:, short], axis=1) - np.median(L[:, long_], axis=1)
+
+
+def gene_gc_set(ids: list, gc: np.ndarray, typical: np.ndarray, is_mrna: np.ndarray, min_expected: float, depth: float) -> np.ndarray:
+    """The genes the between-gene GC trend is fitted on: CDS genes with a GC value whose typical count gives at least
+    ``min_expected`` reads in a library of ``depth`` mRNA reads (``typical``: typical normalised counts)."""
+    cds = np.array([str(f).startswith("CDS_") for f in ids])
+    total = typical[np.asarray(is_mrna, dtype=bool)].sum()
+    return cds & np.isfinite(gc) & (typical * depth / max(total, 1e-12) >= min_expected)
+
+
+def gene_gc_terms(gc: np.ndarray, lengths: np.ndarray, use: np.ndarray) -> tuple:
+    """(x, x^2 - mean, log2 length) for every feature, centred over the genes ``use``; x = (GC - 0.5) * 10 (0 where a
+    feature has no GC value)."""
+    x = (np.where(np.isfinite(gc), gc, 0.5) - 0.5) * 10
+    x1 = np.where(np.isfinite(gc), x - x[use].mean(), 0.0)
+    x2 = np.where(np.isfinite(gc), x1 ** 2 - (x1[use] ** 2).mean(), 0.0)
+    ll = np.log2(np.asarray(lengths, dtype=np.float64))
+    return x1, x2, ll - ll[use].mean()
+
+
+def gene_gc_trend(X: np.ndarray, s: np.ndarray, typical: np.ndarray, gc: np.ndarray, lengths: np.ndarray, use: np.ndarray,
+                  missing: np.ndarray | None = None, min_genes: int = 200) -> tuple:
+    """Per sample, the trend of its counts on gene GC: over the genes ``use`` (without the sample's ``missing`` ones),
+    ln((count + 0.5) / s) - ln(typical count), clipped to +-3, on log2 length, x and x^2 (``gene_gc_terms``). Returns
+    (the coefficients of x and x^2, samples x 2; the trend as an offset in ln units for every feature, samples x features).
+    A sample with fewer than ``min_genes`` genes left gets NaN coefficients and no offset."""
+    use = np.asarray(use, dtype=bool)
+    x1, x2, ll = gene_gc_terms(gc, lengths, use)
+    ref = np.log(np.maximum(typical, 1e-12))
+    coef = np.full((len(X), 2), np.nan)
+    for i in range(len(X)):
+        ok = use if missing is None else use & ~missing[i]
+        if ok.sum() < min_genes:
+            continue
+        y = np.clip(np.log((X[i, ok] + 0.5) / s[i]) - ref[ok], -3.0, 3.0)
+        A = np.column_stack([np.ones(ok.sum()), ll[ok], x1[ok], x2[ok]])
+        coef[i] = np.linalg.lstsq(A, y, rcond=None)[0][2:]
+    b = np.nan_to_num(coef)
+    return coef, b[:, :1] * x1[None, :] + b[:, 1:] * x2[None, :]
+
+
 def _called_runs(depleted: np.ndarray, e: np.ndarray, order: np.ndarray, min_expected: float) -> np.ndarray:
     """Runs of depleted genes in chromosome order whose genes together expected ``min_expected`` reads."""
     depleted, e = depleted[:, order], e[:, order]

@@ -257,6 +257,12 @@ used is the coverage-based `dna_fraction_est`.
   TEST AUROC 0.952 → 0.934).
 - **Decision (user).** Both corrections are off by default. Samples with `dna_fraction_est` above
   10% are left out of the model (38 of 7,769) and `embed` warns for such samples.
+- **What the model does instead (2026-11-22, revised 2026-12-05).** The DNA values are not covariates. A penalty in the
+  training loss keeps the residual block from holding, between biological replicates, strand purity (what is off the
+  expected strand is genomic DNA and reads that lost their strand) and the level of short features against long genes
+  (computed from the GC-cleaned counts), and both are covariates of the decoder; the encoders' inputs are GC-cleaned and
+  drawn towards the gene's typical value in shallow libraries. `ecoli_atlas/README.md` ("Corrected and decoded
+  counts", "Genomic DNA in the library") describes both; the sections above and the covariate list of section 5a are the design as first written.
 
 ## 6. Architecture
 

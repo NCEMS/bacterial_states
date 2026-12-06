@@ -12,10 +12,11 @@ import numpy as np
 import pandas as pd
 import torch
 
-from .config import HEADS, TrainConfig, fit_classes
+from .config import GENE_GC_DEPTH, GENE_GC_MIN_EXPECTED, GENE_GC_NAMES, HEADS, LONG_MIN_LENGTH, SHORT_FEATURE_LEVEL, SHORT_MAX_LENGTH, SHORT_MIN_MEAN_COUNT, TrainConfig, fit_classes
 from .features import COMPOSITION, FeatureSet
 from .io import read_counts
 from .labels import condition_identity, fit_codes, head_labels, label_codes, order_levels, order_series_ok, phase_levels, scored_labels
+from .preprocess import gene_gc_set, gene_gc_trend, input_log, short_feature_level, short_feature_sets, typical_counts
 from .preprocess import (ZScore, align_counts, call_groups, composition_covariates, group_calls, log_expression,
                          low_expression_profile, missing_genes, pooled_low_profile, reference_profile, size_factors, weighted_stats)
 
@@ -26,7 +27,8 @@ from .preprocess import (ZScore, align_counts, call_groups, composition_covariat
 QC_NUMERIC = ("length_q05_r1", "length_q50_r1", "length_q95_r1", "cycles_r1", "pct_kept", "pct_adapter_trimmed",
               "duplication_rate", "gc_content", "strand_purity", "length_q50_r2", "fragment_q25", "fragment_q50",
               "fragment_q75", "log_dna_fraction", "leakage_b", "intergenic_share", "gene_body_slope",
-              "pct_short_features", "log_other_genus", "log_substitution_rate", "gc_slope", "gc_curv")
+              "pct_short_features", "log_other_genus", "log_substitution_rate", "gc_slope", "gc_curv", "background_share_gc")
+COUNT_COVARIATES = (SHORT_FEATURE_LEVEL,) + GENE_GC_NAMES      # covariates made from the counts (build_training, embed), not from the QC table
 INSTRUMENTS = ("novaseq", "nextseq", "hiseq", "miseq")
 QC_BINARY = ("paired",) + tuple("instrument_" + i for i in INSTRUMENTS) + ("has_qc", "dna_below_limit")
 COMPOSITION_NAMES = ("log_mrna_reads",) + tuple(f"log_{k}_to_mrna" for k in COMPOSITION)
@@ -45,6 +47,20 @@ def _qc_value(qc: pd.DataFrame, name: str) -> pd.Series:
         if col in qc.columns:
             return qc[col]
     return pd.Series("", index=qc.index)
+
+
+def penalty_targets(qc: pd.DataFrame | None, ids: list, names: tuple) -> dict:
+    """{name: values} of the QC columns the replicate penalty acts on (``TrainConfig.penalty_targets``; column
+    `full_<name>` or `<name>`, or a value `qc_covariates` makes from the table, such as `strand_purity`), NaN where a
+    sample has no value; a column the table lacks is all NaN (so is
+    ``SHORT_FEATURE_LEVEL``, which ``build_training`` fills in from the counts)."""
+    if qc is None:
+        return {n: np.full(len(ids), np.nan) for n in names}
+    q = qc.reindex(ids)
+    derived = qc_covariates(qc, ids)                    # values made from QC columns (strand_purity, the logs), by their covariate name
+    has = lambda n: n in q.columns or f"full_{n}" in q.columns      # noqa: E731
+    return {n: (derived[n].to_numpy(dtype=np.float64) if n in derived.columns and not has(n)
+                else pd.to_numeric(_qc_value(q, n), errors="coerce").to_numpy(dtype=np.float64)) for n in names}
 
 
 def qc_covariates(qc: pd.DataFrame | None, ids: list) -> pd.DataFrame:
@@ -192,7 +208,7 @@ class CovariateScaler:
 
     @classmethod
     def fit(cls, frame: pd.DataFrame, rows: np.ndarray, w: np.ndarray | None = None) -> "CovariateScaler":
-        numeric = [c for c in frame.columns if c in COMPOSITION_NAMES + QC_NUMERIC]
+        numeric = [c for c in frame.columns if c in COMPOSITION_NAMES + QC_NUMERIC + COUNT_COVARIATES]
         X = frame[numeric].to_numpy(dtype=np.float64)[rows]
         mu, sd = np.zeros(len(numeric)), np.ones(len(numeric))
         for j in range(len(numeric)):
@@ -443,6 +459,13 @@ def gc_cleaned_counts(Y: np.ndarray, feature_gc, cov: pd.DataFrame, fs: FeatureS
     return Y * np.exp(-off), int((np.isfinite(slope) & np.isfinite(curv)).sum())
 
 
+def gene_gc_values(feature_gc) -> np.ndarray:
+    """The GC value of every feature for the between-gene trend: the mean GC of its 300 bp windows (the window profile
+    of the within-gene step), or its own GC without a profile."""
+    from .technical import GC_BINS
+    return feature_gc.P @ GC_BINS if feature_gc.P is not None else np.asarray(feature_gc.gc, dtype=np.float64)
+
+
 def replicate_codes(meta: pd.DataFrame) -> np.ndarray:
     """Code of each sample's biological replicate group (metadata_v2 `replicate_group`), -1 for none or no column."""
     if "replicate_group" not in meta.columns:
@@ -496,8 +519,35 @@ def build_training(tables: AtlasTables, fs: FeatureSet, cfg: TrainConfig, splits
             miss = miss | group_calls(Y, s, groups, low_pool, fs.order, **call, **veto(slice(None)))
         s = size_factors(Ysf, ref_log, miss)
     Xin = Ygc if cfg.clean_inputs else Yin
-    logx = log_expression(Xin, s)
+    gene_mean = typical_counts(log_expression(Xin, s)[rows], weights[rows], miss[rows]) if cfg.input_shrink > 0 else None
+    # the between-gene GC trend (optional): a penalty target, a decoder covariate, and taken off the encoder inputs
+    gene_gc = None
+    if cfg.gene_gc_inputs or set(GENE_GC_NAMES) & (set(cfg.penalty_targets) | set(cfg.covariates)):
+        if feature_gc is None:
+            raise ValueError("the between-gene GC trend needs the features' GC content")
+        typical = gene_mean if gene_mean is not None else typical_counts(log_expression(Xin, s)[rows], weights[rows], miss[rows])
+        ggc = gene_gc_values(feature_gc)
+        gene_gc = {"features": gene_gc_set(fs.ids, ggc, typical, fs.is_mrna, GENE_GC_MIN_EXPECTED, GENE_GC_DEPTH), "typical": typical}
+        gcoef, goff = gene_gc_trend(Xin, s, typical, ggc, fs.lengths, gene_gc["features"], miss)
+    short_in = Xin                                               # the short-feature level is made before the trend comes off
+    if cfg.gene_gc_inputs:
+        Xin = Xin * np.exp(-goff)
+    logx = input_log(Xin, s, gene_mean, cfg.input_shrink)
     zscore = ZScore.fit(logx[rows], weights[rows], cfg.sd_floor, miss[rows])
+    # replicate-penalty targets: QC columns, and the short-feature level from the (GC-cleaned) counts
+    targets = penalty_targets(tables.qc, ids, cfg.penalty_targets)
+    short_sets = None
+    if SHORT_FEATURE_LEVEL in cfg.penalty_targets or SHORT_FEATURE_LEVEL in cfg.covariates:
+        short_sets = short_feature_sets(fs.ids, fs.lengths, Y[rows].mean(axis=0), SHORT_MAX_LENGTH, LONG_MIN_LENGTH, SHORT_MIN_MEAN_COUNT)
+        level = short_feature_level(short_in, *short_sets)
+        cov[SHORT_FEATURE_LEVEL] = level                         # as a covariate of the decoder (when cfg.covariates names it)
+        if SHORT_FEATURE_LEVEL in cfg.penalty_targets:
+            targets[SHORT_FEATURE_LEVEL] = level
+    if gene_gc is not None:
+        for k, name in enumerate(GENE_GC_NAMES):
+            cov[name] = gcoef[:, k]
+            if name in cfg.penalty_targets:
+                targets[name] = gcoef[:, k]
     unknown = [c for c in cfg.covariates if c not in cov.columns]
     if unknown:
         raise ValueError(f"unknown covariates {unknown}; known: {list(cov.columns)}")
@@ -524,6 +574,9 @@ def build_training(tables: AtlasTables, fs: FeatureSet, cfg: TrainConfig, splits
                         series=series, series_x=series_x, order_pairs=pairs,
                         extra={"feature_gc": feature_gc, "gc_cleaned": gc_cleaned, "covariates_raw": cov,
                                "replicate_group": replicate_codes(tables.meta),
+                               "penalty_targets": targets, "input_mean": gene_mean,
+                               "short_features": None if short_sets is None else {"short": int(short_sets[0].sum()), "long": int(short_sets[1].sum())},
+                               "short_sets": short_sets, "gene_gc": gene_gc,
                                "dna_estimate": pd.to_numeric(_qc_value(tables.qc.reindex(ids), "dna_fraction_est") if tables.qc is not None
                                                              else pd.Series(np.nan, index=ids), errors="coerce").to_numpy(dtype=np.float64), "antisense_veto": bool(cfg.mask_missing and anti is not None),
                                "dna_samples": int((rho > 0).sum())})

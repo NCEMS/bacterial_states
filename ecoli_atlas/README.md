@@ -142,10 +142,12 @@ neither and are not used.
 
 **Covariates** (`config.COVARIATES`, recorded in the manifest as `config.covariates`): technical
 values of the library and the sequencing run only. Layout (paired or single), fragment-size
-quantiles (paired-end), read-1 length quantiles after trimming, strand purity, substitution rate
+quantiles (paired-end), read-1 length quantiles after trimming, strand purity, the short-feature level
+(computed from the counts, see the replicate penalty below; its two feature sets are stored in the bundle so
+that `embed` makes the same value; added 2026-12-06), substitution rate
 against MG1655 (log; a property of the sequencing run more than of the strain), GC bias (slope
 and curvature of log coverage against GC inside genes, from the QC record's `gc_bias`, so
-expression levels drop out; it replaces the read GC share) and instrument family; 15 in all. A
+expression levels drop out; it replaces the read GC share); 12 in all. A
 value that does not exist for a sample (fragment sizes of a single-end
 library) is set to the training mean. Left out because they move with the cells' state (0.8 to 1.5
 within-study SD between exponential and stationary samples; `work/qc_blocks/`): rRNA, tRNA and
@@ -391,6 +393,7 @@ A point of the front is then confirmed as an ordinary seed sweep with `--cv`:
 | `knn_agreement` | share of a TEST sample's 15 nearest training neighbours with its label, class-balanced |
 | `same_study_rate` | share of a sample's nearest neighbours from its own study (lower = better mixing) |
 | `covariate_r2` | R² on TEST of a ridge regression from `z` to each covariate (lower = less technical signal) |
+| `replicate_leakage` | the genomic-DNA estimate, strand purity, the GC fit (`gc_slope`, `gc_curv`) and every value of the replicate penalty (`--penalty-targets`) predicted from the embedding and from its residual block: out-of-fold R² of a ridge regression with folds by study, `within_replicates` (both sides centred within biological replicate groups, where what is predicted is technical) and over `all_samples` (training pool and TEST). Near 0 or below = nothing predicted |
 | `counts` | negative binomial log-likelihood per feature; correlation of observed and expected log counts |
 | `phase_lfc` | studies with both phase classes: correlation of the observed stationary-vs-exponential log fold change with the decoder's at reference covariates |
 | `phase_check` | median P(stationary) of untreated samples in the in-between phases |
@@ -489,14 +492,46 @@ it. `embed` repeats the cleaning and needs each sample's GC fit, which the QC re
 decoder's GC term at fixed scale and the genomic-DNA term on top; it is not the default (it kept GC in z across
 samples). The manifest reports the encoder side under `encoder_inputs`.
 
-`train --dna-penalty W` (default 1 since 2026-11-22; 0 = off) adds W x the R2 of each sample's genomic-DNA estimate from the
-residual block, both centred within biological replicate groups (metadata_v2 `replicate_group`), to the loss: every
-step also encodes up to 256 replicate groups of the training rows. Replicates share their biology, so DNA that the
-residual holds between them is technical; the input cleaning does not reach it (`work/qc_module/NOTES.md`). On the atlas it took the DNA estimate out of
-z within replicates (R2 0.38 -> -0.03), kept the decoded within-study treatment contrasts (r 0.80) and raised kNN
-agreement (phase / medium / lab strain 0.74 / 0.86 / 0.73 -> 0.78 / 0.89 / 0.86); study clustering within
-conditions shared by several studies fell (0.67 -> 0.60). Without replicate groups in the metadata the term is left
-out; the manifest reports it under `dna_penalty`.
+`train --replicate-penalty W` (default 1; 0 = off) adds, for every value of `--penalty-targets`, W x the R2 of that value
+from the residual block, both centred within biological replicate groups (metadata_v2 `replicate_group`), to the loss:
+every step also encodes up to 256 replicate groups of the training rows. Replicates share their biology, so what the
+residual holds of such a value between them is technical; the input cleaning does not reach it
+(`work/qc_module/NOTES.md`). The default targets (2026-12-05, `config.PENALTY_TARGETS`):
+
+- `strand_purity`: the share of the reads on the expected strand (the larger of the two strand fractions of the QC
+  table). What is off the strand is of two kinds, both technical: an even layer over the whole genome (genomic DNA), and
+  reads that lost their strand, in proportion to how much RNA a gene has (inside rRNA genes the wrong-strand depth is
+  about 50 times the even layer; `work/dna_revisit/strand_loss.txt`). It does not move with the rRNA share of a library.
+- `short_feature_level`, computed from the counts at training: the median log2 count of the model features under 200 bp
+  minus that of the CDS genes of 600 bp and more, on the GC-cleaned counts (features with a mean of 20 reads; the manifest
+  gives the two set sizes). Between replicates it follows the retention of short RNAs and the length dependence of
+  the counts, which was the largest technical signal left in the residual block.
+
+The short-feature level has 0.3 of the weight (`config.PENALTY_WEIGHTS`; `--penalty-targets NAME:F` gives a target the
+factor F): it moves with growth phase within studies, and at the full weight the decoded within-study contrasts fall
+(treatment contrasts r 0.777 against 0.787 at 0.3 and 0.790 without it; 8 seeds), while 0.3 still takes it out of z
+between replicates. Both values are also covariates of the decoder. Other QC columns can be named (`full_<name>` or `<name>` of the QC table,
+e.g. `background_share_gc`, the antisense depth of the typical gene); a column without values is left out, and the
+manifest lists what was used under `replicate_penalty`. On the atlas (8 seeds, same split, against the model before
+these changes, which penalised the DNA estimate alone): the short-feature level read from z 0.32 -> -0.02 within
+replicates and 0.77 -> 0.23 over all samples, the gene-length trend of the counts 0.45 -> 0.04 within replicates, the
+DNA estimate 0.00 within replicates, kNN agreement for phase / medium / lab strain 0.81 / 0.90 / 0.87 -> 0.84 / 0.88 /
+0.90, TEST NLL 6.298 -> 6.285, decoded within-study treatment contrasts r 0.79 -> 0.79, GC slope left in the decoded
+counts 0.063 -> 0.010 (`work/dna_revisit/NOTES.md`).
+The decoder covariates alone, without the penalty, leave both values in z. Without replicate groups in the metadata
+the term is left out. What the penalty acts on is measured out of fold for every bundle by the evaluation report's
+`replicate_leakage` (the penalty itself is an in-sample R2 on the replicate groups of a step).
+Bundles made before 2026-12-04 penalised the DNA estimate alone (`dna_penalty` in their manifest).
+
+The encoders' input is log2((count + c m) / (s + c) + 1): s the size factor, m the gene's typical normalised count over the
+reference training samples (2^(mean log2(x + 1)) - 1, stored in the bundle), c = `--input-shrink` (default 0.03; 0 gives
+log2(count / s + 1)). The count is a weighted mean of the sample's own value (weight s / (s + c)) and the typical one: the
+same about 130,000 mRNA reads, in the genes' typical proportions, are added to every library, which is little for a deep
+library and most of the evidence for a gene with few reads in a shallow one. Without it such genes fall to 0 and the
+calls move with depth: deep atlas libraries thinned to 250,000 mRNA reads changed their phase call in 7% and their
+medium call in 11% of cases, with c = 0.03 in 2.5% and 4%, at unchanged kNN agreement, TEST NLL and decoded contrasts
+(`work/depth_trial/NOTES.md`; 0.01 to 0.4 were tried). The count likelihood is untouched (raw counts and size factor);
+`embed` applies the same transform, and bundles made before it keep the plain one.
 
 The GC offset is the library's fitted curve averaged over each feature's 300 bp windows, the window the inGEST fit
 uses (log of the mean of exp(b1 x + b2 x^2) over the windows); within replicate groups it explains more of a
@@ -629,7 +664,7 @@ which take a few minutes for the whole atlas. The page holds:
   labels. Clicking a sample opens a panel with every curated label and its basis, the GEO sample
   record, its SRA runs (linked), and the study.
 - **QC covariates** (with `--counts` and `--qc`). These are the composition and QC values of every sample, computed
-  as in `train` (the model itself uses 11 of them, `config.COVARIATES`): the composition values (mRNA reads, 16S/23S/5S/tRNA-to-mRNA ratios) from the count
+  as in `train` (the model itself uses 12 values, `config.COVARIATES`): the composition values (mRNA reads, 16S/23S/5S/tRNA-to-mRNA ratios) from the count
   table, and the QC values (read and fragment lengths, adapter trimming, duplication, GC, strand
   purity, DNA fraction, leakage, intergenic share, gene-body slope, other-genus share, substitution
   rate, paired-end, instrument) from the QC table. They form a "QC covariates" group in the colour

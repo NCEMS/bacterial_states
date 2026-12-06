@@ -72,7 +72,7 @@ def record_row(record: dict) -> dict:
         "substitution_rate": (record.get("alignment") or {}).get("substitution_rate"),
         "gene_body_slope": record.get("gene_body_slope"),
         "dna_fraction_est": dna.get("dna_fraction_est"), "leakage_b": dna.get("leakage_b"),
-        "intergenic_share": dna.get("intergenic_share"),
+        "intergenic_share": dna.get("intergenic_share"), "background_share_gc": dna.get("background_share_gc"),
         # GC bias of the coverage inside genes (inGEST gc_bias.py; absent in records made without the reference FASTA)
         "gc_slope": (record.get("gc_bias") or {}).get("gc_slope"), "gc_curv": (record.get("gc_bias") or {}).get("gc_curv"),
         # Centrifuge (absent when the workflow ran with centrifuge: false)

@@ -85,17 +85,22 @@ def model_input(data: TrainingData, rt: torch.Tensor, pool: np.ndarray, cfg: Tra
 
 
 def replicate_sampler(data: TrainingData, rows: np.ndarray, max_size: int = 6) -> dict | None:
-    """Replicate groups among ``rows`` with 2+ members that have a DNA estimate: {group code: rows} (at most
-    ``max_size`` rows per group); None when there are fewer than 10 such groups."""
+    """Replicate groups among ``rows`` with 2+ members that have a value of a penalty target: {group code: rows} (at
+    most ``max_size`` rows per group are drawn from it); None when there are fewer than 10 such groups."""
     code = data.extra.get("replicate_group")
-    dna = data.extra.get("dna_estimate")
-    if code is None or dna is None:
+    targets = [v for v in data.extra.get("penalty_targets", {}).values() if np.isfinite(v[np.asarray(rows)]).any()]
+    if code is None or not targets:
         return None
     rows = np.asarray(rows)
-    rows = rows[(code[rows] >= 0) & np.isfinite(dna[rows])]
+    rows = rows[(code[rows] >= 0) & np.any([np.isfinite(v[rows]) for v in targets], axis=0)]
     groups = pd.Series(rows).groupby(code[rows]).apply(lambda s: s.to_numpy())
     groups = {int(k): v for k, v in groups.items() if len(v) >= 2}
     return groups if len(groups) >= 10 else None
+
+
+def penalty_targets_used(data: TrainingData, rows: np.ndarray) -> list:
+    """Names of the penalty targets that have values among ``rows``."""
+    return [n for n, v in data.extra.get("penalty_targets", {}).items() if np.isfinite(v[np.asarray(rows)]).any()]
 
 
 def head_weighting(data: TrainingData, head: str, rows: np.ndarray, cfg: TrainConfig, device) -> tuple:
@@ -226,9 +231,11 @@ def run_epochs(model, params: list, data: TrainingData, cfg: TrainConfig, device
     if heads:
         weighting = {h: head_weighting(data, h, rows, cfg, device) for h in HEADS}
         y = {h: torch.tensor(v, dtype=torch.long) for h, v in data.y_fit.items()}
-    reps = replicate_sampler(data, rows) if cfg.dna_penalty_w > 0 else None
-    if cfg.dna_penalty_w > 0 and reps is None and log:
-        log("  DNA penalty left out: fewer than 10 biological replicate groups with a DNA estimate among the training rows")
+    reps = replicate_sampler(data, rows) if cfg.replicate_penalty_w > 0 else None
+    targets = penalty_targets_used(data, rows) if reps is not None else []
+    if cfg.replicate_penalty_w > 0 and reps is None and log:
+        log("  replicate penalty left out: fewer than 10 biological replicate groups with a value of "
+            + " / ".join(cfg.penalty_targets) + " among the training rows")
     history = []
     model.train()
     for ep in range(epochs):
@@ -256,14 +263,16 @@ def run_epochs(model, params: list, data: TrainingData, cfg: TrainConfig, device
             terms["pull"] = cross_study_control_pull(d, g, ident["ctrl_cond"][rt].to(device), ident["is_ctrl"][rt].to(device))
             loss = loss + hp.push_w * terms["push"] + hp.ctrl_w * terms["pull"]
             if reps is not None:
-                keys = rng.choice(list(reps), min(cfg.dna_penalty_groups, len(reps)), replace=False)
+                keys = rng.choice(list(reps), min(cfg.replicate_penalty_groups, len(reps)), replace=False)
                 parts = [reps[k] if len(reps[k]) <= 6 else rng.choice(reps[k], 6, replace=False) for k in keys]
                 pr = torch.as_tensor(np.concatenate(parts))
                 pg = torch.as_tensor(np.repeat(np.arange(len(parts)), [len(p) for p in parts]), device=device)
                 zr, _ = model.encode(model_input(data, pr, rows, cfg, rng).to(device), data.C[pr].to(device))
-                dna_y = torch.as_tensor(data.extra["dna_estimate"][pr.numpy()], dtype=zr.dtype, device=device)
-                terms["dna_r2"] = within_group_r2(zr, dna_y, pg)
-                loss = loss + cfg.dna_penalty_w * terms["dna_r2"]
+                for name in targets:                                  # one R2 term per QC value, on the samples that have it
+                    v = data.extra["penalty_targets"][name][pr.numpy()]
+                    has = torch.as_tensor(np.isfinite(v), device=device)
+                    terms[f"{name}_r2"] = within_group_r2(zr[has], torch.as_tensor(v, dtype=zr.dtype, device=device)[has], pg[has])
+                    loss = loss + cfg.replicate_penalty_w * cfg.penalty_weights.get(name, 1.0) * terms[f"{name}_r2"]
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(params, GRAD_CLIP)

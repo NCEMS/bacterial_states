@@ -95,7 +95,8 @@ def atlas_files(tmp_path_factory, feature_table):
                            full_leakage_b=0.004, full_intergenic_share=0.05, full_gene_body_slope=-0.1 * (s % 4),
                            full_pct_short_features=2.0, full_pct_top_other_genus_nostable=0.5,
                            full_substitution_rate=0.003 * (1 + s % 3) if (s, j) != (5, 2) else "",
-                           full_gc_slope=-0.1 * (s % 4) + 0.01 * j, full_gc_curv=-0.15 - 0.01 * (s % 3)))
+                           full_gc_slope=-0.1 * (s % 4) + 0.01 * j, full_gc_curv=-0.15 - 0.01 * (s % 3),
+                           full_background_share_gc=round(0.002 * (1 + s % 5) + 0.0005 * j, 5)))
     d = tmp_path_factory.mktemp("atlas")
     table = pd.DataFrame(counts, index=feat["Feature_ID"])
     table.index.name = "Feature_ID"
