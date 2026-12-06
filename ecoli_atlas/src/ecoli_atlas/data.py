@@ -410,6 +410,13 @@ class TrainingData:
         return self.splits["split"].to_numpy()
 
     @property
+    def expression(self) -> np.ndarray:
+        """log2 normalised expression, samples x features, for analyses: log2(count / s + 1) of the (GC-cleaned) counts,
+        a missing gene at the mean of the samples that have it. Not the encoder input when that is shrunk."""
+        e = self.extra.get("expression")
+        return e if e is not None else self.X.numpy() * self.zscore.sd + self.zscore.mu
+
+    @property
     def tr_rows(self) -> np.ndarray:
         return np.where(self.split == 1)[0]
 
@@ -534,6 +541,13 @@ def build_training(tables: AtlasTables, fs: FeatureSet, cfg: TrainConfig, splits
         Xin = Xin * np.exp(-goff)
     logx = input_log(Xin, s, gene_mean, cfg.input_shrink)
     zscore = ZScore.fit(logx[rows], weights[rows], cfg.sd_floor, miss[rows])
+    # the expression values for analyses (figures, fold changes, drivers' units): log2(count / s + 1) of the GC-cleaned
+    # counts, never the encoder input, which is shrunk towards the genes' typical counts; a missing gene has the mean of
+    # the samples that have it. Without shrinkage the two are the same and the input is used
+    expression = None
+    if cfg.input_shrink > 0 or cfg.gene_gc_inputs:
+        plain = log_expression(short_in, s)
+        expression = np.where(miss, ZScore.fit(plain[rows], weights[rows], 0.0, miss[rows]).mu[None, :], plain).astype(np.float32)
     # replicate-penalty targets: QC columns, and the short-feature level from the (GC-cleaned) counts
     targets = penalty_targets(tables.qc, ids, cfg.penalty_targets)
     short_sets = None
@@ -576,7 +590,7 @@ def build_training(tables: AtlasTables, fs: FeatureSet, cfg: TrainConfig, splits
                                "replicate_group": replicate_codes(tables.meta),
                                "penalty_targets": targets, "input_mean": gene_mean,
                                "short_features": None if short_sets is None else {"short": int(short_sets[0].sum()), "long": int(short_sets[1].sum())},
-                               "short_sets": short_sets, "gene_gc": gene_gc,
+                               "short_sets": short_sets, "gene_gc": gene_gc, "expression": expression,
                                "dna_estimate": pd.to_numeric(_qc_value(tables.qc.reindex(ids), "dna_fraction_est") if tables.qc is not None
                                                              else pd.Series(np.nan, index=ids), errors="coerce").to_numpy(dtype=np.float64), "antisense_veto": bool(cfg.mask_missing and anti is not None),
                                "dna_samples": int((rho > 0).sum())})

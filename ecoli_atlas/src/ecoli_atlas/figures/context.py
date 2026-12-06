@@ -73,7 +73,7 @@ class FigureContext:
     def logx(self) -> np.ndarray:
         """log2 normalised expression, samples x model features."""
         if "logx" not in self._cache:
-            self._cache["logx"] = self.data.X.numpy() * self.data.zscore.sd + self.data.zscore.mu
+            self._cache["logx"] = self.data.expression
         return self._cache["logx"]
 
     def labels(self, head: str) -> np.ndarray:

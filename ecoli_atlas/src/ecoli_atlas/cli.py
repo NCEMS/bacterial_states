@@ -400,7 +400,7 @@ def cmd_drivers(args) -> int:
             for c in {x for pair in contrasts for x in pair} - set(axis["category"]):
                 raise ValueError(f"axis {axis['name']}: no sample has the category {c!r}")
         feat = read_feature_table(args.features)
-        logx = data.X.numpy() * data.zscore.sd + data.zscore.mu
+        logx = data.expression
         unit = expression_units(feat, data.fs.ids, logx[data.tr_rows], data.splits["gse"].to_numpy()[data.tr_rows], min_r=args.unit_r)
         if args.modules:                # curated modules: read once, matched to the model features by symbol or locus tag
             from .modules import membership, read_module_table

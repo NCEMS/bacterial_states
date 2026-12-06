@@ -32,7 +32,7 @@ from sklearn.linear_model import Ridge, RidgeCV
 from sklearn.model_selection import GroupKFold
 
 from .config import HEADS, TrainConfig
-from .data import COMPOSITION_NAMES, QC_NUMERIC, TrainingData
+from .data import COMPOSITION_NAMES, COUNT_COVARIATES, QC_NUMERIC, TrainingData
 from .labels import MEDIUM_CHECK, PHASE_CHECK, medium_check_group, phase_check_group
 from .losses import masked_mean, nb_nll
 from .metrics import knn_label_agreement, same_study_rate, within_series_order, within_study_order
@@ -74,7 +74,7 @@ def count_fit_values(model, data: TrainingData, rows: np.ndarray, device, chunk:
 def phase_fold_changes(model, data: TrainingData, z: np.ndarray, device) -> pd.DataFrame:
     """One row per study with at least MIN_PER_CLASS samples of each phase class."""
     y, gse = data.y["phase"], data.splits["gse"].to_numpy()
-    logx = data.X.numpy() * data.zscore.sd + data.zscore.mu           # log2 normalised expression
+    logx = data.expression                                            # log2 normalised expression (not the shrunk encoder input)
     c0 = torch.zeros(1, data.C.shape[1], device=device)               # reference covariates: the training means
     mrna = data.fs.is_mrna
     study_split = data.splits.groupby("gse")["split"].max()      # 3 for a TEST study, also for its projected samples
@@ -96,7 +96,7 @@ def covariate_r2(data: TrainingData, z: np.ndarray) -> dict:
     C = data.C.numpy()
     out = {}
     for name in data.scaler.names:
-        if name not in COMPOSITION_NAMES + QC_NUMERIC:
+        if name not in COMPOSITION_NAMES + QC_NUMERIC + COUNT_COVARIATES:
             continue
         j = data.scaler.names.index(name)
         if np.var(C[te, j]) == 0 or np.var(C[tr, j]) == 0:

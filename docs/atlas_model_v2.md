@@ -1,11 +1,11 @@
 # Atlas model v2: design
 
 Status: design of 2026-11-15. A first stage is implemented in `ecoli_atlas` (2026-11-19, see
-`ecoli_atlas/README.md`): feature groups (section 1), normalization (2), the rRNA / tRNA and QC
-covariates (3, 5), the jointly trained model with its two heads and alignment terms (6) and part of
+`ecoli_atlas/README.md`): feature groups (section 1), normalization (2), technical QC
+covariates (5; the rRNA / tRNA ratios of section 3 were dropped, see the revision note there), the jointly trained model with its two heads and alignment terms (6) and part of
 the evaluation (8). Missing genes (4) are called and masked in a simpler form than designed (see the
-note in that section). The DNA term (5a) was built, tried and left off; libraries above 10% DNA are left out instead (note there). Not implemented yet: the
-corrected and denoised counts (7), the deletion and twin checks of section 8. The model is trained
+note in that section). The DNA term (5a) was built, tried and left off; libraries above 10% DNA are left out instead (note there). The corrected and denoised counts (7) are
+`embed --corrected-counts` / `--decoded-counts`. Not implemented: the deletion and twin checks of section 8. The model is trained
 on counts from the revised inGEST (`docs/counting.md`); the QC the recount saves for it is listed
 in `docs/atlas_qc_inputs.md`.
 
@@ -16,7 +16,8 @@ in `docs/atlas_qc_inputs.md`.
 > dimension each since 2026-11-21), each fitted on its labelled samples, then a residual block (24)
 > fitted with the count decoder on all training samples while the blocks are frozen. There is a
 > lab-strain call (goals 3 and 4 below are superseded on that point). TEST and the folds hold
-> reference samples only. The count likelihood, feature groups and covariates are as described here.
+> reference samples only. The count likelihood and feature groups are as described here; the covariates are the technical ones of the
+> revision note in section 5.
 
 ## Goals
 
@@ -140,8 +141,8 @@ switches it off).** A rule in place of the likelihood ratio and the hidden Marko
   (79% per sample), with a median of 2 calls in K-12 samples as before.
 - Not done: the refinement with the decoder's mean (5) and the coverage tracks (6).
 
-On the atlas the calls give a median of 3 genes in K-12 samples (mostly known deletions: `araBA`
-and `rhaBA` of BW25113, the `lac` region) and about 280 to 480 in the larger other strain groups. They find about
+On the atlas the calls give a median of 2 genes in K-12 samples (mostly known deletions: `araBA`
+and `rhaBA` of BW25113, the `lac` region) and about 230 to 570 in the other strain groups (medians per group). They find about
 80% of what calls pooled over a whole study and strain find, and 80% of them are confirmed by
 those.
 
@@ -169,8 +170,9 @@ K-12 samples it spans a wider range (whole studies at 2 to 4%) than the medians 
 groups differ (0.27% for K-12, 0.30 to 0.59% for the others), so it describes the sequencing run.
 
 **Revised 2026-11-21 (user decision): technical covariates only.** The list above was the
-design; the model now takes 15 (`config.COVARIATES`): layout, fragment-size quantiles, read-1 length
-quantiles, strand purity, log substitution rate, GC slope and curvature, instrument family. The composition ratios,
+design; the model takes 12 (`config.COVARIATES`): layout, fragment-size quantiles, read-1 length
+quantiles, strand purity, log substitution rate, GC slope and curvature, and the short-feature level made from the
+counts (the instrument family was dropped). The composition ratios,
 duplication rate, gene-body slope, GC content and short-feature share are left out because they
 move with the cells' state: within a study, stationary samples differ from exponential ones by
 0.8 to 1.5 SD in each of them (`work/qc_blocks/covariate_biology.tsv`). Depth is carried by the
@@ -186,9 +188,7 @@ and predicts the gene-level GC trend of the counts within studies (factor 1.05, 
 New samples get the same covariates from their inGEST QC records (`ecoli_atlas/qc_record.py`, the
 formulas of `qc_metrics.py` repeated so that the packages stay apart; identical to `sample_qc.tsv`
 for all 7,731 atlas samples, checked 2026-11-21 with `work/qc_parity/record_parity.py`). `embed`
-refuses samples without them (`data.check_qc`: the values every atlas sample of its layout has)
-except the Centrifuge value, which a run with `centrifuge: false` lacks and which is then set to the
-training mean.
+refuses samples without them (`data.check_qc`: the values every atlas sample of its layout has).
 
 Not inputs: study identity, strain, and quantities that mostly reflect strain (share of reads off
 the MG1655 reference, number of genes called absent). They are saved in the QC table but kept away from
@@ -286,7 +286,7 @@ One model, trained jointly.
     The term is a pairwise ranking loss on the phase score over pairs whose order along the growth
     curve is known: phase levels inside a study (early exponential < mid exponential < transition
     < stationary) and time points inside a culture series (`atlas_data/time_courses.tsv`, 10
-    studies, 43 series; GSE224463, GSE67402 and GSE226643 held out). It never compares studies.
+    studies, 43 series; GSE224463, GSE67402, GSE271069 and GSE226643 held out). It never compares studies.
     Scored by `series_order` / `cv_series_order` (within-series time order of the phase score).
   - Medium type: rich against minimal (`medium_type`).
 - **Alignment terms** (`losses.py`): samples of matching control
@@ -323,7 +323,7 @@ Everything is measured on studies held out from training (`splits.py`, `metrics.
 |---|---|
 | Do similar samples from different studies meet? | k-nearest-neighbour label agreement for phase and medium with same-study neighbours excluded |
 | Is study still visible? | share of neighbours from the sample's own study against chance (`same_study_rate`) |
-| Is within-study biology kept? | correlation of exponential-versus-stationary log fold changes before and after correction, in the 9 studies that contain both phases |
+| Is within-study biology kept? | correlation of exponential-versus-stationary log fold changes before and after correction, in the 10 studies that contain both phases |
 | Does `z` carry protocol information? | R² of predicting each covariate from `z` |
 | Are missing genes called correctly? | the known deletions of section 4 |
 | Does the decoder fit? | negative binomial deviance |

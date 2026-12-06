@@ -21,7 +21,7 @@ NLL rose by about one seed SD (`work/phase_dims/NOTES.md`). `train --block-dims`
 
 - **Block encoders:** z-scored log expression → the block; a linear head on the block gives the
   call. Class-weighted cross-entropy, labelled samples only.
-- **Residual encoder:** z-scored log expression plus library covariates → the residual block.
+- **Residual encoder:** z-scored log expression → the residual block (it does not see the covariates).
 - **Decoder:** the whole embedding and the covariates → expected counts, with a negative binomial
   likelihood on the raw counts and the size factor as an offset.
 - **Alignment terms** (residual stage, on the whole embedding): samples of one study known to
@@ -70,7 +70,7 @@ hold no training-only package. Maintainers change a pin in both files and rewrit
 `python release/make_locks.py ecoli_atlas --env train --platform linux-64`. gseapy (bioconda) serves the gene-set
 enrichment of `figures` and `drivers --gsea`; with pip it comes with the `figures` extra
 (`pip install -e "./ecoli_atlas[figures]"`), optuna with `tune`, pytest with `dev`. A single training run takes
-minutes on 8 CPU threads (about 3 s per epoch on 6,800 samples); a GPU is worth it for seed sweeps, cross-validation
+minutes on 8 CPU threads (about 3 s per epoch on 7,000 samples); a GPU is worth it for seed sweeps, cross-validation
 and `tune`.
 
 The pip torch does not search the environment's `lib/`, so `import torch` loads the system `libstdc++`; on an
@@ -154,8 +154,8 @@ within-study SD between exponential and stationary samples; `work/qc_blocks/`): 
 mRNA composition, duplication rate, gene-body slope, GC content, share of reads on short features.
 Left out as redundant or handled elsewhere: depth (the size factor), the DNA estimate (samples
 above 10% are gated out), DNA leakage, intergenic share, trimming shares, cycles, mate-2 length,
-other genus. Study and strain are not covariates. Covariates go to the residual encoder and the
-decoder, not to the block encoders. Bundles made before the choice keep the 32 covariates they were
+other genus. Study and strain are not covariates. Covariates go to the decoder only, not to the
+encoders. Bundles made before the choice keep the 32 covariates they were
 trained with.
 
 **Labels** (`labels.py`).
@@ -283,7 +283,7 @@ studies) and, with `--cv`, `cv_series_order`: along every series of 3 or more sa
 time pairs whose phase score is in time order, and the Spearman correlation, as means over
 series within a study and then over studies. `seed_sweep.tsv` gets `test_series_order`,
 `withheld_series_order` and `cv_series_order`. The held-out growth curves are GSE224463
-(withheld), GSE67402 and GSE226643 (TEST).
+(withheld), GSE67402, GSE271069 and GSE226643 (TEST).
 
 ```bash
 ecoli_atlas train $T --time-series atlas_data/time_courses.tsv --phase-order-weight 0.3 --out outputs/sweeps/models_order_w0.3 \
@@ -322,7 +322,7 @@ A study contributes at most `study_cap` samples per epoch, drawn afresh each epo
 is the size of the second-largest study. The same weights are used for the training statistics and
 the class weights. With the present atlas only GSE206047 (1,072 samples) is affected.
 
-That cap does not stop one study from supplying most of a class: GSE206047 has 300 of the 424
+That cap does not stop one study from supplying most of a class: GSE206047 has 300 of the 420
 stationary training labels. So the labels of each call have a cap of their own (`label_cap`,
 `--label-cap`): within one class, a study counts for at most as many samples as the second-largest
 study of that class has (19 for stationary, 249 for exponential). It is applied as a weight on each
@@ -460,8 +460,8 @@ mean technical values and no GC bias (`technical.py`).
   sample keeps its own detail.
 - `decoded_counts.tsv`: the decoder's expected counts at the sample's embedding, with the same swap.
   A denoised summary, not corrected counts: on the atlas they keep within-study stationary against
-  exponential fold changes at r 0.88 against a noise ceiling of about 0.98, and 0.71 on the TEST
-  study. Genes called missing from a strain are 0 here; in the corrected counts they keep their
+  exponential fold changes at r 0.85 in the 8 training studies with both phases, against a noise ceiling of about
+  0.98, and 0.78 in the 2 TEST studies (`phase_lfc.tsv` of the bundle). Genes called missing from a strain are 0 here; in the corrected counts they keep their
   observed count. Genomic-DNA reads are not in the decoder's rate, so they are not in these counts.
 
 What is corrected: the measured technical covariates, and fully the GC bias (on the atlas the
@@ -514,7 +514,8 @@ between replicates. Both values are also covariates of the decoder. Other QC col
 e.g. `background_share_gc`, the antisense depth of the typical gene); a column without values is left out, and the
 manifest lists what was used under `replicate_penalty`. On the atlas (8 seeds, same split, against the model before
 these changes, which penalised the DNA estimate alone): the short-feature level read from z 0.32 -> -0.02 within
-replicates and 0.77 -> 0.23 over all samples, the gene-length trend of the counts 0.45 -> 0.04 within replicates, the
+replicates and 0.77 -> 0.23 over all samples (the bundle's own `replicate_leakage`, with the value as the model
+makes it: -0.02 and 0.16), the gene-length trend of the counts 0.45 -> 0.04 within replicates, the
 DNA estimate 0.00 within replicates, kNN agreement for phase / medium / lab strain 0.81 / 0.90 / 0.87 -> 0.84 / 0.88 /
 0.90, TEST NLL 6.298 -> 6.285, decoded within-study treatment contrasts r 0.79 -> 0.79, GC slope left in the decoded
 counts 0.063 -> 0.010 (`work/dna_revisit/NOTES.md`).

@@ -202,7 +202,7 @@ def contrast_drivers(model, data: TrainingData, score, lo: np.ndarray, hi: np.nd
     base = torch.tensor(w_lo @ X[lo], dtype=torch.float32)[None, :]
     attr, s_hi, s_base = integrated_gradients(model, data.X[torch.as_tensor(hi)], data.C[torch.as_tensor(hi)], base, score_fn, device, steps)
     mean_attr = w_hi @ attr
-    logx = X * data.zscore.sd + data.zscore.mu                              # log2 normalised expression
+    logx = data.expression                                                  # log2 normalised expression (not the shrunk encoder input)
     both = np.concatenate([lo, hi])
     with torch.no_grad():
         score = np.concatenate([score_fn(model, data.X[torch.as_tensor(both[i:i + 2048])].to(device),

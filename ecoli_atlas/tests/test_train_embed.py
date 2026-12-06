@@ -1019,6 +1019,21 @@ def test_short_feature_level():
     assert np.isnan(short_feature_level(X, np.zeros(6, bool), long_)).all()    # no short feature: no value
 
 
+def test_expression_for_analyses_is_not_the_shrunk_input(atlas_files):
+    from dataclasses import replace
+    from ecoli_atlas.evaluate import covariate_r2
+    tables = load_tables(atlas_files["counts"], atlas_files["metadata"], atlas_files["qc"])
+    fs = FeatureSet.from_table(read_feature_table(atlas_files["features"]))
+    cfg = TrainConfig(seed=5, test_frac=0.2, n_candidates=50)
+    splits = make_splits(tables.meta["GSE"], head_labels(tables.meta), is_reference(tables.meta), cfg)
+    shrunk, plain = build_training(tables, fs, cfg, splits), build_training(tables, fs, replace(cfg, input_shrink=0.0), splits)
+    unz = lambda d: d.X.numpy() * d.zscore.sd + d.zscore.mu                      # noqa: E731  the encoder input, un-z-scored
+    # figures, fold changes and the drivers' units take the same values with and without the shrinkage of the input
+    assert np.allclose(shrunk.expression, plain.expression, atol=1e-4) and np.allclose(plain.expression, unz(plain), atol=1e-4)
+    assert np.abs(unz(shrunk) - shrunk.expression).max() > 0.05                 # ... and the shrunk input is not them
+    assert "short_feature_level" in covariate_r2(shrunk, shrunk.X.numpy()[:, :8])   # the count-derived covariate is reported too
+
+
 def test_gene_gc_trend():
     from ecoli_atlas.preprocess import gene_gc_set, gene_gc_trend
     rng = np.random.default_rng(0)
