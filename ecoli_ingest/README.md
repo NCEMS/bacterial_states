@@ -225,10 +225,6 @@ How reads are counted (feature set, strandedness, overlapping features) is descr
 [docs/counting.md](../docs/counting.md). Only strand-specific libraries are counted; the tutorial
 data below (GSE73673) is unstranded, so it stops after `strandedness.tsv`.
 
-**Counts from this branch do not match the published atlas model** (`ecoli_atlas_models_v1`),
-which was trained on counts made with the previous method. Use the `main` branch to make counts
-for [Ecoli_ATLAS](../ecoli_atlas/README.md) until the atlas has been recounted.
-
 ## 5. Notes
 
 - Nothing needs network access at run time unless samples are given by `accession`; those are
