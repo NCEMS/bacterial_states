@@ -35,10 +35,11 @@ def test_model_figures(trained, train_args, tmp_path):
     args = ["figures", *train_args, "--models", str(trained), "--out", str(figs), "--formats", "png", "--device", "cpu", "--strict"]
     assert main(args) == 0
     for name in ("split_balance", "corpus_composition", "pca_mg1655_batch", "pca_bw_batch", "pca_strain_all_complex", "batch_genes",
-                 "head_test_eval", "head_scores", "head_gene_correlates", "study_leakage", "threshold_curves", "atlas_umap", "atlas_pca"):
+                 "head_test_eval", "head_scores", "head_gene_correlates", "study_leakage", "threshold_curves", "atlas_umap", "atlas_umap3d"):
         assert (figs / f"fig_{name}.png").stat().st_size > 3000, name
     coords = pd.read_csv(figs / "atlas_map.tsv", sep="\t", index_col=0)
-    assert {"umap1", "umap2", "pc1", "pc2", "gse", "split", "phase_score"} <= set(coords.columns) and coords[["umap1", "pc1"]].notna().all().all()
+    assert {"umap1", "umap2", "umap3d_1", "umap3d_2", "umap3d_3", "gse", "split", "phase_score"} <= set(coords.columns)
+    assert coords[["umap1", "umap3d_3"]].notna().all().all()
     m = json.loads((figs / "figure_metrics.json").read_text())
     assert m["embedding_check"]["max_abs_diff"] < 1e-4                      # the bundle's embedding.tsv is made again
     assert m["test_metrics_vs_manifest"] and all(v["agree"] for v in m["test_metrics_vs_manifest"].values())

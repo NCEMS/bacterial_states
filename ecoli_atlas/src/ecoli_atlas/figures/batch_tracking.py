@@ -7,7 +7,7 @@ The studies are those of ``pca.lab_subsets``: exponential, untreated wild type, 
 group, the other laboratory strains (``pca.LAB_GROUPS``). One point per study: the set's mean log2 expression against the
 mean log2 expression of the ribosomal proteins (``x="ribosome"``, the default; a growth-rate marker) or the study's
 mean phase ordinal score (``x="phase"``: the growth-phase axis of the embedding, early exponential = 0, stationary =
-1, fitted as `ecoli_atlas axes` does in the atlas_axes example and scored without the sample's study; within
+1, fitted as `ecoli_atlas axes` fits an axis and scored without the sample's study; within
 exponential cultures it explains less of the sets' variation than the ribosomal proteins). Panels are in the order
 of the NES, and every panel spans the same number of log2 units, so the spreads compare directly. Each panel gives
 the R² of one line for all studies and the residual SD around it (log2 units): how much of the between-study
@@ -50,7 +50,7 @@ def top_sets(out_dir, database: str = "RegulonDB", n: int = TOP) -> pd.DataFrame
 
 
 def phase_scores(ctx) -> np.ndarray:
-    """Every sample's phase ordinal score on the embedding (``PHASE_AXIS``, as in the atlas_axes example: untreated
+    """Every sample's phase ordinal score on the embedding (``PHASE_AXIS``, an `ecoli_atlas axes` fit: untreated
     standard RNA-seq, lag and the late stationary levels held out; each sample scored by a model that has not seen its
     study)."""
     from ..axes import AxisSpec, axis_scores, category_frame

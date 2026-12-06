@@ -723,7 +723,7 @@ def _model_figures(args, names: list, out: Path, formats: tuple) -> tuple[dict, 
     from .figures.test_eval import fig_head_test_eval, misclassified_table
     from .figures.thresholds import CV_FILE, cv_metrics, fig_threshold_curves, load_cv_predictions
     from .figures.head_scores import fig_head_scores
-    from .figures.atlas_map import fig_atlas_pca, fig_atlas_umap
+    from .figures.atlas_map import fig_atlas_umap, fig_atlas_umap3d
     ctx, tables, splits = _figure_context(args)
     manifest = ctx.bundle.manifest
     metrics = {"models": str(args.models), "embedding_check": ctx.embedding_check(args.models)}
@@ -757,7 +757,7 @@ def _model_figures(args, names: list, out: Path, formats: tuple) -> tuple[dict, 
                                            sides=args.gsea_sides or "one", modules=args.modules,
                                            threads=args.threads or 4),
             "batch_tracking": lambda: fig_batch_tracking(ctx, out, formats, modules=args.modules, x=args.tracking_x),
-            "atlas_umap": lambda: fig_atlas_umap(ctx, out, formats), "atlas_pca": lambda: fig_atlas_pca(ctx, out, formats)}
+            "atlas_umap": lambda: fig_atlas_umap(ctx, out, formats), "atlas_umap3d": lambda: fig_atlas_umap3d(ctx, out, formats)}
     for name in names:
         try:
             metrics[name] = draw[name]()

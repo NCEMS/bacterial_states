@@ -1,6 +1,6 @@
 #!/bin/bash
-# Ordered categories as dimensions of the embedding (ecoli_atlas axes): growth phase, oxygen, carbon source (sugar against
-# non-sugar) and glycerol against the other carbon sources, then the genes that move each axis (drivers --axis, all seeds)
+# Ordered categories as dimensions of the embedding (ecoli_atlas axes), for conditions the model has no call for: oxygen,
+# carbon source (sugar against non-sugar) and glycerol against the other carbon sources, then the genes that move each axis (drivers --axis, all seeds)
 # and their GO terms. All axes use untreated samples of standard RNA-seq; every sample is scored by a model that has
 # seen no sample of its study. Categories with too few studies to be fitted are held out and only scored.
 #   conda activate ecoli_atlas; bash run.sh
@@ -11,12 +11,6 @@ MODELS=${MODELS:-$ROOT/outputs/models}
 EA=$ROOT/bin/ecoli_atlas
 axes() { $EA axes --models "$MODELS" --metadata $DATA/metadata_v2.tsv --where treated=false --where standard_rnaseq=true "$@"; }
 
-# growth phase: fitted from mid exponential to stationary. Only samples whose phase GEO states (per sample or for the
-# whole study), as in the phase call's scoring: phases inferred from sampling times (mostly GSE206047, microplate time
-# courses) are left out
-axes --axis phase:growth_phase:mid_exponential,transition,stationary \
-     --where growth_phase_basis=stated,study_default \
-     --series $DATA/time_courses.tsv --out axes/phase
 # oxygen: fitted on aerobic against anaerobic fermentation; microaerobic (one study, GSE189154, TEST) and anaerobic
 # respiration (two studies) are held out and only scored, as an interpolation test
 axes --axis oxygen:oxygen:aerobic,microaerobic,anaerobic_respiration,anaerobic_fermentation \
@@ -37,7 +31,7 @@ contrast() { python3 -c "import json,sys; s=json.load(open(sys.argv[1])); f=[c f
 # curated modules (regulons, iModulons, KEGG) when their table is there: `ecoli_atlas download modules` makes it
 MOD=$DATA/modules/modules.tsv
 if [ -f "$MOD" ]; then MODULES="--modules $MOD"; else MODULES=""; echo "no $MOD (ecoli_atlas download modules): drivers without modules" >&2; fi
-for name in phase oxygen carbon glycerol; do
+for name in oxygen carbon glycerol; do
   summary=axes/$name/axis_${name}_summary.json
   $EA drivers $T --models "$MODELS" --axis $summary --contrast "$(contrast $summary)" --gsea $MODULES --out drivers/$name --formats pdf,png
 done

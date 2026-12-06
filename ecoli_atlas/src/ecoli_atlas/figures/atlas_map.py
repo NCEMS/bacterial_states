@@ -1,8 +1,9 @@
-"""Static two-dimensional maps of the whole atlas embedding: UMAP (`atlas_umap`) and PC1 against PC2 (`atlas_pca`).
-The same six panels on both: split, the three calls' labels, the phase score and the largest studies. Every sample of
-the bundle's tables is drawn (training pool, TEST and projected-only). The UMAP is the one of `ecoli_atlas neighbors
---umap` (``compare.umap_fit``: all embedding columns, cosine, 30 neighbours, min_dist 0.3, seed 77), so its layout is
-that of the neighbours example's map."""
+"""Static maps of the whole atlas embedding: a two-dimensional UMAP (`atlas_umap`) and the three pairwise views of a
+three-dimensional UMAP (`atlas_umap3d`). Every sample of the bundle's tables is drawn (training pool, TEST and
+projected-only). The 2-D UMAP is the one of `ecoli_atlas neighbors --umap` (``compare.umap_fit``: all embedding columns,
+cosine, 30 neighbours, min_dist 0.3, seed 77), so its layout is that of the neighbours example's map; the 3-D UMAP has
+the same settings and is the layout "UMAP, whole embedding" of the interactive page (`ecoli_atlas view`,
+``viewer.layouts.umap_layout``), so the static views and the page show the same map."""
 from __future__ import annotations
 
 import numpy as np
@@ -20,15 +21,14 @@ GREY = "0.82"
 
 
 def _coords(ctx) -> pd.DataFrame:
-    """UMAP and PCA coordinates of every sample, made once per context and written to ``COORDS_FILE``."""
+    """2-D and 3-D UMAP coordinates of every sample, made once per context and written to ``COORDS_FILE``."""
     if "atlas_map" not in ctx._cache:
-        from sklearn.decomposition import PCA
         from ..compare import umap_fit
+        from ..viewer.layouts import umap_layout
         z = np.asarray(ctx.z, dtype=np.float64)
-        pca = PCA(n_components=2).fit(z)
-        pc = pca.transform(z)
         xy = umap_fit(z, UMAP_SEED).embedding_
-        df = pd.DataFrame({"umap1": xy[:, 0], "umap2": xy[:, 1], "pc1": pc[:, 0], "pc2": pc[:, 1]},
+        xyz = umap_layout("umap_all", "UMAP", z, None, seed=UMAP_SEED)["atlas"]
+        df = pd.DataFrame({"umap1": xy[:, 0], "umap2": xy[:, 1], **{f"umap3d_{k + 1}": xyz[:, k] for k in range(3)}},
                           index=pd.Index(ctx.ids, name="sample"))
         df["gse"] = ctx.gse
         df["split"] = [SPLIT_NAMES.get(int(s), str(s)) for s in ctx.split]
@@ -36,7 +36,7 @@ def _coords(ctx) -> pd.DataFrame:
             if h in ctx.scores:
                 df[f"{h}_label"] = ctx.labels(h)
                 df[f"{h}_score"] = np.asarray(ctx.scores[h], dtype=float)
-        ctx._cache["atlas_map"] = (df, [float(v) for v in pca.explained_variance_ratio_])
+        ctx._cache["atlas_map"] = df
     return ctx._cache["atlas_map"]
 
 
@@ -91,17 +91,44 @@ def _draw(df: pd.DataFrame, xcol: str, ycol: str, xlabel: str, ylabel: str, supt
 
 def fig_atlas_umap(ctx, out_dir, formats) -> dict:
     """UMAP of the whole atlas embedding (``fig_atlas_umap``); writes the coordinates (``atlas_map.tsv``)."""
-    df, var = _coords(ctx)
+    df = _coords(ctx)
     df.to_csv(f"{out_dir}/{COORDS_FILE}", sep="\t", float_format="%.5g")
     _draw(df, "umap1", "umap2", "UMAP 1", "UMAP 2", f"Atlas embedding, UMAP ({len(df)} samples, {df['gse'].nunique()} studies)",
           out_dir, "fig_atlas_umap", formats)
     return {"n_samples": int(len(df)), "n_studies": int(df["gse"].nunique()), "umap_seed": UMAP_SEED}
 
 
-def fig_atlas_pca(ctx, out_dir, formats) -> dict:
-    """PC1 against PC2 of the whole atlas embedding (``fig_atlas_pca``); writes the coordinates (``atlas_map.tsv``)."""
-    df, var = _coords(ctx)
+def fig_atlas_umap3d(ctx, out_dir, formats) -> dict:
+    """The three pairwise views of a 3-D UMAP of the whole atlas embedding (``fig_atlas_umap3d``): one row per pair of
+    axes; columns: the three calls' labels and the largest studies. Writes the coordinates (``atlas_map.tsv``)."""
+    import matplotlib.pyplot as plt
+    df = _coords(ctx)
     df.to_csv(f"{out_dir}/{COORDS_FILE}", sep="\t", float_format="%.5g")
-    _draw(df, "pc1", "pc2", f"PC1 ({var[0]:.1%} of variance)", f"PC2 ({var[1]:.1%})",
-          f"Atlas embedding, PC1 against PC2 ({len(df)} samples, {df['gse'].nunique()} studies)", out_dir, "fig_atlas_pca", formats)
-    return {"n_samples": int(len(df)), "explained_variance": {"pc1": var[0], "pc2": var[1]}}
+    heads = [h for h in ("phase", "medium", "lab_strain") if f"{h}_label" in df]
+    top = df["gse"].value_counts().head(N_STUDIES).index.tolist()
+    cmap = plt.get_cmap("tab10")
+    pairs = ((1, 2), (1, 3), (2, 3))
+    fig, axes = plt.subplots(len(pairs), len(heads) + 1, figsize=(4.6 * (len(heads) + 1), 4.4 * len(pairs)), squeeze=False)
+    for r, (i, j) in enumerate(pairs):
+        x, y = df[f"umap3d_{i}"].to_numpy(), df[f"umap3d_{j}"].to_numpy()
+        for c, h in enumerate(heads):
+            dark, _ = tab20_pairs(HEADS[h])
+            _scatter_groups(axes[r, c], x, y, df[f"{h}_label"].fillna("").to_numpy(), list(HEADS[h]), dark, TITLES[h] if r == 0 else "")
+        _scatter_groups(axes[r, -1], x, y, df["gse"].to_numpy(), top, {g: cmap(k % 10) for k, g in enumerate(top)},
+                        f"the {N_STUDIES} largest studies" if r == 0 else "", other="other studies")
+        # the view is set by the bulk of the samples (0.5th to 99.5th percentile of each axis, with a margin), so that a
+        # few small groups far from it do not shrink the rest; samples beyond the frame are not drawn
+        lim = [np.percentile(v, [0.5, 99.5]) for v in (x, y)]
+        lim = [(lo - 0.08 * (hi - lo), hi + 0.08 * (hi - lo)) for lo, hi in lim]
+        outside = int(((x < lim[0][0]) | (x > lim[0][1]) | (y < lim[1][0]) | (y > lim[1][1])).sum())
+        for a in axes[r]:
+            a.set_xlim(*lim[0]); a.set_ylim(*lim[1])
+            a.set_xticks([]); a.set_yticks([])
+            a.set_xlabel(f"UMAP {i}" + (f" ({outside} samples beyond the frame)" if outside and a is axes[r, 0] else ""), fontsize=9)
+            a.set_ylabel(f"UMAP {j}", fontsize=9)
+            if r and a.get_legend() is not None:
+                a.get_legend().remove()                 # one legend per column, in the first row
+    fig.suptitle(f"Atlas embedding, three views of a 3-D UMAP ({len(df)} samples, {df['gse'].nunique()} studies)", fontsize=13)
+    fig.tight_layout()
+    savefig(fig, out_dir, "fig_atlas_umap3d", formats)
+    return {"n_samples": int(len(df)), "n_studies": int(df["gse"].nunique()), "umap_seed": UMAP_SEED}

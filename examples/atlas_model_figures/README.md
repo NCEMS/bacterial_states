@@ -1,25 +1,48 @@
 # Example: figures of the training data and of the atlas model
 
 **Question.** What is in the training data, how well does the model call growth phase, medium and lab strain on
-held-out studies, and how much does a sample's own study still show in the embedding? The batch structure of the
+held-out studies, how much does a sample's own study still show in the embedding, and which genes move each call?
+The batch structure of the
 raw expression between LB studies of the laboratory strains is its own example,
 [atlas_lab_strain_LB_variation](../atlas_lab_strain_LB_variation/README.md).
 
 ```bash
 conda activate ecoli_atlas
-bash run.sh                  # ecoli_atlas figures ... --models ../../outputs/models --out figures --strict
+bash run.sh                  # ecoli_atlas figures ... --models ../../outputs/models --out figures --strict,
+                             # then ecoli_atlas drivers --head {phase,medium,lab_strain} --gsea (all 8 seeds)
 ```
 
 Writes `figures/` (one PDF and PNG per figure, the tables beside them, `figure_metrics.json`). `--strict` fails the run
 when the embedding made from the tables differs from the bundle's `embedding.tsv` or the TEST metrics differ from the
-manifest; both checks pass (embedding within 5e-5 over 7,731 samples).
+manifest; both checks pass (embedding within 1e-4 over 7,731 samples).
 
-| Figure | What came out (bundle `outputs/models`, run 2026-11-23) |
+| Figure | What came out (bundle `outputs/models`, run 2026-12-06) |
 |---|---|
 | `fig_split_balance`, `fig_corpus_composition` | class shares of the three calls per fold and TEST; composition of the corpus |
 | `fig_head_test_eval` | confusion matrix of each call on TEST |
-| `fig_head_scores` | each head's score by class: AUROC on TEST phase 0.92, medium 1.00, lab strain 1.00 |
+| `fig_head_scores` | each head's score by class: AUROC on TEST phase 0.95, medium 1.00, lab strain 1.00 |
 | `fig_head_gene_correlates` | genes most correlated with each head's probability |
-| `fig_study_leakage` | share of a TEST sample's 25 neighbours from its own study: 0.18 in the expression, 0.07 in the call blocks, 0.09 in the embedding |
+| `fig_study_leakage` | share of a TEST sample's 25 neighbours from its own study: 0.18 in the expression, 0.07 in the call blocks, 0.12 in the embedding |
 | `fig_threshold_curves` | balanced accuracy against the threshold, out-of-fold |
-| `fig_atlas_umap`, `fig_atlas_pca` (added 2026-12-03) | the whole atlas (7,731 samples, 428 studies) on a UMAP and on PC1 against PC2 of the embedding, coloured by split, the three calls' labels, the phase score and the 10 largest studies; coordinates in `atlas_map.tsv`. The UMAP separates rich from minimal medium and lab from non-lab strains, with stationary samples at its edges; PC1 and PC2 (35% and 28% of the variance) follow the residual block and separate the labels much less |
+| `fig_atlas_umap`, `fig_atlas_umap3d` | the whole atlas (7,731 samples, 428 studies) on a UMAP of the embedding, coloured by split, the three calls' labels, the phase score and the 10 largest studies, and on the three pairwise views of a 3-D UMAP (the layout "UMAP, whole embedding" of `atlas_view.html`), coloured by the calls' labels and the largest studies; coordinates in `atlas_map.tsv`. The UMAP separates rich from minimal medium and lab from non-lab strains, with stationary samples at its edges |
+
+## What moves each call
+
+Which genes, and which groups of co-transcribed genes (expression units), move the model's growth-phase, medium and
+lab-strain calls, and which GO terms do they represent? `bash run.sh drivers` runs this part alone.
+
+Writes `drivers/<head>/`: `units_*.tsv` (read this one), `drivers_*.tsv` (genes), `gsea_*_up.tsv` / `gsea_*_down.tsv`,
+`modules_*.tsv`, the figures and `drivers_<head>.json`. Attributions are integrated gradients averaged over the seeds;
+`seeds_in_top` and `study_in_top` say how often a unit stays among the top rows over the seeds and when the studies are
+drawn again. The attribution sign is the effect on the score, not the direction of the gene (`direction` says up or
+down in the data). The GO enrichment is therefore run twice: on the genes higher in the second class (`_up`) and on
+those lower in it (`_down`), each ranked by attribution, so a term with a positive NES in `_down` is a set of genes that
+fall in the second class and whose fall moves the score towards it.
+
+| Call | Units that move the score towards the second class (higher / lower in it) | GO terms towards the second class: genes higher / lower in it |
+|---|---|---|
+| exponential → stationary (444 samples, 33 studies) | up: `pspABCDE`, `hyaA-appA`, `yeeY-yefM`, `astEBDAC`, `relB`, `paaABCD`; down: ribosomal protein operons (`rplQ`…, `rpsO`), `murE-ftsA`, `nuo` | higher: arginine catabolism, fatty acid β-oxidation, phenylacetate catabolism, heat response; lower: ribosome, translation, NADH dehydrogenase (complex I) |
+| rich → minimal (2,603 samples, 132 studies) | up: `thi`, `liv`, `his`, `trp`, `leu`, `ilv`; down: `fdo`, `nuo`, `tnaCAB`, `fec`, `rbs`, `deo` | higher: arginine, branched-chain and histidine biosynthesis; lower: NADH dehydrogenase (complex I); flagellum and chemotaxis move it towards rich |
+| non-lab → lab strain (5,762 samples, 304 studies) | up: `gat`, ribosomal proteins, `opp`, `eut`, `aceBAK`; down: capsule (`etk-gfcA`), `arn`, `yfiR-yfiB`, cellulose (`bcs`) | higher: transposition, translation; lower: Ara4N-lipid A, iron response, c-di-GMP phosphodiesterases |
+
+Seed agreement of the unit rankings: 0.86 (phase), 0.87 (medium), 0.93 (lab strain).
