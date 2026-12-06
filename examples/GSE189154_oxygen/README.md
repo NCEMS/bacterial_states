@@ -9,9 +9,9 @@ bash run.sh                  # ecoli_atlas casestudy oxygen ... --gsea --modules
 ```
 
 Writes `casestudy/` (`fig_oxygen_lda_projection`, the sample and gene tables,
-`oxygen_metrics.json`, and the pathway analysis below). Result (run 2026-11-23): 14 samples, 5 aerobic and 9 microaerobic; AUROC 1.00 in sample and
-1.00 with every sample scored by an axis fitted without it. Genes along the axis towards low oxygen include `torS`,
-`torC`, `hybA` and `glrK`; towards aerobic `aroG`, `puuP`, `thiH`.
+`oxygen_metrics.json`, and the pathway analysis below). Result (run 2026-12-06): 14 samples, 5 aerobic and 9 microaerobic; AUROC 1.00 in sample and
+1.00 with every sample scored by an axis fitted without it. Genes along the axis towards low oxygen include `nanS`,
+`nanM`, `hisJ` and `sodB`; towards aerobic `lpxM`, `dksA`, `pyrB`.
 
 **Pathway analysis.** Every gene is ranked by its correlation with the axis (mean within-study Spearman rho,
 `oxygen_axis_genes.tsv`), and the ranking is tested by preranked GSEA (two-sided, 10,000 permutations; positive NES =
@@ -26,11 +26,11 @@ it represses, `X (repressed)`; links of unknown or dual effect left out). Writes
 
 | Database | Tested | FDR < 0.05 towards low oxygen | towards aerobic | Strongest towards low oxygen | Strongest towards aerobic |
 |---|---|---|---|---|---|
-| GO terms | 839 | 36 | 201 | anaerobic respiration, anaerobic electron transport chain, glycolytic process, histidine biosynthesis, cell adhesion / pilus | translation, ribosome, rRNA binding |
-| iModulon | 162 | 38 | 35 | RpoS, UC-4, NtrC-3, GadXW, Cold Shock, Microaerobic | Translation, Fur-1 and Fur-2, ppGpp, ArcA, Isc System, Pyrimidine |
-| KEGG pathway | 98 | 9 | 34 | Histidine metabolism, Glycolysis / Gluconeogenesis, Fructose and mannose metabolism | Ribosome, branched-chain amino-acid biosynthesis, Aminoacyl-tRNA biosynthesis, Lipopolysaccharide biosynthesis, Protein export |
-| KEGG module | 68 | 9 | 29 | Glycolysis (glucose => pyruvate), histidine biosynthesis, cytochrome bd ubiquinol oxidase | NADH:quinone oxidoreductase (*nuo*), thiamine and de novo pyrimidine biosynthesis, branched-chain amino-acid biosynthesis, TCA cycle |
-| RegulonDB | 165 | 37 | 34 | YdeO, RpoS, ArcA, NtrC, AppY (activated); NarL (repressed) | Fur, ArcA, PurR, Fnr (repressed); IscR (activated) |
+| GO terms | 839 | 26 | 191 | anaerobic respiration, anaerobic electron transport chain, glycolytic process, histidine biosynthesis, cell adhesion / pilus | translation, ribosome, rRNA binding |
+| iModulon | 162 | 40 | 36 | RpoS, GadXW, UC-4, NtrC-3, SSW SNPs, Microaerobic | Translation, Fur-1 and Fur-2, ppGpp, ArcA, Isc System, Pyrimidine |
+| KEGG pathway | 98 | 6 | 34 | Histidine metabolism, Glycolysis / Gluconeogenesis, Fructose and mannose metabolism | Ribosome, branched-chain amino-acid biosynthesis, Aminoacyl-tRNA biosynthesis, Lipopolysaccharide biosynthesis, Protein export |
+| KEGG module | 68 | 8 | 27 | Glycolysis (glucose => pyruvate), histidine biosynthesis, cytochrome bd ubiquinol oxidase | NADH:quinone oxidoreductase (*nuo*), thiamine and de novo pyrimidine biosynthesis, branched-chain amino-acid biosynthesis, TCA cycle |
+| RegulonDB | 165 | 38 | 31 | YdeO, RpoS, ArcA, NtrC, AppY (activated); NarL (repressed) | Fur, ArcA, PurR, Fnr (repressed); IscR (activated) |
 
 The sets agree with what low oxygen does to *E. coli*: the genes ArcA activates and the Microaerobic iModulon rise,
 with the high-affinity cytochrome bd oxidase, AppY and glycolysis, while the genes ArcA and Fnr repress, NADH

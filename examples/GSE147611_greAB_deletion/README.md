@@ -13,7 +13,8 @@ TEST study of the atlas model: the model was not fitted on it.
 tracked. Everything the commands below write (`sra/`, `results/`, `checkpoints/`, `benchmarks/`, `atlas/`, logs) stays
 in this folder and is ignored by git. `run.sh ingest` and `run.sh atlas` run the commands of sections 1 to 3.
 
-The numbers below are from the run of 2026-11-23 with the current model (`outputs/models`).
+The numbers below are from the inGEST run of 2026-11-23 and the atlas step of 2026-12-06 with the current model
+(`outputs/models`).
 
 ## 1. inGEST: reads to counts
 
@@ -66,19 +67,20 @@ the other 7,725.
 
 | | Wild type | ΔgreAB |
 |---|---|---|
-| growth phase | exponential (P(stationary) < 1e-6) | exponential (2e-6) |
+| growth phase | exponential (P(stationary) < 1e-6) | exponential (6e-6) |
 | medium | rich (P(minimal) < 1e-5) | rich (< 1e-5) |
 | lab strain | lab (P = 0.99999) | lab (0.99999) |
-| neighbours' votes (phase, medium, lab strain) | exponential, rich, lab (100% of the labelled neighbours) | exponential, rich, lab (100%) |
-| distance to the nearest atlas sample (mean) | 0.09 | 0.13 |
-| novelty percentile (mean) | 0.23 | 0.47 |
+| neighbours' votes (phase, medium, lab strain) | exponential, rich, lab (100% of the labelled neighbours) | exponential, rich, lab (100%, 95%, 100%) |
+| distance to the nearest atlas sample (mean) | 0.02 | 0.19 |
+| novelty percentile (mean) | 0.08 | 0.48 |
 
 All six calls agree with the metadata (LB, mid-exponential, K-12), and the deletion changes none of them: Gre factors
-are not part of what the three calls are about. Few of the wild type's neighbours have a stated growth phase (`wt_rep1`
-has none among its 15, so it has no phase vote); the medium and lab-strain votes rest on 12-15 labelled neighbours per
-sample. The novelty percentile compares a sample's distance to its 15th nearest atlas sample with that of atlas samples
-to their 15th nearest sample of another study; 0.23 and 0.47 are typical of atlas samples (the median is 0.5), and the
-mutant sits further from the atlas than the wild type.
+are not part of what the three calls are about. Few of the wild type's neighbours have a stated growth phase (4-6 of
+each sample's 15); the lab-strain votes rest on 14-15 labelled neighbours per sample, the medium votes on 14-15 for the
+wild type and 6-7 for the mutant. The novelty percentile compares a sample's distance to its 15th nearest atlas sample
+with that of atlas samples to their 15th nearest sample of another study; 0.48 is typical of atlas samples (the median
+is 0.5) and 0.08 is low: the wild type has close neighbours, and the mutant sits further from the atlas than the wild
+type.
 
 **The neighbours by condition** (`group_neighbors.tsv`: one row per condition and atlas study, strain, genotype class,
 treatment, growth phase and base medium, with the number and share of the condition's 45 neighbours, how many of its
@@ -86,18 +88,18 @@ three samples have one there, and their mean distance):
 
 | ΔgreAB: neighbours | n | Wild type: neighbours | n |
 |---|---|---|---|
-| GSE248682, W3110 *rpoC*-His (tagged RNA polymerase), LB | 9 | GSE76916, MG1655, overexpression of a native gene (DicF), LB | 7 |
-| GSE135906, MG1655, LB | 9 | GSE136101, BW25113, LB | 7 |
-| GSE262812, MG1655 Δ*hfq*, LB (5 untreated, 5 phage) | 10 | GSE234254, BW25113, translation antibiotic, LB | 7 |
-| GSE221825, C-5691 deletion mutant | 5 | GSE76916, MG1655 vector control, LB | 5 |
-| GSE59377, MG1655 point mutant, LB | 4 | GSE143855, MG1655 deletion mutant, LB | 4 |
-| GSE109025 / GSE215300 / GSE220559, antibiotics against translation or transcription | 8 | GSE123048, MG1655, LB | 4 |
+| GSE225096, MG1655, LB | 12 | GSE234254, BW25113, translation antibiotic, LB | 11 |
+| GSE225096, MG1655 deletion mutants, LB | 12 | GSE123048, MG1655, LB | 6 |
+| GSE248682, W3110 *rpoC*-His (tagged RNA polymerase), LB | 6 | GSE283264, MG1655 deletion mutant, LB | 6 |
+| GSE123048, MG1655, LB | 6 | GSE136101, BW25113, LB | 5 |
+| GSE59377, MG1655 *rpoB* point mutant, LB | 2 | GSE328962, MG1655 deletion mutant, LB | 3 |
+| GSE348942, C3000, LB | 2 | GSE102381, MG1655, LB | 3 |
 
-Every one of these is exponential growth in a rich medium. The wild type's neighbours are mostly untreated K-12 in LB,
-and closer (mean distance 0.10-0.12 for its main studies against 0.15-0.24 for the mutant's). The mutant's include
-samples with a perturbed transcription and RNA machinery: a tagged RNA polymerase subunit, an *hfq* deletion and an
-antibiotic against transcription. That fits a strain without Gre factors, but it rests on 15 neighbours per sample;
-read it as a lead, not as a result.
+Every one of these is growth in LB, exponential wherever a growth phase is given except GSE136101 (transition). The
+wild type's neighbours are mostly untreated K-12 in LB, and closer (mean distance 0.02-0.03 for its main studies
+against 0.20-0.23 for the mutant's). The mutant's are mostly MG1655 and its deletion mutants from one study, and include
+samples with a changed RNA polymerase: a tagged subunit and an *rpoB* point mutant (8 of the 45). That fits a strain
+without Gre factors, but it rests on 15 neighbours per sample; read it as a lead, not as a result.
 
 ## 3. Your samples in the atlas, as a page
 
@@ -110,7 +112,7 @@ ecoli_atlas view --models $M --metadata $D/metadata_v2.tsv --counts $D/atlas_v2_
 ```
 
 `run.sh atlas` ends with this command and `run.sh view` runs it alone (about two minutes, most of it the UMAP layouts;
-`run.sh` leaves out the tables that are not there). It writes one HTML file of 15 MB that opens in a web browser without
+`run.sh` leaves out the tables that are not there). It writes one HTML file of 16 MB that opens in a web browser without
 a server or a network connection: the 7,731 atlas samples as a 3-D map, and the six samples of this inGEST run in it as
 diamonds. Nothing is retrained or rebuilt for this: the samples were placed by `embed` in step 2, and the page projects
 them onto the same layouts as the atlas.
@@ -119,7 +121,7 @@ them onto the same layouts as the atlas.
   columns (here `condition`: wild type against the deletion), and "Turn the camera to them" brings them to the middle.
 - **Click a diamond**: its calls, its QC values as percentiles of the atlas, the row of the sample sheet and its
   nearest atlas samples. Each sample's nearest neighbour is its own atlas copy at distance 0.000 (the atlas holds these
-  libraries); the first neighbours from other studies follow at 0.07 to 0.13.
+  libraries); the first neighbours from other studies follow at 0.02 (wild type) and 0.18 to 0.20 (mutant).
 - **Example** menu: "Worked example: wild type and a greA greB deletion (GSE147611)" draws the atlas copies of the
   study; the other ten examples are single studies of the atlas (growth-phase series, a biofilm, media, strains, the
   held-out studies).

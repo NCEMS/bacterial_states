@@ -14,7 +14,7 @@ these samples is out of sample.
 per sample) are tracked. Everything the commands below write (`sra/`, `results/`, `checkpoints/`,
 `benchmarks/`, `atlas/`, logs) stays in this folder and is ignored by git.
 
-The numbers below are from the inGEST run of 2026-11-22 and the atlas step of 2026-11-23 with the current model
+The numbers below are from the inGEST run of 2026-11-22 and the atlas step of 2026-12-06 with the current model
 (`outputs/models`). `run.sh ingest` and `run.sh atlas` run the commands of sections 1-4.
 
 ## 1. inGEST: reads to counts
@@ -81,35 +81,35 @@ and the number of seeds that make it (`p_stationary_n_called`, ...). It printed 
   samples of the study (`gc_filled` in `samples.tsv`); without it `embed` refuses them.
 - **Low depth.** Seven samples have fewer than 200,000 reads on CDS features (`low_depth` in
   `samples.tsv`): `t008h_rep3`, the four above, `t048h_rep2` and `t168h_rep1`. They are outside the
-  depths the model was trained on; their calls agree with their replicates here, but read them with
-  care.
+  depths the model was trained on; their phase and lab-strain calls agree with their replicates here
+  (the medium calls at 24 h do not), but read them with care.
 
 **Growth phase.** Probability of stationary phase (`p_stationary` in `predictions.tsv`); `*` low
 depth, `+` GC bias filled:
 
 | Hours | rep1 | rep2 | rep3 |
 |---|---|---|---|
-| 3 | 1.00 | 0.31 | 0.01 |
+| 3 | 0.61 | 0.00 | 0.00 |
 | 4 | 0.00 | 0.00 | 0.00 |
-| 5 | (stopped by QC) | 0.00 | 0.51 |
-| 6 | 0.01 | 0.02 | 0.00 |
-| 8 | 1.00 | 1.00 | 1.00 * |
+| 5 | (stopped by QC) | 0.00 | 0.00 |
+| 6 | 0.00 | 0.00 | 0.00 |
+| 8 | 0.99 | 0.98 | 1.00 * |
 | 24 | 1.00 *+ | 1.00 | 1.00 *+ |
 | 48 | 1.00 *+ | 1.00 * | 1.00 *+ |
 | 168 | 1.00 * | 1.00 | 1.00 |
-| 336 | 1.00 | 1.00 | 1.00 |
+| 336 | 0.99 | 1.00 | 1.00 |
 
-Every sample from 8 h on is called stationary, and 9 of the 11 samples from 3 to 6 h exponential; the model places
+Every sample from 8 h on is called stationary, and 10 of the 11 samples from 3 to 6 h exponential; the model places
 the switch between 6 and 8 hours, as DESeq2 does, although the GEO text labels the 8 h samples mid-exponential. The
-exceptions are `t003h_rep1` (called stationary) and `t005h_rep3` (0.51, on the boundary). They are seed-dependent: the
+exception is `t003h_rep1` (0.61, called stationary). It is seed-dependent: the
 bundle's model is the seed chosen on out-of-fold scores (seed 1), and over the eight seeds (`predictions_seeds.tsv`)
-`t003h_rep1` is called stationary by 2 and `t005h_rep3` by 1, every other 3-6 h sample by none; from 8 h on every
-sample is called stationary by all eight seeds except `t008h_rep2` (7). The phase score (`z1` in `embedding.tsv`) tells
-the same: -0.8 to 0.4 for the growing samples, -1.84 for `t003h_rep1`, and -2.12 to -1.86 from 8 h on.
+`t003h_rep1` is called stationary by 1, every other 3-6 h sample by none; from 8 h on every
+sample is called stationary by all eight seeds. The phase score (`z1` in `embedding.tsv`) tells
+the same: -0.04 to 0.52 for the growing samples, -1.16 for `t003h_rep1`, and -2.44 to -1.62 from 8 h on.
 
 **Medium and strain.** All 26 samples are called lab strain (REL606 is a lab strain). The medium
-call is minimal through 48 h and moves to rich with starvation: two of three one-week samples
-(`p_minimal` 0.08 and 0.09) and all two-week samples (0.001-0.003) are called rich. This follows the time spent starving, not the entry into
+call is minimal through 8 h and moves to rich with starvation: the 24 h samples sit on the boundary
+(`p_minimal` 0.47-0.52) and all samples from 48 h on are called rich (0.00-0.29 at 48 h, below 0.003 after). This follows the time spent starving, not the entry into
 stationary phase (the 8 h samples are still clearly minimal), and it is not caused by depth or by
 the filled GC bias: the deep one-week libraries stay rich when thinned to 50,000 reads or given the
 study-median GC. The atlas has no minimal-medium samples starved for days; in long starvation the
@@ -140,12 +140,12 @@ gives the range over the replicates of the bundle's model (seed 1) and of the me
 
 | Hours | Growth phase, seed 1 | Growth phase, seed median | Medium, seed 1 | Medium, seed median |
 |---|---|---|---|---|
-| 3-6 | 0.03-0.45 | 0.13-0.38 | 0.72-0.97 | 0.94-1.15 |
-| 8 | 0.45-0.49 | 0.63-0.76 | 0.46-0.65 | 0.76-1.00 |
-| 24 | 0.49-0.63 | 0.80-0.83 | 0.44-0.71 | 0.70-0.76 |
-| 48 | 0.67-0.72 | 0.87-0.94 | 0.63-0.78 | 0.69-0.81 |
-| 168 | 0.70-0.72 | 0.91-0.93 | 0.38-0.72 | 0.47-0.77 |
-| 336 | 0.68-0.73 | 0.86-0.95 | 0.31-0.38 | 0.41-0.42 |
+| 3-6 | 0.12-0.61 | 0.10-0.26 | 0.67-0.96 | 0.69-1.05 |
+| 8 | 0.68-0.78 | 0.64-0.70 | 0.62-0.85 | 0.58-0.89 |
+| 24 | 0.86-0.87 | 0.84-0.85 | 0.31-0.41 | 0.35-0.48 |
+| 48 | 0.81-0.89 | 0.83-0.90 | 0.26-0.40 | 0.22-0.36 |
+| 168 | 0.81-0.90 | 0.84-0.89 | 0.27-0.32 | 0.25-0.30 |
+| 336 | 0.74-0.87 | 0.81-0.91 | 0.29-0.39 | 0.30-0.39 |
 
 | Look at | What it shows |
 |---|---|
@@ -158,18 +158,17 @@ gives the range over the replicates of the bundle's model (seed 1) and of the me
 | `atlas/axes/fig_heads_phase_by_medium.png` | P(stationary) against P(minimal): the atlas (GSE67402 left out) coloured by its labels, the 26 samples on top |
 
 The samples start among the atlas's exponential samples in minimal media, move up the growth-phase dimension between
-6 and 8 h and further over the first two days, and then drift down the medium dimension with time in starvation: the
-long-starved cells look much less minimal than growing ones (with seed 1, 0.31-0.38 at two weeks, close to the atlas's
-defined rich media at 0.24; defined minimal 0.97, complex -0.02).
+6 and 8 h and further over the first day, and move down the medium dimension between 8 and 24 h, where they stay: the
+long-starved cells look much less minimal than growing ones (with seed 1, 0.29-0.39 at two weeks, close to the atlas's
+defined rich media at 0.23; defined minimal 0.94, complex 0.01).
 
-**How far they go depends on the seed.** Seed 1 is the lowest of the eight seeds on the growth-phase dimension from
-8 h on: it puts the samples of 48 h and later at about 0.7, below the atlas's stationary median of 1, while the other
-seeds put them at 0.73-1.05 and the seed median is 0.86-0.95. So the plateau below 1 is mostly a property of seed 1,
-not of the samples. On the medium dimension seeds 1 and 3 are the lowest for the growing samples (medians per time
-point 0.82-0.93 and 0.89-1.11, the other seeds 0.96-1.19), and the drop with starvation is in every seed but seed 5
-(two weeks: 0.20-0.52 for the others, 0.84 for seed 5). The range over the seeds of one sample is 0.22-0.47 on the
-growth-phase dimension and 0.22-0.64 on the medium dimension, widest from 8 h on, where the samples are least like
-the training data.
+**How far they go depends on the seed.** On the growth-phase dimension seven of the eight seeds put the samples of
+48 h and later below the atlas's stationary median of 1 (medians over these samples 0.83-0.93, seed 1 0.84), seed 4
+puts them at 1.04, and the seed median is 0.81-0.91. So the plateau below 1 is a property of the samples, not of
+one seed. On the medium dimension the seeds put the growing samples at 0.66-1.21 (medians per time
+point; seed 1 0.77-0.92), and the drop with starvation is clear in every seed but seed 5
+(two weeks: 0.16-0.54 for the others, 0.68 for seed 5). The range over the seeds of one sample is 0.12-0.56 on the
+growth-phase dimension and 0.28-0.74 on the medium dimension.
 
 **The calls on their 0-1 scale.** `axes` also draws the calls of section 2 (`fig_heads_series`,
 `fig_heads_phase_by_medium`) when `--query` is an `embed` folder with its `predictions.tsv`. They are the
@@ -177,16 +176,18 @@ probabilities the heads give, not dimensions fitted on ordered categories:
 
 | Hours | P(stationary) | P(minimal) |
 |---|---|---|
-| 3-6 | 0.00-0.02 (`t003h_rep1` 1.00, `t003h_rep2` 0.31, `t005h_rep3` 0.51) | 1.00 |
-| 8-48 | 1.00 | 1.00 |
-| 168 | 1.00 | 1.00, 0.08, 0.09 |
-| 336 | 1.00 | 0.001-0.003 |
+| 3-6 | 0.00 (`t003h_rep1` 0.61) | 1.00 |
+| 8 | 0.98-1.00 | 1.00 |
+| 24 | 1.00 | 0.47-0.52 |
+| 48 | 1.00 | 0.00-0.29 |
+| 168 | 1.00 | 0.00 |
+| 336 | 0.99-1.00 | 0.00 |
 
-Both calls saturate, and so do most seeds (the small dots of `fig_heads_series`): the spread is in the number of seeds
-on each side of 0.5 more than in the probabilities. Every sample from 8 h on has P(stationary) 1.00, so the probabilities do not show the further
-movement over the first two days that the phase dimension shows (seed median 0.63-0.76 at 8 h to 0.87-0.94 at 48 h). The medium
-call stays at 1.00 through 48 h and then drops to rich (the two rich one-week samples by 6 of 8 seeds, the two-week
-samples by 7 of 8), while the medium dimension drifts down gradually. The atlas
+Both calls saturate at most time points, and so do most seeds (the small dots of `fig_heads_series`): the spread is in the number of seeds
+on each side of 0.5 more than in the probabilities. Every sample from 8 h on has P(stationary) 0.98 or more, so the probabilities do not show the further
+movement over the first day that the phase dimension shows (seed median 0.64-0.70 at 8 h to 0.84-0.85 at 24 h). The medium
+call stays at 1.00 through 8 h, is on the boundary at 24 h and rich from 48 h (the one-week and two-week
+samples by 7 of 8 seeds), as the medium dimension moves down between 8 and 24 h. The atlas
 looks the same on this map: almost all of its samples sit in the four corners. Use the calls for the class and the
 dimensions for how far a sample has gone.
 
@@ -196,7 +197,7 @@ dimensions for how far a sample has gone.
 the atlas and the samples of this run in it. `--overlay-metadata samples.csv --overlay-series replicate:time_h` joins
 the samples of each replicate by a line in the order of their time points, so the three cultures can be followed
 through the map; in the "Your samples" tab, "colour by time h" colours them by time point. The sample panel shows how
-many of the 8 seeds make each call (`embed --seeds` wrote them), e.g. 2/8 for the stationary call of `t003h_rep1`. See
+many of the 8 seeds make each call (`embed --seeds` wrote them), e.g. 1/8 for the stationary call of `t003h_rep1`. See
 section 3 of [GSE147611_greAB_deletion](../GSE147611_greAB_deletion/README.md) for what the page offers.
 
 ## Not covered here
