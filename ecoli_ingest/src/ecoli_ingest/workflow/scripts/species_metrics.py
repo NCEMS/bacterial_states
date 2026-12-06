@@ -227,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--report-all", required=True, help="all-reads centrifuge-kreport; written if --index is given")
     ap.add_argument("--bam", help="sorted alignments; with --bed gives the *_nostable values")
     ap.add_argument("--bed", help="counting annotation BED")
+    ap.add_argument("--max-reads", type=int, default=0,
+                    help="the run's centrifuge_max_reads (0: all reads were classified); recorded with the values")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     if args.index:
@@ -235,7 +237,7 @@ def main(argv: list[str] | None = None) -> int:
                                  stderr=subprocess.DEVNULL)
         if res.returncode != 0:
             raise SystemExit("species_metrics: centrifuge-kreport failed")
-    out = {"centrifuge_reads": n_classified_input(args.classifications)}
+    out = {"centrifuge_reads": n_classified_input(args.classifications), "centrifuge_max_reads": args.max_reads}
     out.update(kreport_all_metrics(args.report_all))
     out.update(species_metrics(args.classifications, args.report_all))
     thresholds = json.loads(args.thresholds or "{}")

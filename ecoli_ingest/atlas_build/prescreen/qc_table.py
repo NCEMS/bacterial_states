@@ -46,6 +46,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import qc_metrics  # noqa: E402
 import gc_bias  # noqa: E402  (workflow script; qc_metrics puts the scripts on the path)
+import sample_qc  # noqa: E402  (workflow script: gene_background)
 
 IDENTITY = ["GSM", "GSE", "runs", "n_runs", "layout", "reads", "bases", "scientific_name", "tax_id",
             "library_strategy", "library_source", "library_selection", "instrument_platform", "instrument_model",
@@ -220,8 +221,18 @@ def add_full_rows(rows: dict, results_dir: str, config: str | None, pipeline: st
                 record_data = json.load(fh)
             # a record made before the GC bias: the fit from the sample's coverage track (`gc` = {bed, genome})
             cov = os.path.join(results_dir, sample, "coverage", f"{sample}.cov100.npz")
-            if gc and not record_data.get("gc_bias") and os.path.exists(cov):
+            if gc and gc.get("genome") and not record_data.get("gc_bias") and os.path.exists(cov):
                 record_data["gc_bias"] = gc_bias.fit_files(cov, gc["bed"], None, gc["genome"])
+            # ... and before the background share: the antisense depth inside genes, from the same track (`gc` = {bed})
+            #     (and, with the reference sequences and a GC fit, the same with the GC bias taken off)
+            have = record_data.get("dna") or {}
+            want_gc = bool(gc and gc.get("genome") and record_data.get("gc_bias"))
+            if gc and os.path.exists(cov) and ("background_share" not in have or (want_gc and "background_share_gc" not in have)):
+                try:
+                    record_data.setdefault("dna", {}).update(
+                        sample_qc.gene_background(cov, gc["bed"], record_data.get("gc_bias") if want_gc else None, gc.get("genome")))
+                except (OSError, EOFError, ValueError, KeyError):         # a track that cannot be read: no background values
+                    pass
             species = record_data.get("species") or {}
             metrics.update({k: v for k, v in species.items() if k in qc_metrics.METRICS})
         row = _row(rows, gsm)
@@ -249,12 +260,13 @@ def add_full_rows(rows: dict, results_dir: str, config: str | None, pipeline: st
 
 
 def gc_inputs(bed: str | None, fasta: str | None) -> dict | None:
-    """{bed, genome} for the GC-bias fit of records made before it; None without a FASTA."""
-    if not fasta:
-        return None
-    if not bed:
+    """{bed, genome} for what records made before it lack and the coverage track gives: the background share (BED) and
+    the GC-bias fit (BED and FASTA; genome None without a FASTA). None without a BED."""
+    if fasta and not bed:
         raise SystemExit("--genome needs --bed (the counting annotation BED)")
-    return {"bed": bed, "genome": gc_bias.read_fasta(fasta)}
+    if not bed:
+        return None
+    return {"bed": bed, "genome": gc_bias.read_fasta(fasta) if fasta else None}
 
 
 def add_full(table: str, results_dir: str, config: str | None, pipeline: str = "", gc: dict | None = None) -> dict:
@@ -401,7 +413,8 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--config", default=None, help="the run's config.yaml (maps sample names to GSM accessions)")
     f.add_argument("--genome", default=None, help="reference FASTA: fit the GC bias from the coverage track for records "
                    "made without it (needs --bed)")
-    f.add_argument("--bed", default=None, help="counting annotation BED, with --genome")
+    f.add_argument("--bed", default=None, help="counting annotation BED: the background share from the coverage track for "
+                   "records made without it; with --genome also the GC bias")
     d = sub.add_parser("decide", help="recompute pre_decision with (new) thresholds")
     _threshold_args(d)
     k = sub.add_parser("mark-model", help="record which samples are in a trained atlas model")

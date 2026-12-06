@@ -201,6 +201,23 @@ Differences from the specification above:
   `q25_cov_*`, `intergenic_cov_*` (median over bins that touch no feature), `antisense_per_base`,
   `aligned_bases`, `dna_fraction_limit` (the DNA share below which the estimate reads 0 or too low; see the calibration). Depths are mean
   depth per base. See "Calibration of the DNA estimate" below.
+- **Background share (item 15, added 2026-12-04).** `background_share` is a second reading of the same track, taken
+  inside genes: for every CDS gene the depth per base on the strand opposite to the gene, over the 100 bp bins that lie
+  wholly inside it and overlap no feature on the other strand (genes with fewer than 3 such bins are left out); the median
+  over genes is `background_cov`, and `background_share = 2 x background_cov x genome length / aligned bases outside the
+  rRNA and tRNA genes` (`background_other_bases`: everything aligned less the depth on the strand of an rRNA or tRNA gene
+  in the bins it touches). The stable RNA is left out so that the share does not move with how well a library was
+  depleted of rRNA: with everything aligned as the denominator it followed the rRNA share (Spearman -0.32 over the atlas,
+  -0.25 between replicates; -0.07 without). It holds
+  genomic DNA, reads that lost their strand in the library preparation and antisense transcription; on the atlas it
+  follows `dna_fraction_est` (r 0.95 between replicates and over all samples), reads about 1.5 times as much and is 0 in
+  far fewer libraries (93 against 1,620). `background_share_gc` / `background_cov_gc` are the same with the library's
+  GC bias taken off first: every gene's depth is divided by exp(offset), the offset being the log of the mean of
+  exp(b1 x + b2 x^2) over the gene's bins with the library's own fit (`gc_bias`), centred over the genes; they need the
+  reference FASTA and a GC fit and are absent otherwise. The two shares agree to r 0.998 on the atlas. They are QC values
+  of the record only: the atlas model does not use them (its replicate penalty and decoder take strand purity), and the
+  gate on genomic DNA (`mark-model --max-dna-fraction`) stays on `dna_fraction_est`. `qc_table.py add-full --bed ... --genome ...` adds both to records made before them, from the
+  saved tracks.
 - **Off-reference share (item 7)** is (`Total aligned` of `vg stats` - mapped reads in the BAM) /
   `Total aligned`. Not yet checked on a non-K-12 sample.
 - **Tool versions (item 14)** come from the tools themselves (`--version`), not from MultiQC.

@@ -13,7 +13,7 @@ top_modules:
       name: "fastqc: sequencing quality control"
   - kraken:
       name: "Centrifuge: contamination identification"
-      info: "Classification by Centrifuge of all reads assigned at the species level. Species ambiguous reads were removed."
+      info: "Classification by Centrifuge of the reads assigned at the species level, from a random sample of each library (config `centrifuge_max_reads`, default 1,000,000 reads or pairs; 0 = all reads). Species ambiguous reads were removed."
       description: "Results from the Centrifuge taxonomic classification tool."
       anchor: "centrifuge_taxa"
       pattern: "results/centrifuge/clean_R1_report.txt"

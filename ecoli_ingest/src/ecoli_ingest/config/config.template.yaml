@@ -56,6 +56,9 @@ deseq2:
 # Centrifuge contamination screen (needs the index from `ecoli_ingest download`). Set false to skip
 # it: Centrifuge is then not run, its gate is ignored and it is left out of the MultiQC report.
 centrifuge: true
+# Centrifuge classifies a random sample of this many reads (pairs) per sample, which is enough for the
+# species gate and takes minutes; 0 classifies every read (up to an hour for a deep library).
+centrifuge_max_reads: 1000000
 
 # Strand specificity. Only strand-specific libraries are counted: a sample whose reads are not
 # at least `strandedness_min_fraction` on one strand (0.8, the lowest allowed value) is left out of

@@ -244,6 +244,60 @@ def test_coverage_background_estimates_added_dna(tmp_path):
     assert spiked["n_intergenic_bins"] > 10000 and spiked["dna_fraction_limit"] > 0
 
 
+def test_gene_background_and_its_gc_correction(tmp_path):
+    """background_share: the antisense depth of the typical gene as a share of everything aligned; with the library's GC
+    fit the GC-dependent part of that depth is taken off (background_share_gc)."""
+    import numpy as np
+    import gc_bias
+    rng = np.random.default_rng(3)
+    n_genes, glen = 400, 10                                # genes of 10 bins, all on the plus strand, 5 bins apart
+    n = n_genes * 15 + 20
+    gcs = rng.uniform(0.35, 0.65, n_genes)                 # every gene has its own GC content
+    seq, starts = [], []
+    for i, g in enumerate(gcs):
+        starts.append(len(seq) // 100)
+        block = rng.random(15 * 100) < g
+        seq.extend(np.where(block, ord("G"), ord("A")).tolist())
+    seq.extend([ord("A")] * (n * 100 - len(seq)))
+    genome = {"NC_1": np.array(seq, dtype=np.uint8)}
+    bed = tmp_path / "a.bed"
+    bed.write_text("".join(f"NC_1\t{st * 100}\t{(st + glen) * 100}\tCDS:x{i}\t0\t+\n" for i, st in enumerate(starts)))
+    b1, depth = 0.8, 3.0                                   # antisense depth per base: 3 x exp(b1 x), x = (GC - 0.5) * 10
+    plus, minus = np.zeros(n), np.zeros(n)
+    for st, g in zip(starts, gcs):
+        plus[st:st + glen] = 50000.0
+        minus[st:st + glen] = depth * 100 * np.exp(b1 * (g - 0.5) * 10)
+    plus, minus = np.floor(plus), np.floor(minus)          # the track holds whole numbers
+    path = tmp_path / "s.npz"
+    np.savez_compressed(path, bin_size=np.asarray(100), NC_1__plus=plus.astype(np.uint32), NC_1__minus=minus.astype(np.uint32))
+    plain = sample_qc.gene_background(str(path), str(bed))
+    assert plain["background_genes"] == n_genes and "background_share_gc" not in plain
+    per_gene = np.array([minus[st:st + glen].sum() / (glen * 100) for st in starts])
+    assert plain["background_cov"] == pytest.approx(float(np.median(per_gene)), rel=1e-6)
+    assert plain["background_share"] == pytest.approx(2 * plain["background_cov"] * n * 100 / (plus.sum() + minus.sum()), rel=1e-9)
+    fit = {"gc_slope": b1, "gc_curv": 0.0, "mean_gc": 0.5}
+    both = sample_qc.gene_background(str(path), str(bed), fit, genome)
+    assert both["background_share"] == plain["background_share"]                 # the uncorrected value does not depend on the fit
+    wgc = gc_bias.window_gc(genome["NC_1"])
+    off = np.array([np.log(np.mean(np.exp(b1 * (wgc[st:st + glen] - 0.5) * 10))) for st in starts])
+    expected = float(np.median(per_gene * np.exp(-(off - off.mean()))))
+    assert both["background_cov_gc"] == pytest.approx(expected, rel=1e-9)
+    corrected = per_gene * np.exp(-(off - off.mean()))
+    assert corrected.std() / corrected.mean() < 0.2 * per_gene.std() / per_gene.mean()   # the GC-driven spread between genes is gone
+    assert "background_share_gc" not in sample_qc.gene_background(str(path), str(bed), {"gc_slope": None}, genome)
+    # the stable RNA is not part of the share's denominator: an rRNA gene with a lot of depth changes nothing but the count of bases
+    n0 = len(plus)
+    bed2 = tmp_path / "b.bed"
+    bed2.write_text(bed.read_text() + f"NC_1\t{(n0 - 15) * 100}\t{(n0 - 5) * 100}\trRNA:rRNA_x\t0\t+\n")
+    plus2 = plus.copy()
+    plus2[n0 - 15:n0 - 5] = 5e6
+    path2 = tmp_path / "s2.npz"
+    np.savez_compressed(path2, bin_size=np.asarray(100), NC_1__plus=plus2.astype(np.uint32), NC_1__minus=minus.astype(np.uint32))
+    with_rrna = sample_qc.gene_background(str(path2), str(bed2))
+    assert with_rrna["background_share"] == pytest.approx(plain["background_share"], rel=1e-9)
+    assert with_rrna["background_other_bases"] == plain["background_other_bases"] == int(plus.sum() + minus.sum())
+
+
 def test_gc_bias_recovers_a_within_gene_gc_effect(tmp_path):
     import numpy as np
     import gc_bias

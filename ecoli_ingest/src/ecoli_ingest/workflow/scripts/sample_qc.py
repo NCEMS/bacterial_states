@@ -33,6 +33,7 @@ TLEN_MAX = 1000
 FAMILIES = {"16S": r"^rrs", "23S": r"^rrl", "5S": r"^rrf", "ssrA": r"^ssrA$", "rnpB": r"^rnpB$", "ssrS": r"^ssrS$",
             "ffs": r"^ffs$"}
 STABLE_TYPES = ("rRNA", "tRNA")
+MIN_GENE_BINS = 3          # fewest 100 bp bins of a gene used for its antisense depth (gene_background)
 SHORT_FEATURE = 200        # nt; features shorter than this are lost by protocols with a size cut-off
 VERSION_COMMANDS = {
     "fastp": "fastp --version", "fastqc": "fastqc --version", "centrifuge": "centrifuge --version",
@@ -86,6 +87,112 @@ def feature_bins(bed: str) -> dict:
             c = line.split("\t")
             if len(c) >= 3:
                 out.setdefault(c[0], set()).update(range(int(c[1]) // BIN, (int(c[2]) - 1) // BIN + 1))
+    return out
+
+
+def gene_bins(bed: str, feature_type: str = "CDS", min_bins: int = MIN_GENE_BINS) -> dict:
+    """{contig: [(strand, [bins])]}: for every `feature_type` gene the 100 bp bins that lie wholly inside it and overlap
+    no feature on the other strand; genes with fewer than `min_bins` such bins are left out. The BED name is
+    `<Type>:<feature id>`."""
+    feats: dict[str, list] = {}
+    with open(bed, encoding="utf-8") as fh:
+        for line in fh:
+            c = line.rstrip("\n").split("\t")
+            if len(c) >= 6:
+                feats.setdefault(c[0], []).append((int(c[1]), int(c[2]), c[3].split(":")[0], c[5]))
+    out: dict[str, list] = {}
+    for contig, rows in feats.items():
+        covered = {"+": set(), "-": set()}                          # bins touched by a feature of the strand
+        for start, end, _, strand in rows:
+            covered.setdefault(strand, set()).update(range(start // BIN, (end - 1) // BIN + 1))
+        for start, end, kind, strand in rows:
+            if kind != feature_type or strand not in "+-":
+                continue
+            other = covered["-" if strand == "+" else "+"]
+            bins = [b for b in range(-(-start // BIN), end // BIN) if b not in other]
+            if len(bins) >= min_bins:
+                out.setdefault(contig, []).append((strand, bins))
+    return out
+
+
+def stable_rna_bins(bed: str) -> dict:
+    """{contig: {strand: sorted bins}}: the 100 bp bins touched by an rRNA or tRNA gene (STABLE_TYPES), on its strand."""
+    out: dict = {}
+    with open(bed, encoding="utf-8") as fh:
+        for line in fh:
+            c = line.rstrip("\n").split("\t")
+            if len(c) >= 6 and c[3].split(":")[0] in STABLE_TYPES and c[5] in "+-":
+                out.setdefault(c[0], {"+": set(), "-": set()})[c[5]].update(range(int(c[1]) // BIN, (int(c[2]) - 1) // BIN + 1))
+    return {ctg: {s: sorted(b) for s, b in strands.items()} for ctg, strands in out.items()}
+
+
+def gene_background(npz_path: str, bed: str, gc_fit: dict | None = None, genome: dict | None = None) -> dict:
+    """Background depth inside genes, from the stranded coverage track.
+
+    RNA of a gene covers the gene's own strand; what covers the other strand inside it is background: genomic DNA,
+    reads that lost their strand in the library preparation, antisense transcription. For every CDS gene the antisense
+    depth per base is taken over the bins of `gene_bins` (no feature on the other strand there), and the median over genes
+    (`background_cov`) is the background depth per strand of a typical gene. `background_share` = 2 x background_cov x
+    genome length / aligned bases outside the rRNA and tRNA genes: that depth on both strands as a share of the library
+    without its stable RNA. The stable RNA is left out of the denominator (`background_other_bases`: the aligned bases
+    less those on the strand of an rRNA or tRNA gene in the bins it touches) so that the share does not move with how
+    well a library was depleted of rRNA; `dna_fraction_est` keeps everything aligned as its denominator.
+
+    On the atlas libraries it follows `dna_fraction_est` (r 0.95 between replicates and over all samples) and reads about
+    1.5 times as much, since it holds the antisense transcription and strand loss inside genes as well; it is 0 in far
+    fewer libraries. {} for a track without both strands.
+
+    With the library's GC fit (`gc_fit`: the record's `gc_bias`, with `gc_slope` and `gc_curv`) and the reference sequences
+    (`genome`: `gc_bias.read_fasta`), the GC bias is taken off as well: every gene's antisense depth is divided by
+    exp(offset), the offset being the log of the mean of exp(b1 x + b2 x^2) over the gene's bins (x: GC of the 300 bp
+    window around a bin, as in the fit), centred over the genes. `background_cov_gc` and `background_share_gc` are
+    the same statistics of these depths. On the atlas the two shares agree to r 0.998.
+    """
+    import numpy as np
+    z = np.load(npz_path)
+    step = float(z["bin_size"]) if "bin_size" in z.files else float(BIN)
+    contigs = sorted({k.rsplit("__", 1)[0] for k in z.files if "__" in k})
+    if not contigs or not all(f"{c}__{s}" in z.files for c in contigs for s in ("plus", "minus")):
+        return {}
+    aligned = sum(int(z[f"{c}__{s}"].sum()) for c in contigs for s in ("plus", "minus"))
+    stable = 0
+    for contig, strands in stable_rna_bins(bed).items():
+        if contig in contigs:
+            for strand, key in (("+", "plus"), ("-", "minus")):
+                t = z[f"{contig}__{key}"]
+                stable += int(t[[b for b in strands[strand] if b < len(t)]].sum())
+    aligned -= stable                                               # the library without its stable RNA
+    coef = None                                                     # b1, b2 of log coverage = b1 x + b2 x^2
+    if gc_fit and genome and gc_fit.get("gc_slope") is not None and gc_fit.get("gc_curv") is not None:
+        b2 = float(gc_fit["gc_curv"])
+        xbar = (float(gc_fit["mean_gc"]) - 0.5) * 10 if gc_fit.get("mean_gc") is not None else None
+        coef = (float(gc_fit["gc_slope"]), b2, xbar)
+    depths, xs = [], []
+    for contig, genes in gene_bins(bed).items():
+        if contig not in contigs:
+            continue
+        anti = {"+": z[f"{contig}__minus"], "-": z[f"{contig}__plus"]}
+        n = len(anti["+"])
+        wgc = gc_bias.window_gc(genome[contig]) if coef and contig in genome else None
+        for strand, bins in genes:
+            bins = [b for b in bins if b < n]
+            if bins:
+                depths.append(float(anti[strand][bins].sum()) / (len(bins) * step))
+                xs.append(None if wgc is None else (wgc[[b for b in bins if b < len(wgc)]] - 0.5) * 10)
+    if not depths or aligned <= 0:
+        return {}
+    genome_length = sum(len(z[f"{c}__plus"]) for c in contigs) * step
+    cov = float(np.median(depths))
+    out = {"background_cov": cov, "background_share": 2 * cov * genome_length / aligned, "background_genes": len(depths),
+           "background_other_bases": int(aligned)}
+    if coef and all(x is not None and len(x) for x in xs):
+        slope, b2, xbar = coef
+        if xbar is None:                                            # a fit without its mean GC: the mean over these genes' bins
+            xbar = float(np.concatenate(xs).mean())
+        b1 = slope - 2 * b2 * xbar                                  # gc_slope is the slope at the fit's mean GC
+        off = np.array([np.log(np.mean(np.exp(b1 * x + b2 * x ** 2))) for x in xs])
+        cov_gc = float(np.median(np.array(depths) * np.exp(-(off - off.mean()))))
+        out.update({"background_cov_gc": cov_gc, "background_share_gc": 2 * cov_gc * genome_length / aligned})
     return out
 
 
@@ -452,8 +559,11 @@ def collect(args) -> dict:
     gc = {}
     if args.coverage and args.bed and os.path.exists(args.coverage):
         dna.update(coverage_background(args.coverage, args.bed))      # includes dna_fraction_est
-        if args.genome and os.path.exists(args.genome):
-            gc = gc_bias.fit_files(args.coverage, args.bed, args.genome)
+        seqs = gc_bias.read_fasta(args.genome) if args.genome and os.path.exists(args.genome) else None
+        if seqs:
+            gc = gc_bias.fit_files(args.coverage, args.bed, None, seqs)
+        # background_share: antisense depth inside genes; background_share_gc: the same with the GC bias taken off
+        dna.update(gene_background(args.coverage, args.bed, gc, seqs))
     versions = {}
     if args.versions and os.path.exists(args.versions):
         with open(args.versions, encoding="utf-8") as fh:

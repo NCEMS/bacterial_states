@@ -127,6 +127,7 @@ deseq2:
   contrasts:
     - ["condition", "wildtype", "knockout"]   # [factor, reference, test]
 centrifuge: true                  # false: skip Centrifuge entirely (not run, not in MultiQC)
+centrifuge_max_reads: 1000000     # Centrifuge classifies a random sample of this many reads (pairs); 0: all reads
 species_gate: true                # with Centrifuge on: samples that are not E. coli are not counted
 strandedness: "auto"              # or "forward" / "reverse" (checked, not trusted); unstranded libraries are never counted
 fastp_min_kept_percentage: 75.0   # remove to disable the read-filter gate
@@ -237,6 +238,12 @@ for [Ecoli_ATLAS](../ecoli_atlas/README.md) until the atlas has been recounted.
 - Centrifuge runs for every sample unless the config says `centrifuge: false` (`ecoli_ingest init
   --without-centrifuge` writes that); a missing key means on. With it off, Centrifuge is not run,
   there is no species gate and old Centrifuge reports are left out of MultiQC.
+- Centrifuge classifies a random sample of the trimmed reads, `centrifuge_max_reads` per sample (default
+  1,000,000 reads, or pairs; `0`: every read). The sample is drawn with a fixed seed, the same pairs from both mates
+  (`scripts/subsample_fastq.py`), and a library with fewer reads is classified whole. The species gate is made from
+  shares of the classified reads, so a million give the same call as the whole library, in minutes where a deep
+  library took up to an hour. The Centrifuge reports and their MultiQC panel then describe the sample; the species
+  records give `centrifuge_reads` (reads classified) and `centrifuge_max_reads`.
 - **Species gate** (on with Centrifuge unless `species_gate: false`). A sample is not counted when
   it is not *E. coli*. The test uses the genus of the reads Centrifuge places uniquely, with
   *Escherichia* and *Shigella* counted together (they cannot be told apart):

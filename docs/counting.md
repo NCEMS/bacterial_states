@@ -69,7 +69,16 @@ featureCounts -a <annotation> -t gene -g ID -O -s <per sample> [-p --countReadPa
   reads.
 - Reads on the opposite strand of a feature are not counted for it. Antisense transcription and
   convergent neighbours no longer add counts to a gene.
-- Paired-end runs count fragments, not mates.
+- Paired-end runs count fragments, not mates. A fragment counts for a feature when either mate overlaps it by at least
+  one base (featureCounts' defaults; no minimum overlap is set).
+- What this does to the counts (measured on the atlas, 2026-12-05): a gene inside a longer transcript collects
+  fragments over about its length plus the fragment length, and a fragment that reaches into a neighbouring gene on the
+  same strand counts for both. With longer fragments, short genes and genes with close neighbours therefore gain: from
+  111 to 302 bp fragments, genes with a same-strand neighbour within 50 bp gain 0.47 (natural log) over isolated genes
+  when they are under 500 bp, 0.16 at 500-1,000 bp and 0.07 at 1,000-2,000 bp, about what the geometry predicts. Fragment
+  size accounts for about a tenth of the libraries' differences in their gene-length trend. The rule is kept (user
+  decision): `--largestOverlap` would give one feature per fragment, but features nested in longer ones on the same
+  strand (a leader peptide in its leader element) would lose their counts, and every count would change.
 - Each read has a single alignment. A read that fits several places equally well (rRNA operons,
   IS elements, `tufA`/`tufB`) is placed on one of them by the aligner and counted there, so the
   counts of identical copies are interchangeable and only their sum is meaningful.

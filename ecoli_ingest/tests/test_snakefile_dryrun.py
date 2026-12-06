@@ -83,6 +83,40 @@ def test_dry_run_paired_downloads_and_merges(rundir):
     assert counts.get("fastp_pe") == 3 and "fastp_se" not in counts
 
 
+def test_dry_run_ignores_pass_files_of_an_earlier_checkpoint_run(rundir):
+    """Pass files left in the run directory are not the result of a QC checkpoint that still has to run. The report rule
+    lists the passed samples; asked for the report, nothing is planned from the old files (here a sample that is not even
+    in the config), and the plan stops at the checkpoint."""
+    (rundir / "checkpoints" / "passed").mkdir(parents=True)
+    (rundir / "checkpoints" / "passed" / "ghost.pass").write_text("")
+    cmd = ["snakemake", "t_results/multiqc_report.html", "--snakefile", str(paths.snakefile()), "--directory", str(rundir),
+           "--configfile", str(rundir / "config.yaml"), "--cores", "4", "--dry-run", "--quiet", "rules",
+           "--config", f"resources_dir={rundir.parent / 'res'}"]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "ghost" not in res.stdout + res.stderr
+    counts = _job_counts(res)
+    assert counts.get("qc_passed_samples") == 1 and counts.get("fastp_pe") == 3
+    # nothing per sample beyond the steps before the checkpoint: alignment and the QC of alignments are planned once it has run
+    assert set(counts) <= {"fastp_pe", "merge_reads", "sra_download", "qc_passed_samples", "strand_passed_samples", "featurecounts_combined",
+                           "generate_sample_metadata", "annotate_counts", "run_deseq2", "multiqc", "total"}, counts
+
+
+def test_dry_run_centrifuge_classifies_a_random_sample_by_default(rundir):
+    (rundir / "config.yaml").write_text(CONFIG_PAIRED.replace("centrifuge: false", "centrifuge: true"))
+    res = _dry_run(rundir, quiet=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert res.stdout.count("subsample_fastq.py") == 6 and "--paired --n 1000000" in res.stdout      # two mates of three samples
+    assert "if [ 1000000 -gt 0 ]" in res.stdout and "--max-reads 1000000" in res.stdout
+    (rundir / "config.yaml").write_text(CONFIG_PAIRED.replace("centrifuge: false", "centrifuge: true\ncentrifuge_max_reads: 0"))
+    res = _dry_run(rundir, quiet=False)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "if [ 0 -gt 0 ]" in res.stdout and "--max-reads 0" in res.stdout                           # every read is classified
+    (rundir / "config.yaml").write_text(CONFIG_PAIRED.replace("centrifuge: false", "centrifuge: true\ncentrifuge_max_reads: -5"))
+    res = _dry_run(rundir)
+    assert res.returncode != 0 and "centrifuge_max_reads" in res.stdout + res.stderr
+
+
 def test_dry_run_mixed_layout_fetches_mate_one_only(rundir):
     (rundir / "config.yaml").write_text(CONFIG_MIXED)
     res = _dry_run(rundir)
