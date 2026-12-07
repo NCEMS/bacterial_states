@@ -1,8 +1,8 @@
-"""Panel: genotype grid, one row per study (figures/fig_genotype_grid.pdf/.png, figures/genotype_grid.tsv).
+"""Panel: genotype grid, one row per study and genotype group (figures/fig_genotype_grid.pdf/.png,
+figures/genotype_grid.tsv); a study with several strains (GSE126081) has one row for each group, labelled with it.
 Columns: the genotype group (colour strip), the derived / ancestral state at IS1H (flhDC upstream), IS1I (crl), IS5U
 (oppA-ychE), glpR and gatC, and the study mean FlhDC residual (bar). Derived states: IS1H, IS1I, IS5U present; the
-glpR and gatC frameshifts of CGSC 7740 (the reference alleles of NC_000913.3). A cell gives the state of the study's
-informative samples: derived, ancestral, both, or
+glpR and gatC frameshifts of CGSC 7740 (the reference alleles of NC_000913.3). A cell gives the state of the informative samples of the study and group: derived, ancestral, both, or
 no reads; at IS1H, `deleted` = IS1H present with the flhD 5' end and promoter deleted (GSE328962). glpR and gatC are MG1655 stock markers: greyed out (not applicable) for the other groups. Rows sorted by group, then by the FlhDC residual.
     python scripts/fig_grid.py"""
 import sys, os
@@ -17,6 +17,8 @@ LOCI = [("IS1H\n(flhDC)", "IS1H_state", {"present": 1, "absent": 0, "present_flh
         ("gatC", "gatC_2173363_del2", {0.0: 1, 1.0: 0})]
 CELL = {"derived": "#262626", "deleted": "#262626", "ancestral": "#e6e6e6", "both": "#9c9c9c", "none": "#ffffff", "na": "#f5f5f5"}
 MG1655_ONLY = ("glpR", "gatC")
+SHORT = {"MG1655, ATCC 47076-type": "MG1655", "MG1655, CGSC 7740-type": "MG1655", "MG1655, stock unresolved": "MG1655",
+         "BW25113 lineage": "BW25113", "other K-12": "other K-12", "E. coli B": "B"}
 
 
 def cell(v):
@@ -32,9 +34,10 @@ def main():
     from matplotlib.patches import Rectangle, Patch
     d = F.samples()
     rows = []
-    for gse, x in d.groupby("gse"):
-        g = x.group.value_counts().index[0]
-        r = {"gse": gse, "group": g, "n": len(x), "FlhDC": x.res_FlhDC.mean()}
+    multi = d.groupby("gse").group.nunique()
+    for (gse, g), x in d.groupby(["gse", "group"]):
+        label = f"{gse} ({SHORT.get(g, g)})" if multi[gse] > 1 else gse
+        r = {"gse": gse, "group": g, "label": label, "n": len(x), "FlhDC": x.res_FlhDC.mean()}
         for name, col, m in LOCI:
             r[name] = cell(x[col].map(m).tolist()) if col in x else "none"
             if name in MG1655_ONLY and not g.startswith("MG1655"):
@@ -59,7 +62,7 @@ def main():
     ax.set_xlim(0, len(LOCI) + 1); ax.set_ylim(0, n)
     ax.set_xticks([0.3] + [1.45 + j for j in range(len(LOCI))], ["group"] + [l[0] for l in LOCI], fontsize=7)
     ax.xaxis.tick_top()
-    ax.set_yticks(np.arange(n) + 0.45, list(t.gse[::-1]),
+    ax.set_yticks(np.arange(n) + 0.45, list(t.label[::-1]),
                   fontsize=6.5)
     for s in ax.spines.values():
         s.set_visible(False)
@@ -70,7 +73,7 @@ def main():
     bx.spines["left"].set_visible(False); bx.tick_params(axis="y", length=0)
     handles = [Patch(facecolor=CELL[k], edgecolor="#d0d0d0", label=l) for k, l in
                (("derived", "derived (as in NC_000913.3)"), ("ancestral", "ancestral"), ("both", "both"),
-                ("none", "no reads"))]
+                ("none", "no reads")) if k != "both" or (t[[n for n, _, _ in LOCI]] == "both").any().any()]
     if (t[LOCI[0][0]] == "deleted").any():
         handles.insert(1, Patch(facecolor=CELL["deleted"], edgecolor="#d0d0d0", hatch="xxxx",
                                 label="IS1H present, flhD 5′ end and promoter deleted"))

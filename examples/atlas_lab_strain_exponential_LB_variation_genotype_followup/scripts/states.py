@@ -9,7 +9,8 @@ Columns
                                                 reads of more than one strain (mixed.tsv, scripts/mixed.py): the
                                                 sample whose fixed sites are most often intermediate here, their
                                                 number, those intermediate, the share, and the median fraction
-  lineage, markers_covered, markers_called      lineage from the BW25113 markers (stratify.py)
+  lineage, lineage_basis, markers_covered, markers_called   lineage from the BW25113 markers, or from the
+                                                study's samples of the same strain name (stratify.py)
   IS1H_state, IS1H_reads, depth_flhD, upTSS_frac           flhDC upstream IS1H (loci_states.tsv); IS1H_state is
                                                 present / absent / no_info, or present_flhD5_deleted where the flhD 5'
                                                 end and promoter are deleted (GSE328962: the deletion 1978112-1978502 runs from
@@ -30,7 +31,8 @@ Columns
                                                 ATCC47076-type (crl intact, no IS5U, glpR +G and gatC 2-bp deletion against
                                                 NC_000913.3: the older isolate ATCC 47076 / CGSC 6300, and the state of
                                                 BW25113, MG1693); `conflict` when
-                                                they disagree. IS1H (flhDC)
+                                                they disagree; without an informative locus, the stock of the
+                                                study's other samples of the same strain name. IS1H (flhDC)
                                                 is not used: it differs between stocks on its own
   rpoS_codon33, rpoS_codon33_frac               main codon 33 in the reads (reference CAG, Gln) and its share
   rpoS_inside_over_nlpD                         mean depth inside rpoS (2866600-2867500) / nlpD (2867700-2868700)
@@ -89,7 +91,7 @@ def main():
     mx = pd.read_csv(f"{R}/mixed.tsv", sep="\t")
     t = t.merge(mx[["gsm", "mixed", "panel", "panel_sites", "mid_sites", "mid_share", "panel_fraction"]].rename(
         columns=lambda c: c if c in ("gsm", "mixed") else f"mixed_{c}"), on="gsm", how="left")
-    t = t.merge(lin[["gsm", "lineage", "markers_covered", "markers_called"]], on="gsm", how="left")
+    t = t.merge(lin[["gsm", "lineage", "lineage_basis", "markers_covered", "markers_called"]], on="gsm", how="left")
     t = t.merge(loci[["gsm", "IS1H_state", "IS1H_reads", "depth_flhD", "upTSS_frac", "IS1I_state", "IS1I_reads",
                       "depth_crl", "IS5U_state", "IS5U_reads", "depth_oppA", "fim_state", "fim_on_frac", "fim_on_reads", "fim_off_reads", "depth_fimA",
                       "flhD5_state", "flhD5_frac", "flhD_IS1H_del_reads"]],
@@ -112,6 +114,13 @@ def main():
         votes = {v for v in votes if v}
         return "no_info" if not votes else votes.pop() if len(votes) == 1 else "conflict"
     t["mg1655_stock"] = t.apply(stock, axis=1)
+    # no informative locus: the stock of the study's other samples of the same strain name, where they agree
+    ok = t.excluded.fillna("") == ""
+    for i, r in t[t.mg1655_stock == "no_info"].iterrows():
+        sib = t[(t.gse == r.gse) & (t.strain_name == r.strain_name) & (t.gsm != r.gsm) & ok
+                & t.mg1655_stock.isin(["CGSC7740-type", "ATCC47076-type"])]
+        if len(sib) and sib.mg1655_stock.nunique() == 1:
+            t.loc[i, "mg1655_stock"] = sib.mg1655_stock.iloc[0]
     bams = {g: f"{a.breseq}/{g}/data/reference.bam" for g in t.gsm}
     with ThreadPoolExecutor(16) as ex:
         rp = dict(zip(bams, ex.map(rpos, bams.values())))

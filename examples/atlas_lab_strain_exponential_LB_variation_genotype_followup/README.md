@@ -44,6 +44,8 @@ environment), bowtie2, R and breseq 0.40 on PATH.
   give the same intermediate fraction at every site where they differ, while a change that rose in part of one culture
   is a single site. On these samples the mixed ones have 0.78-1.0 of a panel intermediate, all others <= 0.10.
 - **Lineage** (`scripts/stratify.py`): 13 BW25113-lineage markers (in >= 80% of BW25113 samples, <= 10% of MG1655).
+  A sample with too few covered markers takes the call of its study's other samples of the same strain name, and
+  likewise the MG1655 stock where it has no informative stock locus.
   Three GSE267531 samples labelled MG1655 are BW25113-lineage.
 - **Loci** (`scripts/loci_bam.sh`, `scripts/loci_states.py`): all reads aligned with bowtie2 `--local` to four short
   regions, so reads across IS ends keep their clipped parts, which are then placed on the genome.
@@ -78,7 +80,7 @@ environment), bowtie2, R and breseq 0.40 on PATH.
 | `fig_regulon_FlhDC`, `fig_regulon_FliA` | each sample's regulon against the ribosomal proteins; fill = genotype group, black ring = IS1H present (with a cross: flhD 5' end and promoter deleted) |
 | `fig_is1h_FlhDC`, `fig_is1h_FliA` | residual by IS1H state (`stats_is1h.tsv`: all nine regulons, K-12 and MG1655 only) |
 | `fig_mg1655_stock` | MG1655: CGSC 7740-type minus ATCC 47076-type for the nine regulons (`stats_mg1655_stock.tsv`) |
-| `fig_genotype_grid` | one row per study: IS1H, IS1I, IS5U, glpR, gatC and the FlhDC residual (`genotype_grid.tsv`) |
+| `fig_genotype_grid` | one row per study and genotype group: IS1H, IS1I, IS5U, glpR, gatC and the FlhDC residual (`genotype_grid.tsv`) |
 | `fig_flhDC_locus` | motA, flhDC, IS1H and uspC with the flhDC transcription start seen in the reads, and the GSE328962 deletion |
 
 - Eight libraries of GSE126081 (GSM3591258-3591260, GSM3591271, GSM3591314-3591317) hold the reads of more than one
@@ -93,8 +95,8 @@ environment), bowtie2, R and breseq 0.40 on PATH.
   UTR and the first ~29 codons of flhD. None of its three samples has a read there (every other sample with flhC depth >= 5
   has 0.12-1.0 of the flhC depth), GSM9694963 has reads across the junction, its IS1H reads are all at the right end,
   and the study's hsdM-knockout samples (not in this set) show the same gap. It is shown apart and left out of the tests.
-- The two MG1655 stocks (6 against 18 studies) differ in Crp (CGSC 7740-type lower, q = 0.017), probably IHF and ArcA
-  (q = 0.053 and 0.082; RpoS 0.11), but not clearly in the flagellar regulons (q = 0.42 and 0.44): GSE126710 is ATCC 47076-type with IS1H and high
+- The two MG1655 stocks (6 against 18 studies) differ in Crp (CGSC 7740-type lower, q = 0.023), probably IHF and ArcA
+  (q = 0.067 and 0.082; RpoS 0.13), but not clearly in the flagellar regulons (q = 0.44): GSE126710 is ATCC 47076-type with IS1H and high
   FlhDC; GSE328962 (flhD 5' end and promoter deleted) and GSE262812 are CGSC 7740-type with low
   FlhDC.
 - flhD frameshift (an A inserted at 1978083: a stop codon at codon 39 of 116) in the MC4100 samples of GSE126081; the

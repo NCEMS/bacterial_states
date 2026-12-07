@@ -5,7 +5,9 @@ them. So the lineage is read from the genotypes:
   markers        mutation keys called in >= 80% of the covered BW25113-labelled samples and in <= 10% of the covered
                  MG1655-labelled ones (excluded samples left out, >= 3 / >= 5 covered)
   lineage        K-12 samples (and lab strains without a strain name): BW25113-like where >= 70% of >= 3 covered markers are called, MG1655-like where
-                 <= 20% are, otherwise `unclear` (`no_info` with < 3 covered); other strains keep their strain name
+                 <= 20% are, otherwise `unclear` (`no_info` with < 3 covered); other strains keep their strain name.
+                 A `no_info` sample takes the lineage of the other samples of its study with the same strain name
+                 when they all have the same call from the markers (`lineage_basis`: markers / study)
 Writes into --results:
   lineage.tsv                  per sample: label, markers covered / called, lineage
   lineage_markers.tsv          the markers
@@ -47,6 +49,15 @@ def lineage(geno, qc):
         return "BW25113-like" if r.marker_share >= 0.7 else "MG1655-like" if r.marker_share <= 0.2 else "unclear"
     out["lineage"] = out.apply(call, axis=1)
     out["excluded"] = out.gsm.isin(set(qc.gsm[qc.excluded.fillna("") != ""]))
+    out["lineage_basis"] = np.where(out.lineage == "no_info", "", "markers")
+    gse = qc.set_index("gsm").gse
+    out["gse"] = out.gsm.map(gse)
+    for i, r in out[out.lineage == "no_info"].iterrows():
+        sib = out[(out.gse == r.gse) & (out.strain_name == r.strain_name) & (out.gsm != r.gsm) & ~out.excluded
+                  & ~out.lineage.isin(["no_info", "unclear"])]
+        if len(sib) and sib.lineage.nunique() == 1:
+            out.loc[i, ["lineage", "lineage_basis"]] = [sib.lineage.iloc[0], "study"]
+    out = out.drop(columns="gse")
     mk = pd.DataFrame({"share_BW25113": fb[markers], "n_BW25113": nb[markers], "share_MG1655": fm[markers],
                        "n_MG1655": nm[markers]})
     return out, mk
