@@ -24,9 +24,8 @@ def main():
     ax.set_xlabel("ribosomal proteins, mean log2 expression")
     ax.set_ylabel(f"{NAMES.get(a.set, a.set + ' regulon')}, mean log2 expression")
     ax.grid(color="#ececec", lw=0.6, zorder=0)
-    ax.legend(handles=F.legend_handles(plt, set(d.group)), loc="upper left", bbox_to_anchor=(1.01, 1.0),
+    F.legend(ax, F.legend_handles(plt, set(d.group)), loc="upper left", bbox_to_anchor=(1.01, 1.0),
               frameon=False, fontsize=7.5)
-    n = (~d.mixed).sum()
     ax.set_title(f"{len(d)} LB samples ({d.gse.nunique()} studies); dashed: line through the study means",
                  fontsize=8, color="#4d4d4d", loc="left")
     F.savefig(fig, f"fig_regulon_{a.set}")

@@ -3,7 +3,7 @@
 # scores, gene correlates, study leakage, thresholds, and maps of the whole atlas (a UMAP and three views of a 3-D UMAP); the genes
 # that move each call (ecoli_atlas drivers, all seeds of the bundle), with their GO terms and curated modules; and the
 # interactive 3-D page of the atlas alone, without samples of your own (figures/atlas_view.html). The batch structure of
-# the raw expression is the example ../atlas_lab_strain_LB_variation.
+# the raw expression is the example ../atlas_lab_strain_exponential_LB_variation.
 #   conda activate ecoli_atlas; bash run.sh            (MODELS=<bundle> bash run.sh for another bundle)
 #                               bash run.sh view       # only the page figures/atlas_view.html again
 #                               bash run.sh drivers    # only the drivers of the three calls again

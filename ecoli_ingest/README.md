@@ -90,7 +90,7 @@ resources/
 ├── annotation/GCF_000005845.2_ASM584v2_counting_v2.rfam_merge_report.tsv  # fate of every Rfam hit
 ├── annotation/GCF_000005845.2_ASM584v2_genomic.fna           # NC_000913.3; GC bias in the QC record
 ├── annotation/GCF_000005845.2_ASM584v2_genomic.gbff          # NCBI GenBank of NC_000913.3 (not used by the workflow;
-│                                                             #   breseq in examples/atlas_lab_strain_exponential_LB_comparison)
+│                                                             #   breseq in examples/atlas_lab_strain_exponential_LB_variation_genotype_followup)
 ├── centrifuge/p_compressed+h+v.{1,2,3}.cf                    # not needed with centrifuge: false
 └── container/ecoli_ingest.sif                                # optional (install path B)
 ```

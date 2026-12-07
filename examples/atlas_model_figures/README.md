@@ -4,7 +4,7 @@
 held-out studies, how much does a sample's own study still show in the embedding, and which genes move each call?
 The batch structure of the
 raw expression between LB studies of the laboratory strains is its own example,
-[atlas_lab_strain_LB_variation](../atlas_lab_strain_LB_variation/README.md).
+[atlas_lab_strain_exponential_LB_variation](../atlas_lab_strain_exponential_LB_variation/README.md).
 
 ```bash
 conda activate ecoli_atlas

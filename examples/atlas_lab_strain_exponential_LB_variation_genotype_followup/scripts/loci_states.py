@@ -18,6 +18,15 @@ family when it lands in a mobile element, else `genome` with its position (unpla
   <IS>_state, <IS>_reads   present / absent (>= 2 reads; the other kind one read or < 10% of them), conflict,
                            no_info (incl. a single read); the reads
                            behind the state
+  IS1H_state rests on either end: `present` can come from the right (distal) end alone (IS1H_span_right), as in
+  GSE328962, where the left flank is deleted (below).
+flhD 5' end and promoter (flhD5_state). GSE328962 carries a deletion of 1978112-1978502, from inside flhD to the IS1H left end
+(an IS1-adjacent deletion: the flhDC P1 promoter, the 5' UTR and the first ~29 codons of flhD are gone; flhDC is off
+though IS1H is there). depth_flhD5 = mean depth over 1978120-1978390 (5' end of flhD and the 5' UTR), flhD5_frac =
+depth_flhD5 / depth_flhC (0.12-1.0 in every other sample with flhC >= 5, low FlhDC included; 0 in GSE328962);
+flhD_IS1H_del_reads = reads holding the deletion junction (flhD ...GCGGACGCT | GGTAATGACTCC... IS1H, either strand).
+  flhD5_state  deleted (flhC depth >= 5, flhD5_frac < 0.05, no read through the IS1H left end), intact
+                  (flhC depth >= 5 and flhD5_frac >= 0.1, or >= 2 reads through the IS1H left end), else no_info
 oppA depth (depth_oppA). flhDC depths (mean over flhC, flhD, the flhD-IS1H gap, the IS1H body, 400 bp beyond IS1H; depth_upTSS 1978410-1978495,
 upstream of the flhDC P1 start; upTSS_frac = depth_upTSS / depth_flhD) and crl depths (crl outside IS1I).
 fimS. The reference has fimS in one orientation; contig NC_000913_fimS_inverted has it inverted. A read spanning a
@@ -44,6 +53,11 @@ IS_LOCI = {"IS1H": {"is": (1978503, 1979270), "region": (1975001, 1982000)},
 FLHD, FLHC = (1977847, 1978197), (1977266, 1977844)
 OPPA = (1301182, 1302813)
 UP_TSS = (1978410, 1978495)      # between the flhDC P1 start (~1978395) and the IS1H end: read-through from upstream
+FLHD5 = (1978120, 1978390)       # 5' end of flhD and the 5' UTR (inside the GSE328962 deletion 1978112-1978502)
+# deletion junction 1978111 | 1978503 (NC_000913.3 1978092-1978111 + 1978503-1978522), matched on either strand
+DEL_JUNCTION = "GACGAAACATAGCGGACGCT" + "GGTAATGACTCCAACTTATT"
+DEL_CORE = DEL_JUNCTION[8:32]                 # 12 bases on each side
+MIN_FLHC, DEL_FRAC, INTACT_FRAC = 5, 0.05, 0.1
 CRL = (257829, 259006)
 FIM_REGION, FIMS, IR = (4539001, 4548000), (4542682, 4542995), 9
 FIMA, FIME = (4543115, 4543663), (4542037, 4542633)
@@ -155,6 +169,23 @@ def is_locus(bam, gsm, name, cfg, index, label):
     return row, d, jrows
 
 
+def deletion_reads(bam):
+    """primary reads near flhD / IS1H holding the flhD-IS1H deletion junction on either strand"""
+    rc = DEL_CORE[::-1].translate(str.maketrans("ACGT", "TGCA"))
+    out = subprocess.run(["samtools", "view", "-F", "0x904", bam, f"{SEQ}:1977900-1978700"],
+                         capture_output=True, text=True, check=True).stdout
+    return sum(DEL_CORE in f[9] or rc in f[9] for f in (l.split("\t") for l in out.splitlines()))
+
+
+def flhd5_state(row):
+    c, frac, left = row["depth_flhC"], row["flhD5_frac"], row["IS1H_span_left"]
+    if c >= MIN_FLHC and frac < DEL_FRAC and left == 0:
+        return "deleted"
+    if (c >= MIN_FLHC and frac >= INTACT_FRAC) or left >= MIN_IS_READS:
+        return "intact"
+    return "no_info"
+
+
 def fim_switch(bam):
     """Reads spanning a fimS end in each orientation (both contigs use genome coordinates)."""
     (A, B), (lo, hi) = FIMS, FIM_REGION
@@ -209,6 +240,9 @@ def main():
                     "depth_upTSS": d1(*UP_TSS), "upTSS_frac": d1(*UP_TSS) / max(d1(*FLHD), 1e-9),
                     "depth_IS1H": d1(L + 50, R - 50), "depth_beyond": d1(R + 1, R + 400)})
         row.update(r1)
+        row.update({"depth_flhD5": d1(*FLHD5), "flhD5_frac": d1(*FLHD5) / max(row["depth_flhC"], 1e-9),
+                    "flhD_IS1H_del_reads": deletion_reads(bam)})
+        row["flhD5_state"] = flhd5_state(row)
         r2, d2, j2 = is_locus(bam, gsm, "IS1I", IS_LOCI["IS1I"], a.index, label)
         (L2, R2) = IS_LOCI["IS1I"]["is"]
         row.update({"depth_crl": (d2(CRL[0], L2 - 1) * (L2 - CRL[0]) + d2(R2 + 1, CRL[1]) * (CRL[1] - R2))

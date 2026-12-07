@@ -1,6 +1,6 @@
 """Panel: MG1655 only, CGSC 7740-type against ATCC 47076-type, the difference of the study means of every set's residual
 with a 95% bootstrap CI over studies (figures/fig_mg1655_stock.pdf/.png), and the tests (figures/stats_mg1655_stock.tsv;
-figlib.two_level; q = Benjamini-Hochberg over the 9 sets). Non-mixed MG1655-like samples with a resolved stock.
+figlib.two_level; q = Benjamini-Hochberg over the 9 sets). MG1655-like samples with a resolved stock.
     python scripts/fig_stock.py"""
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
@@ -13,7 +13,7 @@ A, B = "CGSC7740-type", "ATCC47076-type"
 def main():
     plt = F.style()
     d = F.samples()
-    x = d[~d.mixed & (d.lineage == "MG1655-like")]
+    x = d[d.lineage == "MG1655-like"]
     t = pd.DataFrame([{"set": s, **F.two_level(x, f"res_{s}", "mg1655_stock", A, B)} for s in F.SETS])
     for c in ("p_sample", "p_study", "p_perm", "p_mixed"):
         t["q" + c[1:]] = F.bh(t[c])

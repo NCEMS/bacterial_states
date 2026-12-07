@@ -1,5 +1,5 @@
 #!/bin/bash
-# Genotypes of the LB-exponential lab-strain samples of atlas_lab_strain_LB_variation (fig_batch_tracking) from their
+# Genotypes of the LB-exponential lab-strain samples of atlas_lab_strain_exponential_LB_variation (fig_batch_tracking) from their
 # reads, and how they go with the samples' distance from the regulon-vs-ribosome trend lines.
 #
 # Quick (minutes): figures from the atlas tables and the tracked per-sample states (sample_states.tsv)
@@ -28,6 +28,7 @@ figures() {
   $PY scripts/fig_is1h.py --set FlhDC --set FliA
   $PY scripts/fig_stock.py
   $PY scripts/fig_grid.py
+  $PY scripts/fig_locus.py
 }
 reference() { need samtools bowtie2-build; $PY scripts/make_reference.py; }
 fetch() { need fasterq-dump fastp; mkdir -p logs; GSMS | xargs -P "$N" -I{} bash -c \

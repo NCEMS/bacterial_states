@@ -2,10 +2,22 @@
 breseq BAMs: sample_states.tsv in the example folder (tracked; the input of the figures with results/residuals.tsv).
 
 Columns
-  gsm, gse, strain, strain_name, excluded       sample labels; `excluded`: reason the study is left out of the analysis
-  n_calls, n_clustered, mixed, junction_k50     breseq calls (sample_qc.tsv)
+  gsm, gse, strain, strain_name, excluded       sample labels; `excluded`: why the sample is left out of the analysis
+                                                (its study is in common.EXCLUDE_STUDIES, or the library is mixed)
+  n_calls, n_clustered, junction_k50            breseq calls (sample_qc.tsv)
+  mixed, mixed_panel, mixed_panel_sites, mixed_mid_sites, mixed_mid_share, mixed_panel_fraction
+                                                reads of more than one strain (mixed.tsv, scripts/mixed.py): the
+                                                sample whose fixed sites are most often intermediate here, their
+                                                number, those intermediate, the share, and the median fraction
   lineage, markers_covered, markers_called      lineage from the BW25113 markers (stratify.py)
-  IS1H_state, IS1H_reads, depth_flhD, upTSS_frac           flhDC upstream IS1H (loci_states.tsv)
+  IS1H_state, IS1H_reads, depth_flhD, upTSS_frac           flhDC upstream IS1H (loci_states.tsv); IS1H_state is
+                                                present / absent / no_info, or present_flhD5_deleted where the flhD 5'
+                                                end and promoter are deleted (GSE328962: the deletion 1978112-1978502 runs from
+                                                flhD to the IS1H left end, so flhDC is off although IS1H is there;
+                                                left out of the present group in the tests); IS1H_observed = the
+                                                state from the reads alone
+  flhD5_state, flhD5_frac, flhD_IS1H_del_reads           the flhD 5' end / UTR depth over flhC and the deletion
+                                                junction reads (loci_states.py)
   IS1I_state, IS1I_reads, depth_crl                        IS1I in crl: absent = crl intact
   IS5U_state, IS5U_reads, depth_oppA                       IS5U between ychE and oppA
   fim_state, fim_on_frac, fim_on_reads, fim_off_reads, depth_fimA   fim switch (reference orientation = OFF)
@@ -73,11 +85,17 @@ def main():
     geno = pd.read_csv(f"{R}/genotypes.tsv", sep="\t", index_col=0)
     tg = pd.read_csv(f"{R}/target_genes.tsv", sep="\t")
 
-    t = qc[["gsm", "gse", "strain", "strain_name", "excluded", "n_calls", "n_clustered", "mixed", "junction_k50"]]
+    t = qc[["gsm", "gse", "strain", "strain_name", "excluded", "n_calls", "n_clustered", "junction_k50"]]
+    mx = pd.read_csv(f"{R}/mixed.tsv", sep="\t")
+    t = t.merge(mx[["gsm", "mixed", "panel", "panel_sites", "mid_sites", "mid_share", "panel_fraction"]].rename(
+        columns=lambda c: c if c in ("gsm", "mixed") else f"mixed_{c}"), on="gsm", how="left")
     t = t.merge(lin[["gsm", "lineage", "markers_covered", "markers_called"]], on="gsm", how="left")
     t = t.merge(loci[["gsm", "IS1H_state", "IS1H_reads", "depth_flhD", "upTSS_frac", "IS1I_state", "IS1I_reads",
-                      "depth_crl", "IS5U_state", "IS5U_reads", "depth_oppA", "fim_state", "fim_on_frac", "fim_on_reads", "fim_off_reads", "depth_fimA"]],
+                      "depth_crl", "IS5U_state", "IS5U_reads", "depth_oppA", "fim_state", "fim_on_frac", "fim_on_reads", "fim_off_reads", "depth_fimA",
+                      "flhD5_state", "flhD5_frac", "flhD_IS1H_del_reads"]],
                 on="gsm", how="left")
+    t.insert(t.columns.get_loc("IS1H_state") + 1, "IS1H_observed", t.IS1H_state)
+    t.loc[t.flhD5_state == "deleted", "IS1H_state"] = "present_flhD5_deleted"
     for col, key in STOCK.items():
         t[col] = t.gsm.map(geno.loc[key]) if key in geno.index else np.nan
 
@@ -135,7 +153,7 @@ def main():
     t["target_variants"] = t.gsm.map(lambda g: "; ".join(dict.fromkeys(variants[g])))
     t.to_csv(STATES, sep="\t", index=False, float_format="%.3f")
     print(f"sample_states.tsv: {len(t)} samples")
-    for c in ["lineage", "mg1655_stock", "IS1H_state", "IS1I_state", "IS5U_state", "fim_state", "rpoS_status"]:
+    for c in ["lineage", "mg1655_stock", "IS1H_state", "flhD5_state", "IS1I_state", "IS5U_state", "fim_state", "rpoS_status"]:
         print(c, t[c].value_counts().to_dict())
 
 

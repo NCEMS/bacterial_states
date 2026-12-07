@@ -13,9 +13,10 @@ Writes into --out:
   loci_states.tsv         IS1H (flhDC upstream), IS1I (in crl), IS5U (ychE-oppA) and the fim switch (scripts/loci_states.py on the
                           scripts/loci_bam.sh BAMs) with the sample table and residuals; loci_junctions.tsv: the
                           clipped reads behind them
-  sample_qc.tsv           calls per sample and calls in clusters (another call within 1 kb: reads of a second
-                          E. coli in the library where the K-12 genes are silent); `mixed` samples (>= 20 clustered
-                          calls) are left out of the associations; `junction_k50`: breseq run with the junction-candidate
+  mixed.tsv               per sample: allele fractions at the variant sites of all samples and the `mixed` call
+                          (libraries with the reads of more than one strain; scripts/mixed.py)
+  sample_qc.tsv           calls per sample and calls in clusters (another call within 1 kb in the same sample; left
+                          out of the genotypes); `junction_k50`: breseq run with the junction-candidate
                           alignment capped at 50 hits per read instead of 2000 (scripts/breseq.sh, reads.tsv)
   residuals.tsv           each sample's residual from the study-level line of every set against the ribosome
                           (scripts/residuals.py)
@@ -23,8 +24,8 @@ Writes into --out:
                           difference per set, at the sample and at the study level
 Then scripts/stratify.py (lineage.tsv, lineage_markers.tsv, associations_by_lineage.tsv) and scripts/states.py
 (sample_states.tsv in the example folder: one row per sample with every state; tracked, the input of the figures).
-Studies in EXCLUDE_STUDIES stay in the per-sample tables (`excluded`) but are left out of the trend-line fit, the
-lineage markers and the associations.
+Studies in EXCLUDE_STUDIES and mixed libraries stay in the per-sample tables (`excluded` gives the reason) but are left
+out of everything else: the trend-line fit, the lineage markers, the associations, the tests and the figures.
 """
 import argparse, csv, glob, os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -33,11 +34,12 @@ from scipy import stats
 
 from common import SCR, RESULTS, GBK, FASTA, GENOME_INDEX, FEATURES, SAMPLES, READS, SETS, EXCLUDE_STUDIES
 from residuals import residuals
+import mixed as _mixed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REF = [str(GBK), str(FASTA)]        # the GenBank file has a CONTIG line: gdtools takes the sequence from the FASTA
 MIN_DEPTH, MIN_FREQ = 5, 0.25
-CLUSTER_BP, MIXED_CLUSTERED = 1000, 20   # clustered calls (foreign-strain reads); a sample with >= 20 is `mixed`
+CLUSTER_BP = 1000   # a call with another call within this distance in the same sample is left out of the genotypes
 UPSTREAM = 150
 THREADS = 16
 TARGET_GROUPS = {
@@ -169,8 +171,8 @@ def junctions(gds, regions):
     return pd.DataFrame(rows)
 
 
-def associations(geno, res, strain_of, gse_of, mixed):
-    k12 = [g for g in geno.columns if strain_of.get(g) in ("MG1655", "BW25113", "other lab strain") and g not in mixed
+def associations(geno, res, strain_of, gse_of, left_out):
+    k12 = [g for g in geno.columns if strain_of.get(g) in ("MG1655", "BW25113", "other lab strain") and g not in left_out
            and "B DSM" not in str(res.set_index("gsm").loc[g, "strain_name"])]
     r = res.set_index("gsm").loc[k12]
     rows = []
@@ -211,9 +213,6 @@ def main():
     print(f"{len(gds)} breseq runs, {len(bams)} BAMs, {len(s)} samples")
     strain_of = dict(zip(s.gsm, s.strain)); gse_of = dict(zip(s.gsm, s.gse))
 
-    res = residuals(s[s.strain != "control"])      # scripts/residuals.py
-    res.to_csv(f"{a.out}/residuals.tsv", sep="\t", index=False, float_format="%.3f")
-
     m = annotate(gds, a.out)
     m.insert(1, "gse", m.gsm.map(gse_of)); m.insert(2, "strain", m.gsm.map(strain_of))
     m.insert(3, "strain_name", m.gsm.map(dict(zip(s.gsm, s.strain_name))))
@@ -221,22 +220,28 @@ def main():
             "gene_product", "mutation_category", "snp_type", "aa_ref_seq", "aa_position", "aa_new_seq", "ref_seq",
             "new_seq", "size", "repeat_name", "genes_inactivated", "genes_promoter", "new_read_count", "ref_read_count", "cluster"]
     m = m[[c for c in keep if c in m.columns]]
-    # Foreign-strain reads: in regions where the K-12 genes are silent, a few reads of another E. coli in the library
-    # (contamination, index hopping) give clusters of consensus SNPs. A call with another call within CLUSTER_BP in
-    # the same sample is flagged and left out of the genotypes; a sample with >= MIXED_CLUSTERED of them is `mixed`.
+    # Clustered calls: a call with another call within CLUSTER_BP in the same sample (clusters of consensus calls,
+    # mostly where the genes are silent) is flagged and left out of the genotypes.
     m = m.sort_values(["gsm", "position"])
     gap = lambda d: np.minimum(d.position.diff().abs().fillna(1e9), (-d.position.diff(-1)).abs().fillna(1e9))
     m["cluster"] = m.groupby("gsm", group_keys=False).apply(lambda d: gap(d) <= CLUSTER_BP, include_groups=False) \
         & ~m.type.isin(["MOB", "AMP", "CON", "INV"])
+    # Mixed libraries (reads of more than one strain): left out of the analysis, like the excluded studies
+    mx = _mixed.call_mixed(_mixed.site_counts(bams, _mixed.snp_sites(m), a.out, THREADS))
+    mx.to_csv(f"{a.out}/mixed.tsv", sep="\t", index=False, float_format="%.3f")
+    why = {r.gsm: _mixed.reason(r) for r in mx[mx.mixed].itertuples()}
+    s["excluded"] = [e or why.get(g, "") for g, e in zip(s.gsm, s.excluded)]
+    print(f"{len(why)} mixed libraries: {', '.join(sorted(why))}")
+    res = residuals(s[s.strain != "control"], set(s.gsm[s.excluded != ""]))      # scripts/residuals.py
+    res.to_csv(f"{a.out}/residuals.tsv", sep="\t", index=False, float_format="%.3f")
+
     q = m.groupby("gsm").agg(n_calls=("key", "size"), n_clustered=("cluster", "sum"))
     q = s[s.gsm.isin(done)][["gsm", "gse", "strain", "strain_name", "excluded"]].merge(q, left_on="gsm", right_index=True, how="left")
     q[["n_calls", "n_clustered"]] = q[["n_calls", "n_clustered"]].fillna(0).astype(int)   # a sample without calls
-    q["mixed"] = q.n_clustered >= MIXED_CLUSTERED
     # runs resumed with the junction-candidate alignment capped at 50 hits per read (scripts/breseq_resume.sh)
     q["junction_k50"] = [os.path.exists(f"{a.breseq}/{g}/JUNCTION_K50") for g in q.gsm]
     q.to_csv(f"{a.out}/sample_qc.tsv", sep="\t", index=False)
-    mixed = set(q.gsm[q.mixed])
-    left_out = mixed | set(q.gsm[q.excluded != ""])     # not in the associations
+    left_out = set(q.gsm[q.excluded != ""])     # not in the associations
     m = m[m.frequency >= MIN_FREQ]
     m.to_csv(f"{a.out}/mutations.tsv", sep="\t", index=False)
 

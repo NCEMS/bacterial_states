@@ -39,8 +39,8 @@ config.yaml
 !/examples/*/samples.csv
 !/examples/*/run.sh
 !/examples/*/scripts/
-!/examples/atlas_lab_strain_exponential_LB_comparison/reads.tsv
-!/examples/atlas_lab_strain_exponential_LB_comparison/sample_states.tsv
+!/examples/atlas_lab_strain_exponential_LB_variation_genotype_followup/reads.tsv
+!/examples/atlas_lab_strain_exponential_LB_variation_genotype_followup/sample_states.tsv
 
 # ---- python --------------------------------------------------------------------------------
 __pycache__/

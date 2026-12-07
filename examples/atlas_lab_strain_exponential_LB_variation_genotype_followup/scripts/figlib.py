@@ -2,8 +2,8 @@
 border, and the tests. Reads sample_states.tsv (the per-sample states; tracked, or rewritten by scripts/collect.py)
 and results/residuals.tsv (scripts/residuals.py, from the atlas).
 
-Samples: the LB samples of sample_states.tsv without the excluded studies (common.EXCLUDE_STUDIES) and the controls. Mixed libraries
-(>= 20 clustered calls) are drawn hollow and left out of every test.
+Samples: the LB samples of sample_states.tsv without those left out of the analysis (`excluded`: the studies of
+common.EXCLUDE_STUDIES and the mixed libraries, scripts/mixed.py) and the controls.
 
 Tests of a two-level factor (e.g. IS1H present / absent) on a residual, with samples nested in studies:
   p_sample   Mann-Whitney over samples
@@ -17,7 +17,7 @@ import os
 import numpy as np, pandas as pd
 from scipy import stats
 
-from common import FIGURES, RESULTS, STATES, SETS, EXCLUDE_STUDIES
+from common import FIGURES, RESULTS, STATES, SETS
 import residuals as _residuals
 
 # genotype groups in a fixed order; the three hues are slots 1-3 of the validated reference palette (light mode:
@@ -31,9 +31,13 @@ GROUPS = {
     "other K-12": "#9c9c9c",
     "E. coli B": "#d9d9d9",
 }
-# IS1H border: present = thick black ring, absent = thin grey ring, no information = no ring
-IS1H_EDGE = {"present": ("black", 1.5), "absent": ("#6f6f6f", 0.6), "no_info": ("none", 0.0)}
-IS1H_LABEL = {"present": "IS1H present", "absent": "IS1H absent", "no_info": "no reads across IS1H"}
+# IS1H border: present = thick black ring, absent = thin grey ring, no information = no ring; IS1H present with the
+# flhD 5' end and promoter deleted (GSE328962) = thick black ring with a black cross
+IS1H_STATES = ("no_info", "absent", "present", "present_flhD5_deleted")      # drawing order, last on top
+IS1H_EDGE = {"present": ("black", 1.5), "absent": ("#6f6f6f", 0.6), "no_info": ("none", 0.0),
+             "present_flhD5_deleted": ("black", 1.5)}
+IS1H_LABEL = {"present": "IS1H present", "absent": "IS1H absent", "no_info": "no reads across IS1H",
+              "present_flhD5_deleted": "IS1H present, flhD 5′ end\nand promoter deleted"}
 
 
 def group(r):
@@ -49,7 +53,7 @@ def group(r):
 
 def samples():
     t = pd.read_csv(STATES, sep="\t")
-    t = t[~t.gse.isin(EXCLUDE_STUDIES) & (t.strain != "control")].copy()
+    t = t[t.excluded.isna() & (t.strain != "control")].copy()
     t["group"] = t.apply(group, axis=1)
     res = pd.read_csv(RESULTS / "residuals.tsv", sep="\t")
     res = res[["gsm", "ribosome"] + SETS + [f"res_{k}" for k in SETS]]
@@ -127,35 +131,39 @@ def style():
     return plt
 
 
-def legend_handles(plt, groups_present, with_is1h=True, with_mixed=True):
+def legend_handles(plt, groups_present, with_is1h=True):
     from matplotlib.lines import Line2D
     h = [Line2D([], [], marker="o", ls="", markersize=7, markerfacecolor=GROUPS[g], markeredgecolor="#6f6f6f",
                 markeredgewidth=0.6, label=g) for g in GROUPS if g in groups_present]
     if with_is1h:
-        for s in ("present", "absent", "no_info"):
+        for s in ("present", "present_flhD5_deleted", "absent", "no_info"):
             c, w = IS1H_EDGE[s]
-            h.append(Line2D([], [], marker="o", ls="", markersize=7, markerfacecolor="#ffffff",
-                            markeredgecolor=c if c != "none" else "#ffffff", markeredgewidth=max(w, 0.01),
-                            label=IS1H_LABEL[s]))
-    if with_mixed:
-        h.append(Line2D([], [], marker="o", ls="", markersize=5, markerfacecolor="none", markeredgecolor="#4d4d4d",
-                        markeredgewidth=0.8, label="mixed library (not tested)"))
+            ring = Line2D([], [], marker="o", ls="", markersize=7, markerfacecolor="#ffffff",
+                          markeredgecolor=c if c != "none" else "#ffffff", markeredgewidth=max(w, 0.01),
+                          label=IS1H_LABEL[s])
+            if s == "present_flhD5_deleted":
+                ring = (ring, Line2D([], [], marker="x", ls="", markersize=4.5, color="black", markeredgewidth=1.0))
+            h.append(ring)
     return h
 
 
+def legend(ax, handles, **kw):
+    """ax.legend / fig.legend with the handles of legend_handles (a tuple handle takes its first part's label)"""
+    labels = [(h[0] if isinstance(h, tuple) else h).get_label() for h in handles]
+    return ax.legend(handles, labels, **kw)
+
+
 def draw_points(ax, d, x, y, size=36, jitter=None, rng=None):
-    """samples of d at (x, y): fill by group, ring by IS1H state; mixed libraries hollow and smaller"""
-    for mixed in (False, True):
-        for s in ("no_info", "absent", "present"):          # present drawn last, on top
-            for g in GROUPS:
-                m = (d.group == g) & (d.IS1H_state == s) & (d.mixed == mixed)
-                if not m.any():
-                    continue
-                xs = d.loc[m, x].values if isinstance(x, str) else x[m.values]
-                ys = d.loc[m, y].values
-                if mixed:
-                    ax.scatter(xs, ys, s=size * 0.5, facecolors="none", edgecolors=GROUPS[g] if g != "E. coli B"
-                               else "#9c9c9c", linewidths=0.9, zorder=2)
-                    continue
-                c, w = IS1H_EDGE[s]
-                ax.scatter(xs, ys, s=size, c=GROUPS[g], edgecolors=c, linewidths=w, zorder=3 + (s == "present"))
+    """samples of d at (x, y): fill by group, ring by IS1H state"""
+    for s in IS1H_STATES:                               # present drawn last, on top
+        for g in GROUPS:
+            m = (d.group == g) & (d.IS1H_state == s)
+            if not m.any():
+                continue
+            xs = d.loc[m, x].values if isinstance(x, str) else x[m.values]
+            ys = d.loc[m, y].values
+            c, w = IS1H_EDGE[s]
+            top = s.startswith("present")
+            ax.scatter(xs, ys, s=size, c=GROUPS[g], edgecolors=c, linewidths=w, zorder=3 + top)
+            if s == "present_flhD5_deleted":
+                ax.scatter(xs, ys, s=size * 0.45, marker="x", c="black", linewidths=1.0, zorder=5)

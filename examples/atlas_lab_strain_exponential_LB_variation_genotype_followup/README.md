@@ -1,6 +1,6 @@
 # Genotypes behind the flagellar on / off split of LB lab-strain cultures
 
-The [atlas_lab_strain_LB_variation](../atlas_lab_strain_LB_variation/README.md) example (fig_batch_tracking) shows that
+The [atlas_lab_strain_exponential_LB_variation](../atlas_lab_strain_exponential_LB_variation/README.md) example (fig_batch_tracking) shows that
 LB exponential cultures of the lab strains follow the growth rate for most regulons, but the flagellar regulons (FlhDC,
 FliA) are on in some studies and off in others. This example takes the reads of those 116 samples, calls their
 genotypes, and tests which genotypes go with each sample's distance from the regulon-vs-ribosome trend lines.
@@ -35,15 +35,24 @@ environment), bowtie2, R and breseq 0.40 on PATH.
   `--junction-score-cutoff 0`. Chosen on a test of 11 samples: polymorphism mode added thousands of noise calls per
   sample, and consensus mode agreed best between replicates. Five large libraries (`junction_k50` in `reads.tsv`) cap
   the alignment to junction candidates at 50 hits per read (default 2000), where that step passed 1 TB.
-- **Foreign reads**: calls with another call within 1 kb are clusters of reads of a second E. coli in the library
-  (where the K-12 genes are silent); they are left out of the genotypes, and samples with >= 20 are `mixed` and left
-  out of the tests (shown hollow in the figures).
+- **Clustered calls**: calls with another call within 1 kb in the same sample (mostly where the genes are silent) are
+  left out of the genotypes; their number per sample is `n_clustered`.
+- **Mixed libraries** (`scripts/mixed.py`, `results/mixed.tsv`): libraries with the reads of more than one strain are
+  dropped from the analysis (kept, with the reason in `excluded`, in `sample_states.tsv`). At every SNP site called in
+  any sample, the share of the reads with the new base; a sample's fixed changes (>= 0.95, >= 20 reads) form a panel. A
+  library is mixed where >= 50% (and >= 5) of another sample's panel sites are at 0.05-0.95: the reads of two strains
+  give the same intermediate fraction at every site where they differ, while a change that rose in part of one culture
+  is a single site. On these samples the mixed ones have 0.78-1.0 of a panel intermediate, all others <= 0.10.
 - **Lineage** (`scripts/stratify.py`): 13 BW25113-lineage markers (in >= 80% of BW25113 samples, <= 10% of MG1655).
   Three GSE267531 samples labelled MG1655 are BW25113-lineage.
 - **Loci** (`scripts/loci_bam.sh`, `scripts/loci_states.py`): all reads aligned with bowtie2 `--local` to four short
   regions, so reads across IS ends keep their clipped parts, which are then placed on the genome.
   - IS1H, 300 bp upstream of flhD: present (reads through an IS end) or absent (reads joining the two flanks with
     one copy of the 9-bp target site: never inserted).
+  - The flhD 5' end and promoter: deleted where the 5' end of flhD and its UTR (1978120-1978390) have no reads while flhC has
+    (`flhD5_frac`), with the reads across the deletion junction counted. Where it is deleted, `IS1H_state` is
+    `present_flhD5_deleted` (`IS1H_observed` keeps the call from the reads alone) and the sample is in neither
+    test group.
   - IS1I inside crl (crl is a pseudogene in the reference because of it) and IS5U between ychE and oppA.
   - The fim switch (4542682-4542995, not annotated in the reference), aligned in both orientations; the reference
     orientation is OFF.
@@ -56,7 +65,8 @@ environment), bowtie2, R and breseq 0.40 on PATH.
 - **rpoS**: codon 33 alleles and deletions (depth inside rpoS against nlpD).
 - **Excluded studies** (`scripts/common.py`, kept and flagged in `sample_states.tsv`): GSE224463 (its genotype labels
   are swapped: the LSP_A 0 and 90 min samples titled wild-type lack rpoS, those titled ΔrpoS have it) and GSE64021
-  (an abnormal MG1655 clone).
+  (an abnormal MG1655 clone). Excluded studies and mixed libraries are left out of the trend lines, the lineage
+  markers, the associations, the tests and the figures.
 - **Tests** (`scripts/figlib.py`): samples are nested in studies and IS1H hardly varies within a study, so the
   numbers to quote are the Mann-Whitney test over study means and a permutation of the labels between whole studies;
   sample-level and mixed-model p-values are in the tables too.
@@ -65,18 +75,31 @@ environment), bowtie2, R and breseq 0.40 on PATH.
 
 | figure | what it shows |
 |---|---|
-| `fig_regulon_FlhDC`, `fig_regulon_FliA` | each sample's regulon against the ribosomal proteins; fill = genotype group, black ring = IS1H present |
+| `fig_regulon_FlhDC`, `fig_regulon_FliA` | each sample's regulon against the ribosomal proteins; fill = genotype group, black ring = IS1H present (with a cross: flhD 5' end and promoter deleted) |
 | `fig_is1h_FlhDC`, `fig_is1h_FliA` | residual by IS1H state (`stats_is1h.tsv`: all nine regulons, K-12 and MG1655 only) |
 | `fig_mg1655_stock` | MG1655: CGSC 7740-type minus ATCC 47076-type for the nine regulons (`stats_mg1655_stock.tsv`) |
 | `fig_genotype_grid` | one row per study: IS1H, IS1I, IS5U, glpR, gatC and the FlhDC residual (`genotype_grid.tsv`) |
+| `fig_flhDC_locus` | motA, flhDC, IS1H and uspC with the flhDC transcription start seen in the reads, and the GSE328962 deletion |
 
-- IS1H goes with the flagellar regulons: present in 11 samples of 6 studies (median FlhDC residual +1.94), absent in
-  16 of 10 (-0.58). FlhDC: study-level p = 0.016, permutation p = 0.006, R² = 0.47; FliA: p = 0.031 and 0.005,
-  R² = 0.58. Within MG1655 alone FlhDC p = 0.041 and 0.015. One exception: GSE328962 has IS1H and low FlhDC.
-- The two MG1655 stocks differ in Crp (CGSC 7740-type lower, q = 0.040) and IHF (q = 0.042), probably RpoS and ArcA
-  (q < 0.1), but not clearly in the flagellar regulons (q = 0.44): GSE126710 is ATCC 47076-type with IS1H and high
-  FlhDC; GSE328962 and GSE262812 are CGSC 7740-type with low FlhDC.
-- No variant in crp or cyaA; flagellar-gene variants are rare and private to single studies.
+- Eight libraries of GSE126081 (GSM3591258-3591260, GSM3591271, GSM3591314-3591317) hold the reads of more than one
+  strain and are dropped: 78-100% of another sample's fixed sites are at intermediate fractions in them (e.g. MC4100
+  sites at 0.77 and 0.84 in two MC4100 libraries, E. coli B sites at 0.14-0.15 in two MG1655 ones); every other sample
+  has at most 10%. 91 LB samples remain, 88 of them K-12.
+- IS1H goes with the flagellar regulons: present in 8 samples of 4 studies (median FlhDC residual +2.16), absent in
+  19 of 11 (-0.65). FlhDC: study-level p = 0.0015, permutation p = 0.00075, R² = 0.79; FliA: p = 0.0015 and 0.00075,
+  R² = 0.93. Within MG1655 alone (4 against 6 studies) p = 0.0095 and 0.0049 for both.
+- GSE328962 (MG1655, CGSC 7740-type) has IS1H but low FlhDC (-1.48): a deletion of 1978112-1978502, from inside flhD
+  to the IS1H left end (probably made by IS1, which deletes DNA next to itself), removes the flhDC P1 promoter, the 5'
+  UTR and the first ~29 codons of flhD. None of its three samples has a read there (every other sample with flhC depth >= 5
+  has 0.12-1.0 of the flhC depth), GSM9694963 has reads across the junction, its IS1H reads are all at the right end,
+  and the study's hsdM-knockout samples (not in this set) show the same gap. It is shown apart and left out of the tests.
+- The two MG1655 stocks (6 against 18 studies) differ in Crp (CGSC 7740-type lower, q = 0.017), probably IHF and ArcA
+  (q = 0.053 and 0.082; RpoS 0.11), but not clearly in the flagellar regulons (q = 0.42 and 0.44): GSE126710 is ATCC 47076-type with IS1H and high
+  FlhDC; GSE328962 (flhD 5' end and promoter deleted) and GSE262812 are CGSC 7740-type with low
+  FlhDC.
+- flhD frameshift (an A inserted at 1978083: a stop codon at codon 39 of 116) in the MC4100 samples of GSE126081; the
+  clean MC4100 library has the flagellar genes off (the two with high FlhDC are mixed libraries, dropped). Other flagellar-gene variants are rare and private to single studies. The only crp change is a
+  W3110 allele (GSE221155 and the W3110 control); no cyaA variant beyond a synonymous one.
 
 `results/` also has the mutation calls (`mutations.tsv`, `genotypes.tsv`), the target genes (flagella, flhDC
 regulators, cAMP-Crp, stress and growth regulators, lab-stock loci), lineage, loci and the associations of every

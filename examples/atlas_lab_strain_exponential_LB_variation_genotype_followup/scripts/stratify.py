@@ -3,14 +3,15 @@
 Many top associations with the FlhDC residual are BW25113-lineage markers, and some samples labelled MG1655 carry
 them. So the lineage is read from the genotypes:
   markers        mutation keys called in >= 80% of the covered BW25113-labelled samples and in <= 10% of the covered
-                 MG1655-labelled ones (non-mixed samples, >= 3 / >= 5 covered)
+                 MG1655-labelled ones (excluded samples left out, >= 3 / >= 5 covered)
   lineage        K-12 samples (and lab strains without a strain name): BW25113-like where >= 70% of >= 3 covered markers are called, MG1655-like where
                  <= 20% are, otherwise `unclear` (`no_info` with < 3 covered); other strains keep their strain name
 Writes into --results:
   lineage.tsv                  per sample: label, markers covered / called, lineage
   lineage_markers.tsv          the markers
   associations_by_lineage.tsv  the tests of collect.py repeated within each lineage (MG1655-like, BW25113-like)
-Samples of excluded studies (sample_qc `excluded`) get a lineage but are left out of the markers and the tests.
+Samples left out of the analysis (sample_qc `excluded`: excluded studies, mixed libraries) get a lineage but are
+left out of the markers and the tests.
 """
 import argparse, os
 import numpy as np, pandas as pd
@@ -23,10 +24,10 @@ INFO = ["type", "position", "gene_name", "gene_position", "mutation_category", "
 
 
 def lineage(geno, qc):
-    mixed = set(qc.gsm[qc.mixed]) | set(qc.gsm[qc.excluded.fillna("") != ""])
+    left_out = set(qc.gsm[qc.excluded.fillna("") != ""])
     lab = qc.set_index("gsm").strain_name.fillna("")
-    bw = [g for g in geno.columns if lab.get(g) == "BW25113" and g not in mixed]
-    mg = [g for g in geno.columns if lab.get(g) == "MG1655" and g not in mixed]
+    bw = [g for g in geno.columns if lab.get(g) == "BW25113" and g not in left_out]
+    mg = [g for g in geno.columns if lab.get(g) == "MG1655" and g not in left_out]
     def share(cols):
         v = geno[cols]
         return (v >= 0.5).sum(axis=1) / v.notna().sum(axis=1).replace(0, np.nan), v.notna().sum(axis=1)
@@ -45,7 +46,6 @@ def lineage(geno, qc):
             return "no_info"
         return "BW25113-like" if r.marker_share >= 0.7 else "MG1655-like" if r.marker_share <= 0.2 else "unclear"
     out["lineage"] = out.apply(call, axis=1)
-    out["mixed"] = out.gsm.isin(set(qc.gsm[qc.mixed]))
     out["excluded"] = out.gsm.isin(set(qc.gsm[qc.excluded.fillna("") != ""]))
     mk = pd.DataFrame({"share_BW25113": fb[markers], "n_BW25113": nb[markers], "share_MG1655": fm[markers],
                        "n_MG1655": nm[markers]})
@@ -92,7 +92,7 @@ def main():
     print(pd.crosstab(lin.strain_name, lin.lineage).to_string())
     rows = []
     for label in ["MG1655-like", "BW25113-like"]:
-        s = [g for g in lin.gsm[(lin.lineage == label) & ~lin.mixed & ~lin.excluded] if g in set(res.gsm)]
+        s = [g for g in lin.gsm[(lin.lineage == label) & ~lin.excluded] if g in set(res.gsm)]
         rows += tests(geno, res, gse_of, s, label)
     asc = pd.DataFrame(rows)
     if len(asc):
