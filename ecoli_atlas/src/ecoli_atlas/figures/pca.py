@@ -18,14 +18,41 @@ COORDS_FILE = "pca_log_expression_coords.tsv"
 MATCHED_MEDIUM = "LB"          # the one medium of the matched subsets (the rich media differ: LB, Mueller-Hinton, ...)
 
 
+MATCHED_TEMPERATURES = ("", "nan", "37", "37.0")   # growth_temperature of the matched subsets: 37 C or not stated
+# LB studies left out of the matched subsets: LB with something added or a library that is not a standard expression
+# library (GEO text), or an expression profile unlike the other exponential LB cultures
+LB_EXCLUDED_STUDIES = {
+    "GSE262812": "LB with 10 mM CaCl2",
+    "GSE211026": "LB (Miller) with 1 mM CaCl2 and 1 mM MgCl2",
+    "GSE237609": "LB with 2% sodium formate",
+    "GSE46232": "not a standard expression library: reads of the 5' and 3' ends of the transcripts (one sample; small RNAs "
+                "far above the other studies)",
+    "GSE324174": "one sample, the most divergent of the LB studies: the lowest ribosomal protein level, heat-shock and "
+                 "phage-shock genes induced, sugar catabolism and anaerobic genes off",
+}
+# ... and single samples of studies that stay
+LB_EXCLUDED_SAMPLES = {
+    "GSM8389423": "taken 5 min after dilution into fresh LB (GSE271942 control)",
+    "GSM8389426": "taken 5 min after dilution into fresh LB (GSE271942 control)",
+}
+
+
+def _lb_excluded(ctx) -> np.ndarray:
+    """Samples of ``LB_EXCLUDED_STUDIES`` or in ``LB_EXCLUDED_SAMPLES``"""
+    return np.isin(ctx.gse, list(LB_EXCLUDED_STUDIES)) | np.isin(np.asarray(ctx.ids, dtype=object), list(LB_EXCLUDED_SAMPLES))
+
+
 def matched_subsets(ctx) -> dict:
     """MG1655 and BW25113 samples that are exponential, untreated wild type and grown in LB (``MATCHED_MEDIUM``: one
-    medium, so that the differences between studies are not those between the rich media they used); ``_rich`` is every
+    medium, so that the differences between studies are not those between the rich media they used) at 37 C or an
+    unstated temperature (``MATCHED_TEMPERATURES``), without ``LB_EXCLUDED_STUDIES`` and ``LB_EXCLUDED_SAMPLES``; ``_rich`` is every
     rich-medium sample."""
     strain = pd.Series(ctx.column("strain_name")).str.lower()
     rich = ctx.labels("medium") == "rich"
     lb = np.asarray(ctx.column("base_medium")) == MATCHED_MEDIUM
-    base = (ctx.labels("phase") == "exponential") & rich & lb & (ctx.column("is_wild_type") == "true") & (ctx.column("treated") == "false")
+    base = ((ctx.labels("phase") == "exponential") & rich & lb & (ctx.column("is_wild_type") == "true")
+            & (ctx.column("treated") == "false") & np.isin(ctx.column("growth_temperature"), MATCHED_TEMPERATURES)
+            & ~_lb_excluded(ctx))
     out = {name: strain.map(lambda s: bool(re.search(pat, s))).to_numpy() & base for name, pat in STRAINS.items()}
     out["_rich"] = rich
     return out
@@ -37,10 +64,11 @@ LAB_GROUPS = ("K-12", "B", "C", "W")      # strain_group of the laboratory linea
 
 def lab_subsets(ctx) -> dict:
     """MG1655 and BW25113 of ``matched_subsets`` and ``OTHER_LAB``: the other laboratory strains (``LAB_GROUPS``) in the
-    same conditions (exponential, untreated wild type, LB)."""
+    same conditions (exponential, untreated wild type, LB, 37 C or not stated, not ``LB_EXCLUDED_STUDIES`` / ``LB_EXCLUDED_SAMPLES``)."""
     subsets = matched_subsets(ctx)
     base = ((ctx.labels("phase") == "exponential") & subsets["_rich"] & (ctx.column("base_medium") == MATCHED_MEDIUM)
-            & (ctx.column("is_wild_type") == "true") & (ctx.column("treated") == "false"))
+            & (ctx.column("is_wild_type") == "true") & (ctx.column("treated") == "false")
+            & np.isin(ctx.column("growth_temperature"), MATCHED_TEMPERATURES) & ~_lb_excluded(ctx))
     out = {s: subsets[s] for s in STRAINS}
     out[OTHER_LAB] = base & np.isin(ctx.column("strain_group"), LAB_GROUPS) & ~np.logical_or.reduce(list(out.values()))
     return out

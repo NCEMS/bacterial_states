@@ -26,7 +26,6 @@ figures() {
   samples
   for s in FlhDC FliA; do $PY scripts/fig_regulon.py --set $s; done
   $PY scripts/fig_is1h.py --set FlhDC --set FliA
-  $PY scripts/fig_stock.py
   $PY scripts/fig_grid.py
   $PY scripts/fig_locus.py
 }

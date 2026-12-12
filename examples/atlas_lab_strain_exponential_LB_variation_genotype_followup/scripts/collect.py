@@ -24,7 +24,7 @@ Writes into --out:
                           difference per set, at the sample and at the study level
 Then scripts/stratify.py (lineage.tsv, lineage_markers.tsv, associations_by_lineage.tsv) and scripts/states.py
 (sample_states.tsv in the example folder: one row per sample with every state; tracked, the input of the figures).
-Studies in EXCLUDE_STUDIES and mixed libraries stay in the per-sample tables (`excluded` gives the reason) but are left
+Studies in EXCLUDE_STUDIES, samples in EXCLUDE_SAMPLES and mixed libraries stay in the per-sample tables (`excluded` gives the reason) but are left
 out of everything else: the trend-line fit, the lineage markers, the associations, the tests and the figures.
 """
 import argparse, csv, glob, os, re, subprocess, sys
@@ -32,7 +32,8 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np, pandas as pd
 from scipy import stats
 
-from common import SCR, RESULTS, GBK, FASTA, GENOME_INDEX, FEATURES, SAMPLES, READS, SETS, EXCLUDE_STUDIES
+from common import (SCR, RESULTS, GBK, FASTA, GENOME_INDEX, FEATURES, SAMPLES, READS, SETS, EXCLUDE_STUDIES, EXCLUDE_SAMPLES,
+                    CONTROLS, ROOT)
 from residuals import residuals
 import mixed as _mixed
 
@@ -60,9 +61,22 @@ def run(cmd, **kw):
 def sample_table(samples):
     s = pd.read_csv(samples, sep="\t")
     jobs = pd.read_csv(READS, sep="\t", quoting=csv.QUOTE_NONE)
-    ctrl = jobs[~jobs.gsm.isin(s.gsm)][["gsm", "gse"]].assign(strain="control", strain_name="control")
-    s = pd.concat([s, ctrl], ignore_index=True)
-    s["excluded"] = s.gse.map(EXCLUDE_STUDIES).fillna("")
+    rest = jobs[~jobs.gsm.isin(s.gsm)][["gsm", "gse"]]
+    ctrl = rest[rest.gse.isin(CONTROLS)].assign(strain="control", strain_name="control")
+    # sequenced samples of studies no longer in the LB subsets: kept, with the reason in `excluded`
+    gone = rest[~rest.gse.isin(CONTROLS)]
+    unknown = set(gone.gse[~gone.gsm.isin(EXCLUDE_SAMPLES)]) - set(EXCLUDE_STUDIES)
+    if unknown:
+        raise SystemExit(f"collect: samples of {sorted(unknown)} are in reads.tsv but not in samples.tsv nor excluded")
+    if len(gone):
+        from ecoli_atlas.figures.pca import STRAINS, OTHER_LAB
+        import re
+        meta = pd.read_csv(ROOT / "atlas_data/metadata_v2.tsv", sep="\t", keep_default_na=False).set_index("GSM")
+        names = gone.gsm.map(meta["strain_name"]).fillna("")
+        group = lambda n: next((k for k, pat in STRAINS.items() if re.search(pat, n.lower())), OTHER_LAB)
+        gone = gone.assign(strain_name=names, strain=names.map(group))
+    s = pd.concat([s, ctrl, gone], ignore_index=True)
+    s["excluded"] = s.gsm.map(EXCLUDE_SAMPLES).fillna(s.gse.map(EXCLUDE_STUDIES)).fillna("")
     return s
 
 

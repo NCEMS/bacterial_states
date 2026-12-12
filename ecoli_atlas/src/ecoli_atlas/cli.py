@@ -716,6 +716,7 @@ def _model_figures(args, names: list, out: Path, formats: tuple) -> tuple[dict, 
     """Draw the figures that need the model. Returns (metrics, all checks passed)."""
     from .figures.checks import all_agree, compare_metrics
     from .figures.gene_correlates import fig_head_gene_correlates
+    from .figures.batch_clusters import fig_batch_clusters
     from .figures.batch_tracking import fig_batch_tracking
     from .figures.gsea import fig_gsea_batch
     from .figures.leakage import fig_study_leakage
@@ -756,7 +757,9 @@ def _model_figures(args, names: list, out: Path, formats: tuple) -> tuple[dict, 
             "gsea": lambda: fig_gsea_batch(ctx, out, formats, permutations=args.gsea_permutations, gene_sets=args.gene_sets,
                                            sides=args.gsea_sides or "one", modules=args.modules,
                                            threads=args.threads or 4),
-            "batch_tracking": lambda: fig_batch_tracking(ctx, out, formats, modules=args.modules, x=args.tracking_x),
+            "batch_tracking": lambda: fig_batch_tracking(ctx, out, formats, modules=args.modules, x=args.tracking_x,
+                                                         features=args.features),
+            "batch_clusters": lambda: fig_batch_clusters(ctx, out, formats, modules=args.modules),
             "atlas_umap": lambda: fig_atlas_umap(ctx, out, formats), "atlas_umap3d": lambda: fig_atlas_umap3d(ctx, out, formats)}
     for name in names:
         try:

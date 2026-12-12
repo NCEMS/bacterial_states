@@ -1,6 +1,6 @@
 """Panel: one regulon set against the ribosomal proteins, one point per sample (figures/fig_regulon_<set>.pdf/.png).
 Fill = genotype group, ring = IS1H state (figlib); dashed line = the line through the study means that the residuals
-are taken from (fig_batch_tracking, without the excluded study).
+are taken from (fig_batch_tracking).
     python scripts/fig_regulon.py --set FlhDC"""
 import argparse, sys, os
 sys.path.insert(0, os.path.dirname(__file__))

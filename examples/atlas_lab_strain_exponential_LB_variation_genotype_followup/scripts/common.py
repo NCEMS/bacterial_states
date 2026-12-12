@@ -21,10 +21,18 @@ SAMPLES, READS, STATES = EX / "samples.tsv", EX / "reads.tsv", EX / "sample_stat
 SETS = ["FlhDC", "FliA", "Crp", "RpoS", "ArcA", "Fnr", "NarL", "IHF", "Fur"]   # RegulonDB regulons (whole)
 
 # Studies left out of the trend-line fit, the lineage markers, the tests and the figures; kept, flagged, in the
-# per-sample tables.
+# per-sample tables. Only what the parent example leaves out, and the mixed libraries (scripts/mixed.py): no study is
+# left out for a genotype that its GEO record does not state (GSE224463, GSE64021: see the README).
 EXCLUDE_STUDIES = {
-    "GSE224463": "genotype labels swapped: the LSP_A 0 and 90 min samples titled wild-type lack rpoS (GSM7024640, "
-                 "GSM7024641) and the ones titled ΔrpoS have it (GSM7024712, GSM7024713); found from rpoS coverage",
-    "GSE64021": "abnormal MG1655 clone (GSM1562981): CGSC 7740 alleles at IS5U, glpR and gatC but crl intact, and private "
-                "rpoS frameshift, spoT A26E, glpD and cspC deletions",
+    # no longer in the LB subsets of the parent example (figures.pca): sequenced before they were taken out
+    "GSE224606": "grown at 24 °C (the LB subsets take 37 °C or an unstated temperature)",
 }
+EXCLUDE_SAMPLES = {}        # single samples left out in the same way: {gsm: reason}
+try:
+    from ecoli_atlas.figures.pca import LB_EXCLUDED_SAMPLES, LB_EXCLUDED_STUDIES
+    for g, r in LB_EXCLUDED_STUDIES.items():        # a study with a reason of its own above keeps it, with this one added
+        EXCLUDE_STUDIES[g] = "; ".join(x for x in (EXCLUDE_STUDIES.get(g), f"not in the LB subsets: {r}") if x)
+    EXCLUDE_SAMPLES.update({g: f"not in the LB subsets: {r}" for g, r in LB_EXCLUDED_SAMPLES.items()})
+except ImportError:          # the steps that only run tools (fetch, breseq, loci) need no ecoli_atlas
+    pass
+CONTROLS = ("GSE271069", "GSE147611")    # the read-based examples' samples: controls, not of the LB subsets

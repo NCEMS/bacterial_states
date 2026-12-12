@@ -266,6 +266,19 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   refits), and never into a bundle (out-of-fold scores made for `threshold_curves` stay beside the
   figures). Run the two test suites in their own envs:
   `pytest ecoli_atlas/tests` (ecoli_atlas), `pytest ecoli_ingest/tests` (ecoli_ingest).
+- Between-study variation of LB cultures (`examples/atlas_lab_strain_exponential_LB_variation`; panels `batch_genes`,
+  `gsea`, `batch_tracking`, `batch_clusters`; `pca_batch` stays in the package, no example runs it): the samples are
+  `figures.pca.lab_subsets` (exponential, untreated wild type, LB, 37 C or unstated; MG1655, BW25113, other lab strains)
+  without `LB_EXCLUDED_STUDIES` and `LB_EXCLUDED_SAMPLES` there (each with its reason; user decisions 2026-12-12: LB with
+  something added, a nonstandard library, the most divergent single-sample study, controls taken 5 min after a
+  dilution). A sample is left out for its genotype only where the submitters note it in GEO (user rule 2026-12-12);
+  observed variation is described in the README of `..._genotype_followup`, which leaves out only the mixed libraries
+  and what the parent leaves out (`scripts/common.py` takes both lists from `figures.pca`). `batch_clusters`
+  (`figures/batch_clusters.py`; user decision 2026-12-12, in place of the regulon cores, the activated / repressed halves
+  and a stepwise deconvolution, which are not to be re-proposed): the genes cluster by the co-variation of their study
+  means after the line against the ribosomal proteins (tree cut at r 0.41, `CUT`), and RegulonDB and the iModulons only
+  name the clusters, by an overlap rule; no test, the table gives the study SD against the replicate SD. Exploration
+  behind it: `work/variation_clusters/NOTES.md`, `work/batch_tracking_stepwise/NOTES.md`.
 
 ## Round-2 backlog
 

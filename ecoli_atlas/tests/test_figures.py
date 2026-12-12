@@ -154,3 +154,115 @@ def test_batch_tracking_plot(tmp_path):
     res = plot_batch_tracking(t2, tmp_path, ("png",), nes=top, x="phase")
     assert list(res["sets"]) == ["regulondb:B-", "regulondb:A+"]                   # in the order of the NES
     assert res["x"] == "phase" and res["studies"]["other lab strain"] == 2 and res["sets"]["regulondb:B-"]["r"] > 0.9
+
+
+def test_batch_clusters():
+    """Genes that move together between studies fall into one cluster, opposite ones into one group; a gene one study
+    alone moves is left out; names follow the overlap rule; the study SD is separated from the replicate SD."""
+    from ecoli_atlas.figures import batch_clusters as bc
+    rng = np.random.default_rng(0)
+    k, per = 14, 3
+    growth = rng.uniform(12, 16, k)
+    a, b = rng.normal(0, 2, k), rng.normal(0, 2, k)
+    a -= a.mean(); b -= b.mean()
+    b -= a * (a @ b) / (a @ a)                    # two independent study effects
+    S = np.full((k, 40), 8.0) + rng.normal(0, 0.05, (k, 40))
+    S[:, 0:8] += a[:, None]                       # cluster A
+    S[:, 8:14] -= a[:, None]                      # its mirror image
+    S[:, 14:20] += b[:, None]                     # cluster B
+    S[:, 20:24] += (growth - growth.mean())[:, None] * 2      # growth only
+    S[3, 30] += 9                                 # one study alone
+    S[:, 39] = 1.0                                # too weakly expressed
+    exclude = np.zeros(40, dtype=bool)
+    R, idx, n_one = bc.growth_residuals(S, growth, exclude)
+    assert n_one == 1 and 30 not in idx and 39 not in idx
+    clusters = bc.gene_clusters(R, idx, top=24, cut=0.5, min_cluster=5)
+    found = sorted(tuple(int(i) for i in v) for v in clusters.values())
+    assert found == [tuple(range(0, 8)), tuple(range(8, 14)), tuple(range(14, 20))]
+    means = np.array([R[v].mean(0) for v in clusters.values()])
+    groups = bc.cluster_groups(means)
+    by = {tuple(int(i) for i in v)[0]: g for v, g in zip(clusters.values(), groups)}
+    assert by[0] == by[8] != by[14]
+    sets = {"whole A": np.arange(0, 8), "two of B": np.array([14, 15]), "half of everything": np.arange(0, 40, 2)}
+    ov = bc.overlaps(clusters, sets, len(idx))
+    first = next(c for c, v in clusters.items() if v[0] == 0)
+    assert bc.cluster_names(ov, first) == ["whole A 8/8"]
+    assert not ov.loc[ov["set"] == "two of B", "names"].any()            # two shared genes do not name a cluster
+    # the genes named in a label: by spread, annotated genes with a name of their own first
+    feature = np.array(["CDS_b0001_yabC", "ncRNA_RF00001", "CDS_b0003_flhD", "CDS_b0004_fliA", "ncRNA_b0005_ryhB"], dtype=object)
+    names = np.array(["yabC", "ncRNA_RF00001", "flhD", "fliA", "ryhB"], dtype=object)
+    Rx = np.outer([5.0, 4.0, 3.0, 2.0, 1.0], rng.normal(0, 1, 10))
+    assert names[bc.example_genes(Rx, np.arange(5), feature, names)].tolist() == ["flhD", "fliA", "ryhB"]
+    assert names[bc.example_genes(Rx, np.array([0, 1, 2]), feature, names)].tolist() == ["flhD", "yabC", "ncRNA_RF00001"]
+    # samples: study effect a, small replicate noise
+    sidx = np.repeat(np.arange(k), per)
+    y = 8 + a[sidx] + rng.normal(0, 0.2, k * per)
+    sp = bc.spread(y, sidx, growth[sidx] + rng.normal(0, 0.1, k * per))
+    assert sp["replicate_sd"] == pytest.approx(0.2, abs=0.08) and sp["study_over_replicate"] > 4
+
+
+def test_variation_null():
+    """A set whose genes move together between studies is far above random sets of the same units and expression;
+    random genes are not; the ratio of the residual SD ignores what follows x."""
+    from ecoli_atlas.figures.batch_tracking import variation_null
+    rng = np.random.default_rng(0)
+    S, G = 30, 600
+    xv = rng.normal(0, 1, S)
+    M = rng.uniform(3, 13, G)[None, :] + rng.normal(0, 0.5, (S, G))   # genes at many expression levels
+    M[:, :20] += rng.normal(0, 2, S)[:, None]            # a program that varies between studies
+    M[:, 20:40] += 2 * xv[:, None]                        # one that follows x
+    unit = np.arange(G) // 2                              # two-gene units
+    res = variation_null(M, xv, {"var": np.arange(20), "x": np.arange(20, 40), "rand": np.arange(100, 140)}, unit,
+                         n_null=300).set_index("key")
+    assert res.loc["var", "sd_ratio"] > 3 and res.loc["var", "p_residual"] < 0.01
+    assert res.loc["x", "sd_ratio"] > 3 and res.loc["x", "residual_ratio"] < 1.5
+    assert 0.5 < res.loc["rand", "sd_ratio"] < 1.5 and res.loc["rand", "p_sd"] > 0.05
+
+
+def test_regulon_slopes():
+    """batch_tracking_regulons.tsv: every RegulonDB regulon of the GSEA table with its slope against the x axis over the
+    studies, BH q over the regulons, and the counts of enriched regulons without a slope."""
+    from ecoli_atlas.figures.batch_tracking import regulon_slopes, _bh
+    rng = np.random.default_rng(1)
+    rib = rng.uniform(11, 16, 20)
+    t = pd.DataFrame({"strain": "MG1655", "gse": [f"G{i}" for i in range(20)], "n": 2, "ribosome": rib,
+                      "regulondb:A": 20 - rib + rng.normal(0, 0.1, 20),            # follows the ribosomal proteins
+                      "regulondb:B": np.where(np.arange(20) % 2 == 0, 12.0, 5.0),  # on / off, no slope
+                      "regulondb:C": rng.normal(8, 1, 20)})
+    gsea = pd.DataFrame({"term": ["regulondb:B", "regulondb:A", "regulondb:C", "regulondb:D"],
+                         "name": ["B", "A", "C", "D"], "database": "RegulonDB", "nes": [5.0, 4.0, 3.0, 2.0],
+                         "fdr": [0.001, 0.001, 0.2, 0.01], "lead_genes": "x"})
+    out, c = regulon_slopes(t, gsea, shown=["regulondb:B", "regulondb:A"])
+    o = out.set_index("term")
+    assert "lead_genes" not in out and list(out["term"]) == list(gsea["term"])
+    assert o.loc["regulondb:A", "q_slope"] < 0.001 and o.loc["regulondb:A", "slope"] == pytest.approx(-1, abs=0.05)
+    assert o.loc["regulondb:B", "q_slope"] >= 0.05 and np.isnan(o.loc["regulondb:D", "p_slope"])   # D: no column
+    assert c["regulons"] == 4 and c["tested"] == 3 and c["enriched"] == 3 and c["enriched_tested"] == 2
+    assert c["enriched_without_slope"] == 1 and c["shown_without_slope"] == ["B"]
+    assert c["with_slope"] + c["without_slope"] == c["tested"]
+    q = _bh(np.array([0.01, 0.04, 0.03, np.nan]))
+    assert np.isnan(q[3]) and q[:3] == pytest.approx([0.03, 0.04, 0.04])
+
+
+def test_lab_subsets_exclusions():
+    """the LB subsets leave out the excluded studies and the excluded single samples, and keep the rest of their study"""
+    from ecoli_atlas.figures.pca import LB_EXCLUDED_SAMPLES, LB_EXCLUDED_STUDIES, OTHER_LAB, lab_subsets
+    gone_sample, gone_study = next(iter(LB_EXCLUDED_SAMPLES)), next(iter(LB_EXCLUDED_STUDIES))
+    ids = ["S1", gone_sample, "S3", "S4", "S5"]
+    gse = np.array(["A", "A", gone_study, "B", "B"], dtype=object)
+    cols = {"strain_name": ["MG1655", "MG1655", "MG1655", "BW25113", "W3110"], "base_medium": ["LB"] * 5,
+            "is_wild_type": ["true"] * 5, "treated": ["false"] * 5, "growth_temperature": ["37", "", "37", "37", "24"],
+            "strain_group": ["K-12"] * 5}
+
+    class Ctx:
+        def labels(self, head):
+            return np.array(["exponential"] * 5 if head == "phase" else ["rich"] * 5, dtype=object)
+
+        def column(self, name):
+            return np.array(cols[name], dtype=object)
+    ctx = Ctx()
+    ctx.ids, ctx.gse = ids, gse
+    sub = lab_subsets(ctx)
+    assert sub["MG1655"].tolist() == [True, False, False, False, False]
+    assert sub["BW25113"].tolist() == [False, False, False, True, False]
+    assert not sub[OTHER_LAB].any()                      # the W3110 sample is at 24 C
