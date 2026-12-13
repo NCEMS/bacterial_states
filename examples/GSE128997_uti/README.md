@@ -1,39 +1,57 @@
 # Example: urinary tract infection against urine culture (GSE128997)
 
-**Question.** For the same patient isolate, does the embedding tell the sample taken from the patient (UTI) from the
-isolate grown in urine (UR)? GSE128997 is a forced TEST study.
+**Question.** For the same patient isolate, how does the atlas read the sample taken from the patient against the
+isolate grown in urine? GSE128997 is a study the model was not trained on (a forced TEST study): 13 patients, each
+with one sample from the infection and one urine culture of the isolate (`samples.csv`).
 
 ```bash
 conda activate ecoli_atlas
-bash run.sh                  # ecoli_atlas casestudy uti ... --gsea --modules ../../atlas_data/modules/modules.tsv --out casestudy
+bash run.sh
 ```
 
-Writes `casestudy/`: the sample table, `uti_axis_genes.tsv` (every gene's correlation with the axis), `uti_metrics.json`
-and the pathway analysis below. Samples are centred per patient and each patient is scored on a discriminant fitted
-without it. Result (run 2026-12-06): 13 patients, all 13 pairs in the right order (sign test and Wilcoxon p = 1.2e-4,
-permutation p < 0.001). Towards UTI: growth and translation genes (`topA`, `purF`, `fabB`, `potC`, `lepAB`); towards
-urine culture: amino-acid biosynthesis and use (`ilvL`, `lysC`, `asd`, `putA`), anaerobic respiration (`ccp`, `frdB`)
-and universal stress proteins (`uspG`, `uspC`).
+`run.sh` makes the study's calls with every seed (`ecoli_atlas extract`, `atlas/`), places the samples on the atlas's
+growth-phase and medium dimensions fitted without the study (`ecoli_atlas axes`, `atlas/axes/`), and runs the paired
+test of `ecoli_atlas casestudy uti` (`casestudy/`). The figures are those of the
+[GSE67402 example](../GSE67402_growth_starvation_time_course/README.md), with one line per patient from the urine
+culture (infection 0, white) to the sample from the patient (1, black) where that example has one per replicate
+through time.
 
-**Pathway analysis.** The genes ranked by their correlation with the out-of-fold axis (`uti_axis_genes.tsv`) are tested
-by preranked GSEA (two-sided, 10,000 permutations; positive NES = towards UTI) against the GO terms (`--gsea`) and the
-curated module table (`--modules`: iModulons, KEGG pathways and modules with their KEGG class, RegulonDB regulons by
-direction), as in the [oxygen example](../GSE189154_oxygen/README.md). Writes `uti_gsea_go.tsv`, `uti_gsea_modules.tsv`
-and one figure per database: `fig_uti_gsea_go`, `fig_uti_gsea_imodulon`, `fig_uti_gsea_kegg_pathway`,
-`fig_uti_gsea_kegg_module`, `fig_uti_gsea_regulondb` (the 20 strongest sets each way; in the RegulonDB figure ↑ / ↓ mark
-activated / repressed, red for the set's own direction, grey for the regulator's other direction when it has one).
+**Result (run 2026-12-13): the atlas reads the infection as growth in a richer medium, in every patient.**
 
-| Database | Tested | FDR < 0.05 towards UTI | towards urine culture | Strongest towards UTI | Strongest towards urine culture |
-|---|---|---|---|---|---|
-| GO terms | 839 | 210 | 85 | translation, ribosome, rRNA binding | ABC transporters, oxidoreductases, carbohydrate metabolism, branched-chain amino-acid biosynthesis |
-| iModulon | 162 | 23 | 66 | Translation, ppGpp, Purine, Isc System, minicoli KOs | RpoS, Crp-1, Fnr-1 and Fnr-2, Galactose |
-| KEGG pathway | 98 | 23 | 34 | Ribosome, Homologous recombination, Aminoacyl-tRNA biosynthesis, Fatty acid biosynthesis, Protein export, Lipopolysaccharide biosynthesis | Butanoate and Galactose metabolism, TCA cycle, branched-chain amino-acid biosynthesis, ABC transporters |
-| KEGG module | 68 | 18 | 20 | De novo purine biosynthesis, NADH:quinone oxidoreductase, KDO2-lipid A, F-type ATPase, menaquinone and biotin biosynthesis | Isoleucine and valine biosynthesis, TCA cycle, methionine biosynthesis |
-| RegulonDB | 165 | 16 | 78 | PurR, LexA (repressed); FadR, RpoE, RpoH, Fis (activated) | Crp, RpoS, Fnr, RpoN (activated); NarL, AgaR (repressed) |
+| | Urine culture | Sample from the patient |
+|---|---|---|
+| Medium call | 11 minimal, 2 rich | 13 rich |
+| Phase call | 12 exponential, 1 stationary | 13 exponential |
+| Lab strain call | 13 non-lab | 13 non-lab |
+| Medium dimension (median; complex 0, defined minimal 1) | 0.63 | -0.04 |
+| Growth-phase dimension (median; mid exponential about 0.15, stationary about 1.15) | 0.29 | 0.17 |
 
-In the patient the bacteria grow fast (translation, ribosomes, purine and fatty-acid synthesis), rebuild their envelope
-(lipopolysaccharide, lipid A, protein export, RpoE) and show stress and repair responses (the genes LexA represses,
-the SOS response, and homologous recombination; SoxS). In urine culture they look like cells on poor, mixed carbon
-sources: catabolite activation by Crp, sugar and acid catabolism, transporters, the TCA cycle, and the stationary-phase
-and anaerobic regulators RpoS and Fnr. As in the oxygen example, many sets pass FDR 0.05 because the axis separates the
-two conditions in every patient and most genes correlate with it; read the strongest sets, not the counts.
+- **Medium.** All eight seeds call every sample from a patient rich. The urine cultures are called minimal, seven of
+  them by all eight seeds and six with split votes (`atlas/axes/fig_heads_seed_votes`): urine is neither a broth nor
+  a defined minimal medium. On the medium dimension the sample from the patient is below its own culture in 13 of 13
+  patients (`fig_axes_phase_by_medium`: thirteen nearly parallel lines from the defined-minimal samples of the atlas
+  down into the complex-medium ones).
+- **Growth phase.** Both sides are exponential (one urine culture, HM01, is called stationary by the bundle and by 3
+  of the 8 seeds), and the sample from the patient is further towards exponential growth than its culture in 13 of 13
+  patients.
+- **Lab strain.** Every sample is called a non-laboratory strain by every seed, as clinical isolates should be.
+- **Paired test** (`casestudy/`, `uti_metrics.json`): with the samples centred per patient and each patient scored
+  on a direction of the embedding fitted without it, the sample from the patient is above its culture in 13 of 13
+  patients (sign test and Wilcoxon p = 1.2e-4). Two conditions this different are expected to separate; the calls
+  above say what the difference is.
+
+**What is not growth state or medium?** Little that these methods can show (exploration, not part of `run.sh`).
+The two call dimensions hold a tenth of the paired change of the embedding, but the rest is growth state too: the
+directions in which the cultures of other studies move with growth phase, along time courses and between media
+(six directions of the whole embedding, fitted without this study) hold three quarters of it, against a quarter for
+six random directions. The genes the model moves for what remains are cold-shock genes, higher in the samples from
+patients (`cspA`, `cspG`, `cspH`, `deaD`, `lpxP`: most likely the handling of the urine samples), ribosomal proteins
+(growth, not fully taken off) and, lower in the patient, sugar transport and acetate use (`mal`, `mgl`, `xyl`, `acs`,
+`aceBA`), the scavenging of a culture short of carbon. No infection-specific programme (envelope stress, iron uptake,
+fimbriae) stands out. A pathway analysis of the genes along the paired direction was part of this example and was
+taken out for that reason: its sets (translation and ribosomes towards the patient; RpoS, Crp and the TCA cycle towards
+the culture) restate the difference in growth.
+
+**Limits.** One study and 13 patients. The cultures were grown in urine in the laboratory, so "culture" here is one
+condition, and the atlas has few samples like it. That a sample from a patient looks like fast growth in a rich
+medium says what the expression state resembles, not that the bladder is a rich broth.

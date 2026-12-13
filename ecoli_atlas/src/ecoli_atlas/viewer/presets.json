@@ -65,11 +65,11 @@
   },
   {
     "id": "case_oxygen",
-    "title": "Case study: aerobic and microaerobic growth (GSE189154, TEST)",
+    "title": "Aerobic and microaerobic growth (GSE189154, TEST)",
     "gse": ["GSE189154"],
     "layout": "pca_all",
     "color_by": "oxygen",
-    "caption": "K-12 in minimal medium under aerobic and microaerobic conditions, a case study and TEST study (examples/GSE189154_oxygen)."
+    "caption": "K-12 in minimal medium under aerobic and microaerobic conditions, a TEST study (one of the held-out studies of examples/atlas_vs_single_study)."
   },
   {
     "id": "worked_example",

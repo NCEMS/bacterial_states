@@ -14,8 +14,7 @@ bundle). Everything a run writes stays in the folder and is not tracked by git.
 | [atlas_lab_strain_exponential_LB_variation_genotype_followup](atlas_lab_strain_exponential_LB_variation_genotype_followup/README.md) | the genotypes behind the flagellar on / off split of those LB cultures: an IS1 upstream of flhDC, the two MG1655 stocks, from the samples' reads (breseq) | `run.sh figures`: atlas tables and module table; `run.sh all`: the reads, breseq, a big disk |
 | [atlas_axes](atlas_axes/README.md) | oxygen, carbon source and temperature, which the model has no call for, as dimensions of the embedding, and their genes | atlas tables |
 | [atlas_vs_single_study](atlas_vs_single_study/README.md) | what the atlas adds to one study's DESeq2 analysis: each study held out and predicted by another study, by a meta-analysis and by the atlas (temperature, growth phase, oxygen) | atlas tables, the axes of `atlas_axes`, R with DESeq2 (the inGEST environment) |
-| [GSE189154_oxygen](GSE189154_oxygen/README.md) | low oxygen against aerobic growth in a held-out study | atlas tables |
-| [GSE128997_uti](GSE128997_uti/README.md) | infection against urine culture, paired by patient isolate | atlas tables |
+| [GSE128997_uti](GSE128997_uti/README.md) | infection against urine culture, paired by patient isolate: the calls and the growth-phase and medium dimensions of a study the model never saw | atlas tables |
 | [GSE224463_rpoS_stress_time_courses](GSE224463_rpoS_stress_time_courses/README.md) | a study the model never saw: wild type and Δ*rpoS* through stationary-phase entry, cold and high osmolarity; its atlas neighbours, calls over the seeds and growth phase along each time course (`extract`) | the bundle |
 
 The three read-based examples also write `atlas/atlas_view.html`: one page with an interactive 3-D map of the atlas

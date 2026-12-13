@@ -15,14 +15,22 @@ Writes `axes/<axis>/` (score table, summary, figures) and `drivers/<axis>/` (as 
 
 | Axis | Fitted on | Within-study pairs in order | Held-out categories (median) | Units that move it most |
 |---|---|---|---|---|
-| oxygen | aerobic, anaerobic fermentation | 0.96 (4 studies) | microaerobic 0.86, anaerobic respiration 0.80 (between the ends) | hydrogenases `hya`, `hyc`, `hydN` up; `sdh`, `cyo`, `fdo` down |
+| oxygen | aerobic, low oxygen (anaerobic fermentation, anaerobic respiration and microaerobic growth as one level) | 0.97 (4 studies) | none | hydrogenases `hya`, `hyc`, `hydN`, `hyp`, nitrate reductase `nar` up; `sdh`, `cyo`, `fdo` down |
 | carbon source (defined minimal, exponential) | sugar, non-sugar | 0.84 (9 studies) | — | `mgl`-`galS`, `ytfQ`, `acs`, `sdh`, `glpKF`, `lsr`, `prp` towards non-sugar; capsule (`cps`), `glnGL`, `ptsG` towards sugar |
 | glycerol (defined minimal) | other carbon sources, glycerol | 0.73 (4 studies) | — | `glpKF`, `glpABC`, `glpQT`, `glpD` up; hydrogenase 1 (`hya`) and flagella (`flg`, `fli`) down |
 | temperature | 20-30 °C, 37 °C, 42 °C | 0.95 (9 studies) | 15 °C -0.70 (below the cool level), 44 °C 1.13 (above the warmest) | within studies, per degree: `yghF`-`yghJ`, `pdeI`-`dgcI`, `ytiC`-`iraD`, `marRAB`, `kdp` up; ribosomal proteins, flagella (`flg`, `fli`), `trp`, `mla` down |
 
-Axis drivers rest on fewer studies than the drivers of the calls (oxygen: 55 samples in 10 studies), so read them with
+Axis drivers rest on fewer studies than the drivers of the calls (oxygen: 73 samples in 13 studies), so read them with
 `study_in_top`; an axis that leans on the residual block also picks up what the residual carries besides it (culture
 environment, strain, flagella).
+
+**Oxygen** (run 2026-12-13). One low-oxygen level: scored as held-out levels between aerobic growth and fermentation,
+microaerobic growth (9 samples, one study) and anaerobic respiration (9, two studies) lay at the fermentation end
+(0.86 and 0.80, fermentation 0.93), not between, so the embedding shows oxygen or the lack of it and no gradation.
+Within the level the medians are still close: fermentation 0.98, anaerobic respiration 0.78, microaerobic 0.81
+(aerobic -0.03). The microaerobic study, GSE189154, is one the model never trained on (TEST), and its scores are made
+by an axis fitted without it: its aerobic samples are at 0.27 and its microaerobic ones at 0.81. Among the aerobic
+samples the score follows the phase call somewhat (r -0.26) and the medium call hardly (-0.05).
 
 **Temperature** (run 2026-12-13). The levels come from `scripts/temperature_levels.py`, since they combine several
 metadata columns: 37 °C is the untreated samples at 37 °C (3,183 samples, 246 studies); 20-30 °C the cultures at those

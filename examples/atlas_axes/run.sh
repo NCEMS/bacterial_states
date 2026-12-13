@@ -13,10 +13,9 @@ MODELS=${MODELS:-$ROOT/outputs/models}
 EA=$ROOT/bin/ecoli_atlas
 axes() { $EA axes --models "$MODELS" --metadata $DATA/metadata_v2.tsv --where treated=false --where standard_rnaseq=true "$@"; }
 
-# oxygen: fitted on aerobic against anaerobic fermentation; microaerobic (one study, GSE189154, TEST) and anaerobic
-# respiration (two studies) are held out and only scored, as an interpolation test
-axes --axis oxygen:oxygen:aerobic,microaerobic,anaerobic_respiration,anaerobic_fermentation \
-     --holdout microaerobic --holdout anaerobic_respiration --out axes/oxygen
+# oxygen: aerobic against low oxygen, one level for anaerobic fermentation, anaerobic respiration and microaerobic
+# growth (user, 2026-12-13: scored as held-out levels, the two small ones lay at the fermentation end, not between)
+axes --axis oxygen:oxygen:aerobic,low_oxygen=microaerobic+anaerobic_respiration+anaerobic_fermentation --out axes/oxygen
 # carbon source in defined minimal media: sugars against glycerol and organic acids (each sample keeps its own value);
 # exponential samples only, so that the stated carbon source is the one the cells use (in stationary phase it is gone)
 axes --axis carbon:carbon_source:sugar=glucose+other_sugar,non_sugar=glycerol+organic_acid \

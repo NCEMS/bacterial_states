@@ -9,21 +9,62 @@ from .plotting import BLUE, GREY, RED, pretty, savefig
 METHOD_LABEL = {"ordinal": "ordinal score", "anchor": "anchor score"}
 
 
+DISTINCT = ("#D55E00", "#CC79A7", "#009E73", "#0072B2")      # up to four categories: told apart at a glance, no yellow
+QUERY_CMAP = "Greys"                                         # the position of a query sample along its series
+
+
 def _colors(categories: list) -> dict:
+    """A colour per category: distinct hues for up to four, the viridis scale in their order for more"""
     import matplotlib.pyplot as plt
+    if len(categories) <= len(DISTINCT):
+        pick = DISTINCT if len(categories) > 2 else (DISTINCT[3], DISTINCT[0])
+        return {c: pick[i] for i, c in enumerate(categories)}
     cmap = plt.get_cmap("viridis")
     return {c: cmap(i / max(len(categories) - 1, 1)) for i, c in enumerate(categories)}
 
 
+def _query_shades(series: pd.DataFrame | None, ids) -> tuple:
+    """Fill colours of the query samples ``ids`` by their position along their series (white = first, black = last;
+    by rank, so that early positions of a long course stay apart), and what a colour bar needs: (colours, positions,
+    x label). Without a series every sample is white."""
+    import matplotlib.pyplot as plt
+    ids = list(ids)
+    if series is None or not len(ids):
+        return ["white"] * len(ids), [], ""
+    x = series.drop_duplicates("sample").set_index("sample")["x"].reindex(ids)
+    xs = sorted(x.dropna().unique())
+    if len(xs) < 2:
+        return ["white"] * len(ids), [], ""
+    rank = {v: i / (len(xs) - 1) for i, v in enumerate(xs)}
+    cmap = plt.get_cmap(QUERY_CMAP)
+    label = str(series["x_label"].iloc[0]) if "x_label" in series.columns else "position"
+    return [cmap(rank[v]) if v in rank else "white" for v in x], xs, label
+
+
+def _query_bar(fig, ax, xs: list, label: str) -> None:
+    """The colour bar of `_query_shades` beside a panel: one step per position, labelled with its value"""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import BoundaryNorm
+    if len(xs) < 2:
+        return
+    n = len(xs)
+    sm = plt.cm.ScalarMappable(norm=BoundaryNorm(np.arange(-0.5, n), plt.get_cmap(QUERY_CMAP).N), cmap=plt.get_cmap(QUERY_CMAP).resampled(n))
+    sm.set_norm(plt.Normalize(-0.5, n - 0.5))
+    bar = fig.colorbar(sm, ax=ax, fraction=0.035, pad=0.02, ticks=range(n) if n <= 12 else np.linspace(0, n - 1, 7).round().astype(int))
+    bar.ax.set_yticklabels([_x_label(xs[int(i)]) for i in bar.get_ticks()], fontsize=9)
+    bar.set_label(f"query: {label}", fontsize=10)
+
+
 def fig_axis_distributions(scores: pd.DataFrame, spec, thresholds: dict, out_dir, formats) -> None:
-    """One panel per method: the score of every sample by category. Grey: training samples; black:
+    """The ordinal score of every sample by category (the anchor score is in the scores table only:
+    user decision 2026-12-13). Grey: training samples; black:
     samples the embedding has not fitted (TEST, projected). The red bar is the median of a category;
     held-out categories have an asterisk in the tick label; dashed lines are the ordinal thresholds."""
     import matplotlib.pyplot as plt
     cats = [c for c in spec.categories if (scores["category"] == c).any()]
     rng = np.random.RandomState(0)
-    fig, axes = plt.subplots(1, 2, figsize=(1.5 * len(cats) + 9, 6), squeeze=False)
-    for ax, method in zip(axes[0], ("ordinal", "anchor")):
+    fig, axes = plt.subplots(1, 1, figsize=(0.9 * len(cats) + 5, 6), squeeze=False)
+    for ax, method in zip(axes[0], ("ordinal",)):
         for i, c in enumerate(cats):
             sub = scores[(scores["category"] == c) & scores[method].notna()]
             x = i + rng.uniform(-0.3, 0.3, len(sub))
@@ -186,7 +227,7 @@ def fig_axes_map(scores_x: pd.DataFrame, spec_x, scores_y: pd.DataFrame, spec_y,
     samples (`axes --query`) are drawn on top, joined along their ``series`` in the order of x."""
     import matplotlib.pyplot as plt
     both = pd.DataFrame({"x": scores_x[method], "y": scores_y[method], "cx": scores_x["category"], "cy": scores_y["category"]}).dropna(subset=["x", "y"])
-    fig, axes = plt.subplots(1, 2, figsize=(16, 7))
+    fig, axes = plt.subplots(1, 2, figsize=(17, 7), layout="constrained")
     for ax, col, spec in ((axes[0], "cx", spec_x), (axes[1], "cy", spec_y)):
         colors = _colors(spec.categories)
         none = both[both[col] == ""]
@@ -205,10 +246,11 @@ def fig_axes_map(scores_x: pd.DataFrame, spec_x, scores_y: pd.DataFrame, spec_y,
                     line = line.groupby("x")[["x_score", "y"]].mean() if "x_score" in line.columns else None
                     if line is not None:
                         ax.plot(line["x_score"], line["y"], color="black", lw=1.0, alpha=0.7, zorder=4)
-            ax.scatter(qs["x"], qs["y"], s=36, color="white", edgecolors="black", linewidths=1.0, zorder=5,
-                       label=f"query ({len(qs)})")
+            shades, xs, xlab = _query_shades(series, qs.index)
+            ax.scatter(qs["x"], qs["y"], s=40, c=shades, edgecolors="black", linewidths=1.0, zorder=5)
+            ax.scatter([], [], s=40, color="white", edgecolors="black", linewidths=1.0, label=f"query ({len(qs)})")
+            _query_bar(fig, ax, xs, xlab)
         ax.legend(fontsize=9, markerscale=2, frameon=False)
-    fig.tight_layout()
     savefig(fig, out_dir, f"fig_axes_{spec_x.name}_by_{spec_y.name}", formats)
 
 
@@ -326,7 +368,7 @@ def fig_heads_map(atlas: pd.DataFrame | None, heads: pd.DataFrame, out_dir, form
     if px not in heads.columns or py not in heads.columns:
         return
     q = heads[[px, py]].dropna()
-    fig, axes = plt.subplots(1, 2, figsize=(16, 7))
+    fig, axes = plt.subplots(1, 2, figsize=(17, 7), layout="constrained")
     rng = np.random.RandomState(0)
     for ax, head in zip(axes, (x, y)):
         if atlas is not None and {px, py} <= set(atlas.columns):
@@ -345,12 +387,14 @@ def fig_heads_map(atlas: pd.DataFrame | None, heads: pd.DataFrame, out_dir, form
             for _, line in path.groupby("series"):
                 line = line.groupby("x")[[px, py]].mean()
                 ax.plot(line[px], line[py], color="black", lw=1.0, alpha=0.7, zorder=4)
-        ax.scatter(q[px], q[py], s=36, color="white", edgecolors="black", linewidths=1.0, zorder=5, label=f"query ({len(q)})")
+        shades, xs, xlab = _query_shades(series, q.index)
+        ax.scatter(q[px], q[py], s=40, c=shades, edgecolors="black", linewidths=1.0, zorder=5)
+        ax.scatter([], [], s=40, color="white", edgecolors="black", linewidths=1.0, label=f"query ({len(q)})")
+        _query_bar(fig, ax, xs, xlab)
         ax.set_xlim(-0.05, 1.05)
         ax.set_ylim(-0.05, 1.05)
         ax.set_xlabel(f"{pretty(x)} call: P({HEADS[x][1]})")
         ax.set_ylabel(f"{pretty(y)} call: P({HEADS[y][1]})")
         ax.set_title(f"atlas coloured by its {pretty(head)} labels", fontsize=13)
         ax.legend(fontsize=9, markerscale=2, frameon=False)
-    fig.tight_layout()
     savefig(fig, out_dir, f"fig_heads_{x}_by_{y}", formats)

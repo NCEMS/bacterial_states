@@ -72,8 +72,7 @@ One folder per example under `examples/`, each with a README (the question, the 
 | [`atlas_lab_strain_exponential_LB_variation`](examples/atlas_lab_strain_exponential_LB_variation/README.md) | how LB exponential cultures of the lab strains differ between studies, and which differences follow the growth rate | atlas tables |
 | [`atlas_axes`](examples/atlas_axes/README.md) | oxygen, carbon source and temperature, which the model has no call for, as dimensions of the embedding, and their genes | atlas tables |
 | [`atlas_vs_single_study`](examples/atlas_vs_single_study/README.md) | what the atlas adds to one study's DESeq2 analysis: genes, sample placement and specificity with each study held out | atlas tables, R with DESeq2 |
-| [`GSE189154_oxygen`](examples/GSE189154_oxygen/README.md) | low oxygen against aerobic growth in a held-out study | atlas tables |
-| [`GSE128997_uti`](examples/GSE128997_uti/README.md) | infection against urine culture, paired by patient isolate | atlas tables |
+| [`GSE128997_uti`](examples/GSE128997_uti/README.md) | infection against urine culture, paired by patient isolate: the calls and the growth-phase and medium dimensions of a study the model never saw | atlas tables |
 | [`GSE224463_rpoS_stress_time_courses`](examples/GSE224463_rpoS_stress_time_courses/README.md) | a study the model never saw: wild type and Δ*rpoS* through stationary-phase entry, cold and high osmolarity; its atlas neighbours, calls over the seeds and growth phase along each time course | the model bundle |
 
 "Atlas tables" are the training-data release in `atlas_data/` and the counting annotation in `resources/annotation/`.

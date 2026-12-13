@@ -47,7 +47,7 @@ Writes `tables/<condition>_{genes,samples,specificity}.tsv`, `tables/<condition>
 | | atlas | 0.71 | 0.85 | 0.67 |
 | **B.** Placing its samples without a control (AUROC against the other studies' samples) | one other study | 0.64 | 0.92 | 0.72 |
 | | meta-analysis | 0.78 | 0.96 | 0.82 |
-| | atlas | 0.79 | 0.96 | 0.91 |
+| | atlas | 0.79 | 0.96 | 0.87 |
 | **C.** Specificity: \|r\| with another variable among baseline samples (lower is better) | one other study | 0.59 | 0.29 | 0.40 |
 | | meta-analysis | 0.61 | 0.37 | 0.60 |
 | | atlas | 0.19 | 0.08 | 0.26 |
@@ -69,7 +69,7 @@ phase).
 - **With a control from the same study** the atlas's score and the meta-analysis signature separate the two sides
   (AUROC 0.95 to 0.98 and 0.89 to 0.99, in `_summary.txt`), so the atlas adds little there. Without one, a single
   study's signature is weak (0.64 and 0.72 for temperature and oxygen). The atlas is ahead of the meta-analysis for
-  oxygen (0.91 against 0.82; 0.88 against 0.71 for the anaerobic samples) and for temperatures above 37 °C (0.99
+  oxygen (0.87 against 0.82; 0.86 against 0.71 for the low-oxygen samples) and for temperatures above 37 °C (0.99
   against 0.85; two studies); for temperatures below 37 °C (0.76 against 0.74) and for growth phase the two are level.
 - **The steady gain is specificity.** A signature made of DESeq2 genes, from one study or from many, follows growth
   phase and medium (|r| 0.4 to 0.6 for temperature and oxygen): it would read a stationary culture as a change of
