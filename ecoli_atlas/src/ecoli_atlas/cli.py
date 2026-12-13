@@ -874,11 +874,12 @@ def cmd_casestudy(args) -> int:
     return 1 if failed else 0
 
 
-def _series_table(spec: str, query_study: str | None = None) -> pd.DataFrame:
+def _series_table(spec: str, query_study: str | None = None, labels: str | None = None) -> pd.DataFrame:
     """--series: a table (sample, series, x[, x_label][, panel]), or ``PATH:SERIES_COLUMN:X_COLUMN[:PANEL_COLUMN]`` for
     any sample table (CSV or TSV, first column the sample id), e.g. ``samples.csv:replicate:time_h``; then the series are
     named after the query study (or the column) and its values. A panel column draws the series in one panel per value
-    instead of one per study."""
+    instead of one per study. ``labels``: a column of that sample table that names the positions (column ``tick``, the
+    tick labels of the series figures; a series table may have its own ``tick`` column)."""
     if Path(spec).exists() or spec.count(":") < 2:
         t = pd.read_csv(spec, sep="\t", dtype={"sample": str, "series": str, "panel": str})
         lacking = {"sample", "series", "x"} - set(t.columns)
@@ -892,12 +893,14 @@ def _series_table(spec: str, query_study: str | None = None) -> pd.DataFrame:
         (path, scol, xcol), pcol = spec.rsplit(":", 2), None
     t = pd.read_csv(path, sep="," if path.endswith(".csv") else "\t", dtype=str, keep_default_na=False)
     t = t.set_index(t.columns[0])
-    for c in (scol, xcol, pcol):
+    for c in (scol, xcol, pcol, labels):
         if c is not None and c not in t.columns:
             raise KeyError(f"{path} has no column {c!r}")
     prefix = f"{query_study} " if query_study and pcol is None else ""
     out = pd.DataFrame({"sample": t.index.astype(str).str.strip(), "series": [f"{prefix}{scol} {v}" for v in t[scol]],
-                        "x": pd.to_numeric(t[xcol], errors="coerce").to_numpy(), "x_label": xcol})
+                        "x": pd.to_numeric(t[xcol], errors="coerce").to_numpy(), "x_label": labels or xcol})
+    if labels is not None:
+        out["tick"] = t[labels].astype(str).to_numpy()
     if pcol is not None:
         out["panel"] = t[pcol].astype(str).to_numpy()
     return out.dropna(subset=["x"])
@@ -976,7 +979,7 @@ def cmd_axes(args) -> int:
     series = None
     if args.series:
         try:
-            series = _series_table(args.series, args.query_study if query_ids else None)
+            series = _series_table(args.series, args.query_study if query_ids else None, args.series_labels)
         except (ValueError, FileNotFoundError, KeyError) as e:
             _info(f"error: --series: {e}")
             return 1
@@ -1418,6 +1421,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--series", help="ordered series, e.g. time courses, drawn as trajectories: a table (sample, series, x[, x_label]), or "
                     "PATH:SERIES_COLUMN:X_COLUMN[:PANEL_COLUMN] for any sample table (first column the sample id), e.g. "
                     "samples.csv:replicate:time_h; a panel column (also a column `panel` of the table) draws one panel per value")
+    sp.add_argument("--series-labels", metavar="COLUMN",
+                    help="with --series PATH:SERIES_COLUMN:X_COLUMN: a column of that table with the names of the positions, e.g. "
+                    "time-point names; they label the ticks of the series figures in place of the values of X_COLUMN")
     sp.add_argument("--series-x", default="auto", choices=["auto", "categorical", "linear", "log"],
                     help="x axis of the series figures: the positions as categories (labelled with their values, the series side "
                     "by side), linear or log; auto (default): categorical with at most 12 positions in a panel, else log when "

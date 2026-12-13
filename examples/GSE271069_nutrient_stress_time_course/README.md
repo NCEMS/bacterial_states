@@ -1,6 +1,6 @@
 # Example: nutrient stress time course in two media (GEO GSE271069)
 
-A second worked example, shorter than
+A second worked example from reads, shorter than
 [GSE67402](../GSE67402_growth_starvation_time_course/README.md), which explains each command and
 output file. Here the design has two factors (medium and time point), the strain is the one most of
 the atlas was built from, and the libraries are clean.
@@ -54,48 +54,65 @@ on features per library.
 ```bash
 conda activate ecoli_atlas
 M=../../outputs/models
-ecoli_atlas embed   --ingest-results . --models $M --out atlas/embedded
+ecoli_atlas embed   --ingest-results . --models $M --seeds --out atlas/embedded
 ecoli_atlas compare --embeddings atlas/embedded --models $M --out atlas/compared \
     --atlas-metadata ../../atlas_data/metadata_v2.tsv --exclude-study GSE271069 \
     --metadata samples.csv --group-by condition --order-by order
+ecoli_atlas axes --models $M --metadata ../../atlas_data/metadata_v2.tsv \
+    --query atlas/embedded --query-study GSE271069 --exclude-study GSE271069 \
+    --axis phase:growth_phase:lag,early_exponential,mid_exponential,transition,stationary,late_stationary,long_term_stationary \
+    --holdout lag --holdout late_stationary --holdout long_term_stationary \
+    --axis medium:medium_class:complex,defined_rich,minimal_plus_hydrolysate,defined_minimal \
+    --where treated=false --where standard_rnaseq=true --series samples.csv:replicate:order:medium --series-labels timepoint --seeds --out atlas/axes
 ```
 
-`--exclude-study GSE271069` leaves the study's own atlas samples (a TEST study, projected, not fitted) out of the
-neighbours; `atlas/compared/group_neighbors.tsv` lists the neighbours of each condition by atlas study, strain,
-genotype and treatment.
-
 `embed` printed no warnings: 4.4-26.7 million reads on CDS features, genomic DNA at most 1.1%, every GC fit present.
+With `--seeds` it also writes the calls of each of the model's eight seeds (`predictions_seeds.tsv`). `--exclude-study
+GSE271069` leaves the study's own atlas samples (a TEST study, projected, not fitted) out of the neighbours and out of
+the fit of the two dimensions. `axes` places the samples on the atlas's growth-phase and medium dimensions (mid
+exponential about 0.15 and stationary 1.1; complex 0 and defined minimal 1), one line per replicate along the time
+points (`order` of `samples.csv`, labelled with its `timepoint` column by `--series-labels`), with the figures
+of the [GSE67402 example](../GSE67402_growth_starvation_time_course/README.md): `fig_heads_seed_votes`,
+`fig_heads_series`, `fig_axis_phase_series`, `fig_axis_medium_series` and the two maps `fig_heads_phase_by_medium`
+and `fig_axes_phase_by_medium`.
 
-**Calls** (`atlas/embedded/predictions.tsv`, the same for both replicates of each time point) against the curated
-labels of the study (all inferred from the GEO text, not stated):
+**Calls and dimensions** (run 2026-12-13; both replicates; seeds = how many of the eight make the call) against the
+curated labels of the study, which were inferred from the GEO text and the time-point names, not stated:
 
-| Condition | Curated phase | P(stationary) | Phase call | Curated medium | P(minimal) | Medium call |
+| Condition | Curated phase | Seeds calling stationary | Phase dimension | Curated medium | Seeds calling minimal | Medium dimension |
 |---|---|---|---|---|---|---|
-| GLU_L | mid exponential | 0.00 | exponential | defined minimal | 1.00 | minimal |
-| GLU_S1 | stationary | 0.00 | exponential | defined minimal | 1.00 | minimal |
-| GLU_S2 | late stationary | 1.00 | stationary | defined minimal | 1.00 | minimal |
-| CAS_P1 | (none) | 0.00 | exponential | minimal + casamino acids | 0.00 | rich |
-| CAS_P2 | mid exponential | 0.00 | exponential | minimal + casamino acids | 0.00 | rich |
-| CAS_P3 | transition | 0.00 | exponential | minimal + casamino acids | 0.01 | rich |
-| CAS_S1 | stationary | 0.00-0.01 | exponential | minimal + casamino acids | 1.00 | minimal |
-| CAS_S2 | late stationary | 1.00 | stationary | minimal + casamino acids | 0.00-0.15 | rich |
+| GLU_L | mid exponential | 0, 0 | 0.08, 0.08 | defined minimal | 8, 8 | 1.63, 1.52 |
+| GLU_S1 | stationary | 0, 0 | 0.11, 0.12 | defined minimal | 8, 8 | 1.13, 1.08 |
+| GLU_S2 | late stationary | 8, 8 | 0.84, 0.90 | defined minimal | 8, 8 | 0.78, 0.76 |
+| CAS_P1 | (none) | 0, 0 | 0.03, 0.03 | minimal + casamino acids | 0, 0 | 0.35, 0.33 |
+| CAS_P2 | mid exponential | 0, 0 | 0.06, 0.02 | minimal + casamino acids | 0, 0 | 0.22, 0.18 |
+| CAS_P3 | transition | 0, 0 | 0.05, 0.09 | minimal + casamino acids | 1, 2 | 0.37, 0.44 |
+| CAS_S1 | stationary | 4, 3 | 0.34, 0.32 | minimal + casamino acids | 8, 8 | 0.67, 0.75 |
+| CAS_S2 | late stationary | 8, 8 | 0.84, 0.88 | minimal + casamino acids | 2, 7 | 0.15, 0.32 |
 
-All 16 are called lab strain. In glucose the model calls the first stationary time point (S1) exponential and only S2
-stationary; in casamino acids S1 is called exponential too (0.00-0.01) and S2 is stationary, so in both media the call switches
-one time point later than the curated labels, which were inferred from the time-point names. The medium call has no
-class for a minimal medium with casamino acids (it is trained on rich against minimal only): the growing CAS samples look
-rich (amino acids supplied), CAS_S1 looks minimal, and CAS_S2 rich again.
+All 16 are called lab strain by all eight seeds. What the example shows:
+
+- **A medium the call has no class for.** The medium call is trained on rich (complex broth) against minimal (salts
+  and a carbon source). The glucose cultures are minimal for every seed throughout. The casamino-acid cultures are
+  rich while they grow (amino acids supplied: no seed calls P1 or P2 minimal), minimal for all eight seeds at S1, and
+  at S2 the seeds split (2 and 7 of 8 for the two replicates; the bundle calls both rich). The call follows what the
+  cells are living on more than the recipe, and where it has no class the seeds disagree: read the votes, not one call.
+  On the medium dimension the casamino-acid cultures lie between the complex and the defined-minimal samples of the
+  atlas (0.2-0.4 while growing), which the two-class call cannot say.
+- **The glucose cultures move on the medium dimension too**, from 1.6 at L to 0.8 at S2: the dimension is not
+  independent of the growth state, so compare media at the same phase.
+- **The phase call switches one time point later than the curated labels, in both media.** S1 is "stationary" by its
+  name; no seed calls GLU_S1 stationary (dimension 0.11, the level of exponential samples), and CAS_S1 splits the
+  seeds (4 and 3 of 8; 0.33, between exponential and transition). At S2 all eight seeds call both media stationary
+  (0.84-0.90, the level of the atlas's late-stationary samples, 0.89). The curated labels come from the names of the
+  time points, so this is as likely cells that had not yet changed state at S1 as a slow call; the example cannot
+  tell which.
 
 **Neighbours** (`atlas/compared/`, with the study's own atlas samples left out): the glucose samples' neighbours are
 minimal-medium samples throughout, exponential for L and S1 and stationary for S2 (60% of S2's neighbours from
 GSE206047); the casamino-acid samples' neighbours are exponential for P1, P2 and P3 and stationary for S1 and, less
 clearly, S2 (61% of the labelled ones), in minimal media for P1 and in rich media for the others (most from GSE161795
 for P2, GSE111874 for P3, GSE224463 for S1, GSE206047 and GSE225096 for S2). `group_neighbors.tsv` lists them by study, strain, genotype and treatment.
-
-**Glucose against casamino acids** (`ecoli_atlas casestudy glu-cas`, `atlas/casestudy/`): one discriminant on the
-embedding separates the 16 samples by medium (AUROC 1.00 in sample). Paired by growth phase (the three phases with both
-media), glucose is above casamino acids in 3 of 3 phases scored without that phase, the most three pairs can give
-(sign test p = 0.125, permutation p = 0.25). See the [Ecoli_ATLAS README](../../ecoli_atlas/README.md).
 
 **The samples in the atlas, as a page.** `run.sh atlas` ends by writing `atlas/atlas_view.html` (`run.sh view` writes it
 alone): one HTML file with a 3-D map of the atlas and the 16 samples of this run in it, coloured by any column of

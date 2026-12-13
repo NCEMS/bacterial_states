@@ -256,7 +256,7 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   from the metadata and a `splits.csv`, and with `--models` and the tables the model figures (`figures/context.py` puts the tables through the bundle as `evaluate` does;
   `figure_metrics.json` checks the embedding and the TEST metrics against the bundle; `--strict`).
   `ecoli_atlas casestudy` has `uti`, `oxygen` (GSE189154 only; GSE78756 and GSE80451 are unstranded, never used; the command stays, its example `GSE189154_oxygen` was removed on 2026-12-13, user decision: a direction fitted within one study of 14 samples adds nothing to the oxygen axis of `atlas_axes` and to `atlas_vs_single_study`; the study stays in TEST; the `uti` example reports the calls of every seed and the growth-phase and medium dimensions first, as the GSE67402 example does, and has no pathway analysis since 2026-12-13, user decision: infection against urine culture is growth state and medium as the atlas sees it, and taking the growth directions of the whole embedding off leaves no infection-specific programme, `work/uti_residual/NOTES.md`) and
-  `glu-cas` (GSE271069, forced into TEST since 2026-11-22; the model trained on it before).
+  `glu-cas` (GSE271069, forced into TEST since 2026-11-22; the model trained on it before; the command stays, the example no longer runs it since 2026-12-13, user decision: it reports the seeds' calls and the two dimensions along each culture instead, as the other time-course examples do).
   **Non-stranded libraries are rejected everywhere** (user rule 2026-11-22): strand purity max(fraction_forward,
   fraction_reverse) >= 0.8, a bar that cannot be lowered (`call_strandedness.MIN_FRACTION`, `checks.MIN_STRAND_FRACTION`,
   `data.MIN_STRAND_FRACTION`, `qc_table.MIN_STRAND_FRACTION`, prescreen `--min-strand-fraction`); a `strandedness:
@@ -413,7 +413,7 @@ hyper-parameter search (`tune` BUILT 2026-11-23; study `work/hpo/study1`, 160 tr
 user decision. The front's small block encoders raised out-of-fold phase AUROC but lost within-study phase order and kNN phase
 (8/8 seeds) with no TEST gain; the best variant (trial 31's residual and decoder with the current blocks and loss weights,
 `outputs/sweeps/models_hpo_31_blocks0_losses0`) gave NLL -0.055 and 13% lower decoded replicate spread, at the cost of a
-same-study rate of 0.345 vs 0.323 and lower kNN lab strain; sweeps in `outputs/sweeps/models_hpo_*`); the re-run of the GSE271069 example from its reads (`examples/GSE271069_*/run.sh ingest`).
+same-study rate of 0.345 vs 0.323 and lower kNN lab strain; sweeps in `outputs/sweeps/models_hpo_*`); the re-run of the GSE271069 example from its reads (`examples/GSE271069_*/run.sh ingest`; done 2026-11-23, 16 downloads in its `ingest_run.log`).
 MultiQC report: update its tables and `workflow/scripts/multiqc_config.yaml` (user, 2026-12-05). Known to be out of date: the
 Centrifuge panel's `pattern` names a path the workflow does not write.
 

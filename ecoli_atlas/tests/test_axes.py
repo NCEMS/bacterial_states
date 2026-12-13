@@ -160,7 +160,8 @@ def test_cli_scores_new_samples(tmp_path):
                  index=pd.Index(q.index, name="sample")).to_csv(tmp_path / "embedded" / "predictions.tsv", sep="\t")
     pd.DataFrame({"p_stationary": rng.uniform(size=len(emb)), "p_minimal": rng.uniform(size=len(emb)), "phase_label": "stationary",
                   "medium_label": ""}, index=emb.index).to_csv(models / "predictions.tsv", sep="\t")
-    pd.DataFrame({"sample_id": q.index, "rep": "r1", "hours": np.arange(len(q)) + 1}).to_csv(tmp_path / "samples.csv", index=False)
+    pd.DataFrame({"sample_id": q.index, "rep": "r1", "hours": np.arange(len(q)) + 1,
+                  "point": [f"T{i}" for i in range(len(q))]}).to_csv(tmp_path / "samples.csv", index=False)
     out = tmp_path / "out"
     args = ["axes", "--models", str(models), "--metadata", str(tmp_path / "meta.tsv"), "--out", str(out), "--formats", "png",
             "--axis", "letter:letter:a,b,c,d,e", "--axis", "copy:letter:a,e", "--query", str(tmp_path / "embedded"), "--query-study", "NEW",
@@ -175,6 +176,13 @@ def test_cli_scores_new_samples(tmp_path):
     for x_axis in ("categorical", "linear", "log"):                 # every x axis of the series figures
         assert main(args + ["--series-x", x_axis, "--out", str(tmp_path / f"x_{x_axis}")]) == 0
         assert (tmp_path / f"x_{x_axis}" / "fig_axis_letter_series.png").exists()
+    # --series-labels: a column of the sample table names the positions; an unknown column is refused
+    from ecoli_atlas.cli import _series_table
+    from ecoli_atlas.figures.axes import _ticks
+    named = _series_table(f"{tmp_path / 'samples.csv'}:rep:hours", "NEW", "point")
+    assert _ticks(named, [1, 2]) == ["T0", "T1"] and _ticks(named.drop(columns="tick"), [1, 2]) == ["1", "2"]
+    assert main(args + ["--series-labels", "point", "--out", str(tmp_path / "named")]) == 0
+    assert main(args + ["--series-labels", "nothing", "--out", str(tmp_path / "named")]) != 0
     # a query embedded with another bundle (other columns) is refused
     q.rename(columns={"z1": "x1"}).to_csv(tmp_path / "embedded" / "embedding.tsv", sep="\t")
     assert main(args) == 1

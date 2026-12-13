@@ -811,7 +811,7 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
   first column the sample id), e.g. `samples.csv:replicate:time_h`; a fourth field names a panel column
   (`samples.csv:replicate:time_min:panel`, or a column `panel` of the table) and draws one panel per value instead of one
   per study. One colour per series, marker shape = the
-  sample's category. `--series-x` sets the x axis: `categorical` (the positions as categories labelled with their
+  sample's category. `--series-labels COLUMN` names the positions from a column of the sample table (time-point names as tick labels). `--series-x` sets the x axis: `categorical` (the positions as categories labelled with their
   values, the series side by side within each), `linear`, `log`, or `auto` (default: categorical with at most 12
   positions in a panel, else log when they span more than 20-fold, else linear).
 - `--query DIR` places new samples (an `embed` output made with the same bundle) on the axes: they are

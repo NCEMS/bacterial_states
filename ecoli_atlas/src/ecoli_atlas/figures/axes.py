@@ -23,6 +23,12 @@ def _colors(categories: list) -> dict:
     return {c: cmap(i / max(len(categories) - 1, 1)) for i, c in enumerate(categories)}
 
 
+def _line_keys(path: pd.DataFrame) -> list:
+    """What makes one line of a map: the series, within its panel when the series table has panels (replicate 1 of one
+    panel is another culture than replicate 1 of the next)"""
+    return ["panel", "series"] if "panel" in path.columns else ["series"]
+
+
 def _query_shades(series: pd.DataFrame | None, ids) -> tuple:
     """Fill colours of the query samples ``ids`` by their position along their series (white = first, black = last;
     by rank, so that early positions of a long course stay apart), and what a colour bar needs: (colours, positions,
@@ -41,7 +47,7 @@ def _query_shades(series: pd.DataFrame | None, ids) -> tuple:
     return [cmap(rank[v]) if v in rank else "white" for v in x], xs, label
 
 
-def _query_bar(fig, ax, xs: list, label: str) -> None:
+def _query_bar(fig, ax, xs: list, label: str, series: pd.DataFrame | None = None) -> None:
     """The colour bar of `_query_shades` beside a panel: one step per position, labelled with its value"""
     import matplotlib.pyplot as plt
     from matplotlib.colors import BoundaryNorm
@@ -51,7 +57,8 @@ def _query_bar(fig, ax, xs: list, label: str) -> None:
     sm = plt.cm.ScalarMappable(norm=BoundaryNorm(np.arange(-0.5, n), plt.get_cmap(QUERY_CMAP).N), cmap=plt.get_cmap(QUERY_CMAP).resampled(n))
     sm.set_norm(plt.Normalize(-0.5, n - 0.5))
     bar = fig.colorbar(sm, ax=ax, fraction=0.035, pad=0.02, ticks=range(n) if n <= 12 else np.linspace(0, n - 1, 7).round().astype(int))
-    bar.ax.set_yticklabels([_x_label(xs[int(i)]) for i in bar.get_ticks()], fontsize=9)
+    names = _ticks(series, xs)
+    bar.ax.set_yticklabels([names[int(i)] for i in bar.get_ticks()], fontsize=9)
     bar.set_label(f"query: {label}", fontsize=10)
 
 
@@ -92,6 +99,15 @@ def fig_axis_distributions(scores: pd.DataFrame, spec, thresholds: dict, out_dir
 
 MARKERS = ("o", "s", "^", "D", "v", "P", "X", "<", ">")
 MAX_CATEGORICAL_X = 12           # series figures: up to this many positions are drawn as categories
+
+
+def _ticks(frame: pd.DataFrame | None, xs: list) -> list:
+    """The labels of the positions ``xs``: the names of the series table's ``tick`` column where it has one (a
+    position with several names shows them all), else the values"""
+    if frame is None or "tick" not in frame.columns:
+        return [_x_label(x) for x in xs]
+    names = frame.dropna(subset=["tick"]).groupby("x")["tick"].agg(lambda v: "/".join(dict.fromkeys(str(t) for t in v)))
+    return [names[x] if x in names.index else _x_label(x) for x in xs]
 
 
 def _x_label(x: float) -> str:
@@ -156,7 +172,7 @@ def _draw_series(ax, s: pd.DataFrame, col: str, seeds: pd.DataFrame | None = Non
         handles.append(plt.Line2D([], [], marker="o", ls="-", color=color[n], markeredgecolor="black", label=n))
     if categorical:
         ax.set_xticks(range(len(xs)))
-        ax.set_xticklabels([_x_label(x) for x in xs])
+        ax.set_xticklabels(_ticks(s, xs))
         ax.set_xlim(-0.6, len(xs) - 0.4)
     elif log:
         ax.set_xscale("log")
@@ -242,14 +258,14 @@ def fig_axes_map(scores_x: pd.DataFrame, spec_x, scores_y: pd.DataFrame, spec_y,
             qs = both.loc[both.index.intersection(list(query))]
             if series is not None:
                 path = series.set_index("sample").join(qs[["x", "y"]], how="inner", rsuffix="_score")
-                for _, line in path.groupby("series"):
+                for _, line in path.groupby(_line_keys(path)):         # a series name may recur in another panel
                     line = line.groupby("x")[["x_score", "y"]].mean() if "x_score" in line.columns else None
                     if line is not None:
                         ax.plot(line["x_score"], line["y"], color="black", lw=1.0, alpha=0.7, zorder=4)
             shades, xs, xlab = _query_shades(series, qs.index)
             ax.scatter(qs["x"], qs["y"], s=40, c=shades, edgecolors="black", linewidths=1.0, zorder=5)
             ax.scatter([], [], s=40, color="white", edgecolors="black", linewidths=1.0, label=f"query ({len(qs)})")
-            _query_bar(fig, ax, xs, xlab)
+            _query_bar(fig, ax, xs, xlab, series)
         ax.legend(fontsize=9, markerscale=2, frameon=False)
     savefig(fig, out_dir, f"fig_axes_{spec_x.name}_by_{spec_y.name}", formats)
 
@@ -339,7 +355,7 @@ def fig_heads_seed_votes(heads: pd.DataFrame, series: pd.DataFrame, seeds: dict,
                         clip_on=False)
         ax.set_ylim(0, 1)
         ax.set_xticks(range(len(xs)))
-        ax.set_xticklabels([_x_label(x) for x in xs])
+        ax.set_xticklabels(_ticks(sp, xs))
         ax.set_xlim(-0.6, len(xs) - 0.4)
         ax.set_xlabel(s["x_label"].iloc[0] if "x_label" in s.columns else "position", fontsize=11)
         ax.set_ylabel(f"share of {P.shape[1]} seeds", fontsize=11)
@@ -384,13 +400,13 @@ def fig_heads_map(atlas: pd.DataFrame | None, heads: pd.DataFrame, out_dir, form
                 ax.scatter(a[px][m] + jx[m], a[py][m] + jy[m], s=8, color=col, alpha=0.5, linewidths=0, label=f"{c.replace('_', ' ')} ({int(m.sum())})")
         if series is not None:
             path = series.set_index("sample").join(q, how="inner")
-            for _, line in path.groupby("series"):
+            for _, line in path.groupby(_line_keys(path)):
                 line = line.groupby("x")[[px, py]].mean()
                 ax.plot(line[px], line[py], color="black", lw=1.0, alpha=0.7, zorder=4)
         shades, xs, xlab = _query_shades(series, q.index)
         ax.scatter(q[px], q[py], s=40, c=shades, edgecolors="black", linewidths=1.0, zorder=5)
         ax.scatter([], [], s=40, color="white", edgecolors="black", linewidths=1.0, label=f"query ({len(q)})")
-        _query_bar(fig, ax, xs, xlab)
+        _query_bar(fig, ax, xs, xlab, series)
         ax.set_xlim(-0.05, 1.05)
         ax.set_ylim(-0.05, 1.05)
         ax.set_xlabel(f"{pretty(x)} call: P({HEADS[x][1]})")
