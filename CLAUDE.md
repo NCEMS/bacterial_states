@@ -39,7 +39,7 @@ Never `git add` any of these (all in `.gitignore`): `resources/`, `old_resources
 | `outputs/v1_originals/` | the v1 originals, moved there on 2026-11-22 (user decision) to free their paths: `models/`, `atlas/` (Colab-trained bundle and its atlas; published as `ecoli_atlas_models_v1.tar.gz` in the `resources-v1` release), `figures/` (Colab reference figures, mixed sessions), `predictions/` (`final_embedding.csv`, 3342 samples), `factor_gene_correlations.txt` (GSEA list) | **never overwrite or commit**; not readable by the current code |
 | `outputs/v1_originals/{models_repro,models_repro_sweep,atlas_repro,figures_repro,predictions_paper1}/` | v1 refits and reproductions made on `main`, moved there with the originals (2026-11-22) | kept for comparison |
 | `work/neighbors_*/` | `ecoli_atlas neighbors` runs (oxygen studies, withheld GSE224463) | scratch |
-| `examples/<name>/` | one folder per example (`examples/README.md` is the index): read-based ones (`GSE147611_*`, `GSE67402_*`, `GSE271069_*`: `config.yaml`, `samples.csv`, `run.sh ingest|atlas`) and atlas-only ones (`atlas_model_figures` (with the drivers of the three calls), `atlas_lab_strain_exponential_LB_variation`, `atlas_axes` (oxygen, carbon source, glycerol; no growth-phase axis: user decision 2026-12-06, an axis through the whole embedding confuses the head's clear result, since the residual block offsets the phase dimension on the ribosomal operons, `work/axis_check/NOTES.md`), `GSE189154_oxygen`, `GSE128997_uti`, `GSE224463_rpoS_stress_time_courses`, `atlas_lab_strain_exponential_LB_variation_genotype_followup`); only `README.md`, `run.sh`, `config.yaml`, `samples.csv` are tracked (plus `scripts/` and the input tables listed in `.gitignore` for an example with its own analysis: `atlas_lab_strain_exponential_LB_variation_genotype_followup` tracks `reads.tsv` and `sample_states.tsv`), everything a run writes there is ignored | each `run.sh` runs from its folder against `../../outputs/models` (`MODELS=` for another bundle). Paper figures, case studies, axes and drivers are made by the examples, not written to `outputs/` |
+| `examples/<name>/` | one folder per example (`examples/README.md` is the index): read-based ones (`GSE147611_*`, `GSE67402_*`, `GSE271069_*`: `config.yaml`, `samples.csv`, `run.sh ingest|atlas`) and atlas-only ones (`atlas_model_figures` (with the drivers of the three calls), `atlas_lab_strain_exponential_LB_variation`, `atlas_axes` (oxygen, carbon source, glycerol, temperature; no growth-phase axis: user decision 2026-12-06, an axis through the whole embedding confuses the head's clear result, since the residual block offsets the phase dimension on the ribosomal operons, `work/axis_check/NOTES.md`), `GSE189154_oxygen`, `GSE128997_uti`, `GSE224463_rpoS_stress_time_courses`, `atlas_lab_strain_exponential_LB_variation_genotype_followup`, `atlas_vs_single_study` (needs the axes of `atlas_axes`, and R with DESeq2 from the inGEST environment for `run.sh deseq`)); only `README.md`, `run.sh`, `config.yaml`, `samples.csv` are tracked (plus `scripts/` and the input tables listed in `.gitignore` for an example with its own analysis: `atlas_lab_strain_exponential_LB_variation_genotype_followup` tracks `reads.tsv` and `sample_states.tsv`), everything a run writes there is ignored | each `run.sh` runs from its folder against `../../outputs/models` (`MODELS=` for another bundle). Paper figures, case studies, axes and drivers are made by the examples, not written to `outputs/` |
 | `work/experiment3/` | the tutorial run (4 samples) used for verification | a run directory; results in `experiment3_results/` |
 | `notebooks/` | the two original Colab notebooks | read-only reference; never edit or commit |
 | `raw_data/` | original Drive dump incl. unused files and the Contreras paper data | `Contreras Paper/Paper1_all_samples_counts.tsv` is the inference test case |
@@ -266,6 +266,26 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   refits), and never into a bundle (out-of-fold scores made for `threshold_curves` stay beside the
   figures). Run the two test suites in their own envs:
   `pytest ecoli_atlas/tests` (ecoli_atlas), `pytest ecoli_ingest/tests` (ecoli_ingest).
+- Drivers of an axis and what the atlas adds to one study (2026-12-13). A contrast of two classes that are mostly
+  different studies ranks what differs between those studies: for the temperature axis copper, cysteine and phosphate
+  operons, the warm and the cool side unrelated. `drivers --within-study` (`drivers.within_study_drivers`; `--within-x
+  COLUMN` for a numeric position such as `growth_temperature`) starts every study from its own mean profile and regresses
+  the attributions on the samples' position within the study; it takes no `--contrast`. Temperature in
+  `examples/atlas_axes`: one axis, 20-30 < 37 < 42 C with 15 and 44 C held out (user decisions 2026-12-13: one cool level
+  by temperature, cultures grown there and cultures shifted and adapted alike; colonies and biofilms, `culture_mode`
+  agar_surface / biofilm, in no level, since an axis fitted with them follows the growth state; a cold and a heat axis
+  apart were one direction), levels from `scripts/temperature_levels.py`, GSE64021 (48 C shock) left out. An axis fitted
+  over the whole atlas follows phase and medium little among the 37 C samples (r -0.12, -0.19); one fitted within
+  studies follows them more (0.27, 0.35), and so do signatures
+  made of DESeq2 genes. `examples/atlas_vs_single_study`: every study with a within-study contrast held out and predicted
+  by another study's DESeq2, by the meta-analysis of the others (the arm to keep in any such comparison) and by the
+  atlas, for temperature, growth phase and oxygen (carbon source was built as a fourth case and taken out by the user on
+  2026-12-13: restricted to exponential cultures in minimal medium, it is not tested over the variety of the atlas). The
+  atlas is level with the meta-analysis for genes (ahead for phase only; figure and tables give means over the studies);
+  its steady gain is specificity. That gain comes
+  mostly from fitting over many studies, not from the network (principal components do about as well;
+  `work/value_added/NOTES.md`): do not claim the architecture removes confounding. Exploration:
+  `work/temperature_axes/NOTES.md`, `work/value_added/NOTES.md`.
 - Between-study variation of LB cultures (`examples/atlas_lab_strain_exponential_LB_variation`; panels `batch_genes`,
   `gsea`, `batch_tracking`, `batch_clusters`; `pca_batch` stays in the package, no example runs it): the samples are
   `figures.pca.lab_subsets` (exponential, untreated wild type, LB, 37 C or unstated; MG1655, BW25113, other lab strains)

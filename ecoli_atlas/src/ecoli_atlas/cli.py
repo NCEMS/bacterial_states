@@ -355,7 +355,7 @@ def cmd_drivers(args) -> int:
     from .config import HEADS
     from .data import build_training
     from .drivers import (axis_score, combine_seeds, contrast_drivers, default_contrasts, expression_units, gene_drivers, read_axis,
-                          refit_axis, study_bootstrap, unit_matrix, unit_table)
+                          refit_axis, study_bootstrap, unit_matrix, unit_table, within_study_drivers)
     from .features import read_feature_table
     from .figures.drivers import fig_drivers
     from .figures.plotting import apply_style
@@ -399,6 +399,25 @@ def cmd_drivers(args) -> int:
         if axis:
             for c in {x for pair in contrasts for x in pair} - set(axis["category"]):
                 raise ValueError(f"axis {axis['name']}: no sample has the category {c!r}")
+        position, per = None, "class step"
+        if args.within_study:           # within studies: the samples' position is the rank of their class, or --within-x
+            if args.contrast:
+                raise ValueError("--within-study uses every class of a study at once; it takes no --contrast")
+            if axis:                    # every category of the axis in its order, held-out ones included
+                order = json.loads(Path(args.axis).read_text())["categories"]
+                position = pd.Series(category).map({c: i for i, c in enumerate(order)}).to_numpy(dtype=float)
+                contrasts = [(order[0], order[-1])]
+            else:
+                y = data.y_fit[args.head]
+                position = np.where(y >= 0, y, np.nan).astype(float)
+                contrasts = [(classes[0], classes[-1])]
+            if args.within_x:
+                if args.within_x not in data.meta.columns:
+                    raise ValueError(f"--within-x: the metadata has no column {args.within_x!r}")
+                xv = pd.to_numeric(data.meta[args.within_x], errors="coerce").to_numpy(dtype=float)
+                position, per = np.where(np.isfinite(position), xv, np.nan), args.within_x
+        elif args.within_x:
+            raise ValueError("--within-x goes with --within-study")
         feat = read_feature_table(args.features)
         logx = data.expression
         unit = expression_units(feat, data.fs.ids, logx[data.tr_rows], data.splits["gse"].to_numpy()[data.tr_rows], min_r=args.unit_r)
@@ -421,7 +440,11 @@ def cmd_drivers(args) -> int:
         for low, high in contrasts:
             per_gene, per_unit, per_summary, per_study = [], [], [], []
             for p, b in zip(paths, bundles):
-                if axis:
+                if position is not None:
+                    sc = axis_score(axis_by_path[p]["weights"], axis_by_path[p]["mean"], axis_by_path[p]["sd"]) if axis else args.head
+                    table, summary, study_attr = within_study_drivers(b.model, data, sc, position, label, low, high, device,
+                                                                      steps=args.steps, per=per)
+                elif axis:
                     ax = axis_by_path[p]
                     lo, hi = np.where(category == low)[0], np.where(category == high)[0]
                     table, summary, study_attr = contrast_drivers(b.model, data, axis_score(ax["weights"], ax["mean"], ax["sd"]), lo, hi,
@@ -448,11 +471,12 @@ def cmd_drivers(args) -> int:
                     boot = study_bootstrap(P, top, n_boot=args.study_boot)
                     for col, v in boot.items():
                         tbl[col] = pd.Series(v, index=ids).reindex(tbl[key]).to_numpy()
-            name = f"{label}_{low}_to_{high}"
+            name = f"{label}_within_study" if position is not None else f"{label}_{low}_to_{high}"
             genes.to_csv(out / f"drivers_{name}.tsv", sep="\t", index=False, float_format="%.5g")
             units.to_csv(out / f"units_{name}.tsv", sep="\t", index=False, float_format="%.5g")
-            fig_drivers(genes, label, low, high, out, formats, top=args.top)
-            fig_drivers(units, label, low, high, out, formats, top=args.top, label="unit", name="units")
+            stem = name if position is not None else None          # within studies: the files are not named after two classes
+            fig_drivers(genes, label, low, high, out, formats, top=args.top, stem=stem)
+            fig_drivers(units, label, low, high, out, formats, top=args.top, label="unit", name="units", stem=stem)
             summary = dict(per_summary[0])
             if args.gsea:   # GO terms, apart for the genes higher and lower in the high class, each ranked by signed attribution
                 from .figures.gsea import fig_gsea_bars
@@ -503,7 +527,9 @@ def cmd_drivers(args) -> int:
                 by_seed = pd.concat([g.set_index("feature")["attribution"] for g in per_gene], axis=1).corr(method="spearman").to_numpy()
                 summary["rank_correlation_between_seeds_genes"] = float(by_seed[np.triu_indices(len(per_gene), 1)].mean())
             summaries.append(summary)
-            _info(f"{name}: {summary['n_samples'][high]} {high} samples in {summary['n_studies'][high]} studies; "
+            n_key = "used" if position is not None else high
+            _info(f"{name}: {summary['n_samples'][n_key]} {'samples' if position is not None else high + ' samples'} in "
+                  f"{summary['n_studies'][n_key]} studies{' with two or more positions (' + per + ')' if position is not None else ''}; "
                   f"top 50 units carry {summary['share_of_attribution']['top_50_units']:.0%} of the attribution"
                   + (f"; {int(robust.sum())} units are among the top {args.top_units} in at least {int(np.ceil(0.75 * len(bundles)))} of {len(bundles)} seeds, "
                      f"rank correlation between seeds {summary['rank_correlation_between_seeds']:.2f}" if len(bundles) > 1 else ""))
@@ -1234,6 +1260,14 @@ def build_parser() -> argparse.ArgumentParser:
                     "axis_<name>_summary.json that `axes` wrote for this bundle (classes = the axis's fitted categories); with "
                     "the seed_<n> bundles of a sweep, the axis is fitted again on each seed's embedding and the seeds are averaged")
     sp.add_argument("--axis-score", default="ordinal", choices=["ordinal", "anchor"], help="which score of the axis (ordinal)")
+    sp.add_argument("--within-study", action="store_true",
+                    help="drivers within studies instead of a contrast of classes: the path starts at each study's own mean profile "
+                    "and a gene's attribution is regressed on its samples' class rank within the study (for --axis: the rank of "
+                    "the category, held-out ones included), so that what differs between the studies of two classes does not "
+                    "enter; studies with two or more classes are used, each once. Writes drivers_<head>_within_study.tsv, units_..")
+    sp.add_argument("--within-x", metavar="COLUMN",
+                    help="with --within-study: regress on this numeric metadata column instead of the class rank "
+                    "(e.g. growth_temperature: attribution per degree)")
     sp.add_argument("--gsea", action="store_true", help="also the GO-term enrichment of the genes ranked by attribution "
                     "(gsea_<contrast>.tsv, fig_gsea_<contrast>; needs gseapy)")
     sp.add_argument("--modules", metavar="TSV", help="also score curated gene modules (modules_<contrast>.tsv, "

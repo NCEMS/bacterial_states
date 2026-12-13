@@ -919,6 +919,25 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv -
 ecoli_atlas drivers $T --models outputs/models --axis work/axes_oxygen/axis_oxygen_summary.json --gsea --out work/drivers_oxygen
 ```
 
+**Within studies** (`--within-study`). A contrast compares two classes that are largely different studies, so its
+path crosses every difference between those studies (medium, strain, protocol) besides the condition, and with few
+studies per class the list is mostly those differences (temperature: copper, cysteine and phosphate operons on top,
+warm and cool sides unrelated, `examples/atlas_axes`). `--within-study` instead starts each study's samples from that
+study's own mean profile and regresses a gene's attribution on the samples' position within the study: the rank of
+their class (for `--axis`: of their category, held-out ones included), or a numeric metadata column given with
+`--within-x` (`growth_temperature`: attribution per degree). Only what changes with the condition inside a study
+counts; studies with two or more positions are used, each once. The tables are the same (`drivers_<head>_within_study.tsv`,
+`units_...`, figures, `--gsea`, `--modules`): `attribution` is in score units per unit of position, `log2fc` the mean
+within-study log2 change per unit, `same_sign` the share of the studies with the mean's sign, and the study bootstrap
+draws the studies used. It takes no `--contrast`. The cost is the number of studies: only those that hold two or more
+classes count, and a condition changed within a lab also changes what goes with it there (a temperature change
+changes the growth rate).
+
+```bash
+ecoli_atlas drivers $T --models outputs/models --axis axes/temperature/axis_temperature_summary.json --within-study \
+    --within-x growth_temperature --out drivers/temperature
+```
+
 **GO terms** (`--gsea`): two tests, one for the genes higher in the high class (`direction` up) and one for those
 lower in it (down), each ranking its genes by their signed attribution (seed mean) against the GO sets (see
 [Gene-set enrichment](#gene-set-enrichment)): `gsea_<contrast>_up.tsv` / `_down.tsv` and `fig_gsea_<contrast>_up` /

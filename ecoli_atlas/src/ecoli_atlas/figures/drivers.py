@@ -11,7 +11,7 @@ UP, DOWN = "#b2182b", "#2166ac"
 
 
 def fig_drivers(table: pd.DataFrame, head: str, low: str, high: str, out_dir, formats, top: int = 25,
-                label: str = "symbol", name: str = "drivers") -> None:
+                label: str = "symbol", name: str = "drivers", stem: str | None = None) -> None:
     """The genes whose change moves the score most towards the high class. Left: those that are
     higher in the high class; right: those that are lower. Bars are the attribution; the number
     beside a bar is the log2 fold change in the data. With several seeds the bar is the mean, the
@@ -43,4 +43,4 @@ def fig_drivers(table: pd.DataFrame, head: str, low: str, high: str, out_dir, fo
         ax.set_title(title, fontsize=14)
         ax.set_xlabel(f"attribution to the {head} score ({low} → {high})", fontsize=12)
         ax.spines[["top", "right"]].set_visible(False)
-    savefig(fig, out_dir, f"fig_{name}_{head}_{low}_to_{high}", formats)
+    savefig(fig, out_dir, f"fig_{name}_{stem}" if stem else f"fig_{name}_{head}_{low}_to_{high}", formats)

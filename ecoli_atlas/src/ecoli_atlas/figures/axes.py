@@ -16,12 +16,11 @@ def _colors(categories: list) -> dict:
 
 
 def fig_axis_distributions(scores: pd.DataFrame, spec, thresholds: dict, out_dir, formats) -> None:
-    """One panel per method: the score of every sample by category. Samples the embedding has not
-    fitted (TEST, projected) are drawn with a black edge; held-out categories are hatched in the
-    tick label with an asterisk; dashed lines are the ordinal thresholds."""
+    """One panel per method: the score of every sample by category. Grey: training samples; black:
+    samples the embedding has not fitted (TEST, projected). The red bar is the median of a category;
+    held-out categories have an asterisk in the tick label; dashed lines are the ordinal thresholds."""
     import matplotlib.pyplot as plt
     cats = [c for c in spec.categories if (scores["category"] == c).any()]
-    colors = _colors(spec.categories)
     rng = np.random.RandomState(0)
     fig, axes = plt.subplots(1, 2, figsize=(1.5 * len(cats) + 9, 6), squeeze=False)
     for ax, method in zip(axes[0], ("ordinal", "anchor")):
@@ -29,10 +28,12 @@ def fig_axis_distributions(scores: pd.DataFrame, spec, thresholds: dict, out_dir
             sub = scores[(scores["category"] == c) & scores[method].notna()]
             x = i + rng.uniform(-0.3, 0.3, len(sub))
             seen = (sub["split"] == 1).to_numpy()
-            ax.scatter(x[seen], sub[method].to_numpy()[seen], s=9, color=colors[c], alpha=0.45, linewidths=0)
-            ax.scatter(x[~seen], sub[method].to_numpy()[~seen], s=16, color=colors[c], edgecolors="black", linewidths=0.6)
+            ax.scatter(x[seen], sub[method].to_numpy()[seen], s=9, color="0.5", alpha=0.55, linewidths=0,
+                       label="training" if i == 0 else None)
+            ax.scatter(x[~seen], sub[method].to_numpy()[~seen], s=12, color="black", alpha=0.8, linewidths=0, zorder=3,
+                       label="not in the model's fit (TEST, projected)" if i == 0 else None)
             if len(sub):
-                ax.hlines(sub[method].median(), i - 0.38, i + 0.38, color="black", lw=2)
+                ax.hlines(sub[method].median(), i - 0.38, i + 0.38, color=RED, lw=2, zorder=4)
         if method == "ordinal":
             for t in thresholds.values():
                 ax.axhline(t, color=GREY, ls="--", lw=1)
@@ -43,6 +44,7 @@ def fig_axis_distributions(scores: pd.DataFrame, spec, thresholds: dict, out_dir
                            rotation=35, ha="right", fontsize=10)
         ax.set_ylabel(METHOD_LABEL[method])
         ax.set_title(f"{pretty(spec.name)}: {METHOD_LABEL[method]}", fontsize=13)
+    axes[0][0].legend(fontsize=9, frameon=False, loc="best", markerscale=1.6)
     fig.tight_layout()
     savefig(fig, out_dir, f"fig_axis_{spec.name}_distributions", formats)
 

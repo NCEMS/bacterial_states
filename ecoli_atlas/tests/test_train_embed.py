@@ -351,6 +351,35 @@ def test_drivers_attributions_add_up_and_find_the_phase_genes(trained, train_arg
     assert main(["drivers", *train_args, "--models", str(trained), "--out", str(out), "--device", "cpu", "--contrast", "rich:stationary"]) == 2
 
 
+def test_drivers_within_studies(trained, train_args, atlas_files, tmp_path):
+    """`drivers --within-study`: only what changes inside a study counts. In the fixture the phase genes change within
+    the studies that hold both phases, the medium genes only between studies."""
+    out = tmp_path / "within"
+    base = ["drivers", *train_args, "--models", str(trained), "--device", "cpu", "--formats", "png", "--top", "5"]
+    assert main([*base, "--out", str(out), "--within-study"]) == 0
+    table = pd.read_csv(out / "drivers_phase_within_study.tsv", sep="\t")
+    units = pd.read_csv(out / "units_phase_within_study.tsv", sep="\t")
+    summary = json.loads((out / "drivers_phase.json").read_text())["contrasts"][0]
+    assert summary["within_study"] and summary["per"] == "class step" and summary["n_studies"]["used"] >= 2
+    assert set(summary["studies"]) <= {"GSE00", "GSE03", "GSE09"}                 # the studies with both phases labelled
+    assert summary["sum_of_attributions"] == pytest.approx(summary["score_gap_high_minus_baseline"], rel=0.05)   # completeness
+    assert table["share"].sum() == pytest.approx(1.0, abs=1e-3) and units["n_genes"].sum() == len(table)
+    feat = pd.read_csv(atlas_files["features"], sep="\t", keep_default_na=False)
+    phase_genes, medium_genes = set(feat["Feature_ID"][:10]), set(feat["Feature_ID"][10:20])
+    by = table.set_index("feature")
+    top = table.head(10)
+    assert top["feature"].isin(phase_genes).sum() >= 7 and (by.loc[list(phase_genes), "log2fc"] > 1.5).all()
+    others = by.loc[~by.index.isin(phase_genes | medium_genes), "log2fc"]
+    # the medium genes do not change within a study: like every other gene they only give way a little to the phase genes
+    assert by.loc[list(medium_genes), "log2fc"].abs().max() < 1.0
+    assert abs(by.loc[list(medium_genes), "log2fc"].mean() - others.mean()) < 0.3
+    assert by.loc[list(medium_genes), "share"].sum() < by.loc[list(phase_genes), "share"].sum() / 4
+    assert (out / "fig_units_phase_within_study.png").stat().st_size > 5000
+    assert main([*base, "--out", str(out), "--within-study", "--contrast", "exponential:stationary"]) == 2
+    assert main([*base, "--out", str(out), "--within-x", "growth_temperature"]) == 2            # needs --within-study
+    assert main([*base, "--out", str(out), "--within-study", "--within-x", "growth_temperature"]) == 2   # 37 C everywhere
+
+
 def test_drivers_average_over_the_seeds_of_a_sweep(train_args, tmp_path):
     sweep, out = tmp_path / "sweep", tmp_path / "drivers"
     assert main(["train", *train_args, "--out", str(sweep), "--epochs", "4", "--seeds", "1,2,3", "--device", "cpu", "--test-frac", "0.2"]) == 0

@@ -34,6 +34,16 @@ its genes a given model happened to use.
 Studies. The high class is a sample of studies, and for a head with few of them (stationary phase:
 about 30) the choice of studies moves the ranking more than the seed does. ``study_bootstrap``
 draws the studies again and reports, per gene and unit, how often it stays among the top rows.
+
+Within studies (``within_study_drivers``, `drivers --within-study`). In a contrast the two classes are
+largely different studies, so the path from the baseline to a sample crosses every difference between
+those studies (medium, strain, protocol) besides the condition, and a gene that differs for such a
+reason gets attribution wherever the score is at all sensitive to it. For an axis with few studies per
+category the list is then mostly study differences. Within a study those are constant: the path starts
+at the study's own mean profile, and a gene's attribution is regressed on the samples' position within
+the study (the rank of their class or category, or a number such as the temperature), so that only what
+changes with the condition inside a study counts. Studies with two or more positions are used, each
+counting once.
 """
 from __future__ import annotations
 
@@ -230,6 +240,63 @@ def contrast_drivers(model, data: TrainingData, score, lo: np.ndarray, hi: np.nd
                "towards_high_up_vs_down": {d: float(table.loc[pos & (table["direction"] == d), "share"].sum()) for d in ("up", "down")}}
     hi_gse = gse[hi]
     per_study = np.stack([attr[hi_gse == st].mean(0) for st in np.unique(hi_gse)])
+    return table, summary, per_study
+
+
+def within_study_drivers(model, data: TrainingData, score, position: np.ndarray, label: str, low: str, high: str, device,
+                         steps: int = 32, per: str = "class step") -> tuple[pd.DataFrame, dict, np.ndarray]:
+    """Drivers within studies (see the module text). ``position``: one number per sample of ``data``, NaN for a
+    sample that is not used (the rank of its class or category, or a measured value); ``per`` names its unit.
+    For every study with two or more positions the score (a head name or a score function) is followed from the
+    study's mean encoder input to each of its samples, and a gene's value is the slope of its attribution on the
+    position within the study: score units per unit of position. The values of a study add up to its slope of the
+    score on the position (up to the completeness of the integrated gradients). Returns the triple of
+    ``contrast_drivers``: the gene table (``attribution`` = mean over the studies, each once; ``log2fc`` = the mean
+    within-study log2 change per unit of position; ``same_sign`` = share of the studies with the mean's sign),
+    a summary, and the studies x features matrix of the studies' values."""
+    gse = data.gse_codes
+    v = np.asarray(position, dtype=np.float64)
+    used = np.isfinite(v)
+    studies = [s for s in np.unique(gse[used]) if len(np.unique(v[used & (gse == s)])) >= 2]
+    if not studies:
+        raise ValueError(f"{label}: no study has samples at two or more positions; nothing to compare within a study")
+    score_fn = score if callable(score) else (lambda m, x, c: head_score(m, x, c, score))
+    logx = data.expression
+    A, F, slopes, gaps, n_used, e_c, s_c = [], [], [], [], 0, [], []
+    for s in studies:
+        r = np.where(used & (gse == s))[0]
+        X, C = data.X[torch.as_tensor(r)], data.C[torch.as_tensor(r)]
+        attr, s_end, s_base = integrated_gradients(model, X, C, X.mean(0, keepdim=True), score_fn, device, steps)
+        t = v[r] - v[r].mean()
+        d = float(t @ t)
+        A.append(attr.T @ t / d)
+        F.append((logx[r] - logx[r].mean(0)).T @ t / d)
+        slopes.append(float((s_end - s_end.mean()) @ t / d))
+        gaps.append(float(np.abs(attr.sum(1) - (s_end - s_base)).max()))
+        e_c.append(logx[r] - logx[r].mean(0)); s_c.append(s_end - s_end.mean())
+        n_used += len(r)
+    per_study = np.stack(A)
+    mean_attr = per_study.mean(0)
+    table = pd.DataFrame({
+        "feature": data.fs.ids,
+        "attribution": mean_attr,
+        "share": np.abs(mean_attr) / np.abs(mean_attr).sum(),
+        "same_sign": (np.sign(per_study) == np.sign(mean_attr)[None, :]).mean(0),
+        "log2fc": np.stack(F).mean(0),
+        "score_spearman": spearman_columns(np.concatenate(e_c), np.concatenate(s_c)),      # both centred within the study
+    })
+    table["direction"] = np.where(table["log2fc"] >= 0, "up", "down")
+    table = table.sort_values("share", ascending=False).reset_index(drop=True)
+    table.insert(1, "rank", np.arange(1, len(table) + 1))
+    pos = table["attribution"] > 0
+    summary = {"head": label, "low": low, "high": high, "steps": steps, "within_study": True, "per": per,
+               "n_samples": {"used": int(n_used)}, "n_studies": {"used": int(len(studies))},
+               "studies": [str(x) for x in pd.Series(data.splits["gse"].to_numpy()).groupby(gse).first().reindex(studies)],
+               "score_gap_high_minus_baseline": float(np.mean(slopes)), "sum_of_attributions": float(mean_attr.sum()),
+               "largest_completeness_gap": float(max(gaps)),
+               "share_of_attribution": {f"top_{k}": float(table["share"].head(k).sum()) for k in (10, 50, 200)},
+               "share_of_attribution_towards_high": float(table.loc[pos, "share"].sum()),
+               "towards_high_up_vs_down": {d: float(table.loc[pos & (table["direction"] == d), "share"].sum()) for d in ("up", "down")}}
     return table, summary, per_study
 
 
