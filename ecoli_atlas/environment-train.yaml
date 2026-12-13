@@ -1,6 +1,7 @@
 # Conda environment for TRAINING Ecoli_ATLAS on a GPU node: seed sweeps, cross-validation, `tune`, and the tests.
 # Every pin of environment.yaml (the environment for using the model, which the Apptainer image holds), at the same
-# version, plus optuna (`tune`) and pytest; tests/test_environment.py checks that the two agree. Linux x86_64 only.
+# version, plus optuna (`tune`), pytest and reComBat (`figures --recombat`); tests/test_environment.py checks that the two
+# agree. Linux x86_64 only.
 #
 #   conda create -n ecoli_atlas_train --file ecoli_atlas/locks/train-linux-64.txt
 #   conda activate ecoli_atlas_train
@@ -32,3 +33,4 @@ dependencies:
   # training only
   - optuna=5.0.0         # `tune`
   - pytest=9.2.0
+  - recombat=0.1.4       # `figures --recombat`: the reference bar of the study-leakage figure

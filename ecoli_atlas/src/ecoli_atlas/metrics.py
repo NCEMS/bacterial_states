@@ -29,15 +29,19 @@ def classification_metrics(y_true: np.ndarray, p_pos: np.ndarray, threshold: flo
             "confusion": cm.tolist()}
 
 
-def same_study_rate(E: np.ndarray, gse: np.ndarray, cond_id: np.ndarray, annot: np.ndarray, k: int = 25) -> np.ndarray:
+def same_study_rate(E: np.ndarray, gse: np.ndarray, cond_id: np.ndarray, annot: np.ndarray, k: int = 25,
+                    return_kept: bool = False):
     """Fraction of a sample's k nearest neighbours (cosine) that come from its own study, counting
-    only annotated neighbours that are not same-study replicates. Lower = better study mixing."""
+    only annotated neighbours that are not same-study replicates. Lower = better study mixing.
+    One value per annotated sample with a neighbour that counts; ``return_kept``: also which samples those are."""
     E = l2norm(np.asarray(E, float))
     idx = NearestNeighbors(n_neighbors=k + 1, metric="cosine").fit(E).kneighbors(E, return_distance=False)[:, 1:]
     same_gse = gse[idx] == gse[:, None]
     consider = (annot[idx] & annot[:, None]) & ~(same_gse & (cond_id[idx] == cond_id[:, None]))
     num, den = (same_gse & consider).sum(1), consider.sum(1)
-    return (num / np.maximum(den, 1))[(den > 0) & annot]
+    kept = (den > 0) & annot
+    rate = (num / np.maximum(den, 1))[kept]
+    return (rate, kept) if return_kept else rate
 
 
 def knn_label_agreement(E_fit: np.ndarray, y_fit: np.ndarray, gse_fit: np.ndarray, E_val: np.ndarray,

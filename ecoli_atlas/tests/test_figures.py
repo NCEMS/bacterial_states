@@ -43,7 +43,7 @@ def test_model_figures(trained, train_args, tmp_path):
     m = json.loads((figs / "figure_metrics.json").read_text())
     assert m["embedding_check"]["max_abs_diff"] < 1e-4                      # the bundle's embedding.tsv is made again
     assert m["test_metrics_vs_manifest"] and all(v["agree"] for v in m["test_metrics_vs_manifest"].values())
-    assert set(m["study_leakage"]["rates"]) == {"input", "blocks", "embedding"}
+    assert {"input", "blocks", "embedding"} <= set(m["study_leakage"]["rates"]) <= {"input", "blocks", "embedding", "corrected", "decoded"}
     assert m["head_scores"]["phase"]["auroc"]["train"] > 0.8 and (figs / "head_scores.tsv").exists()
     # phase raises the first ten genes of the synthetic atlas: they lead the correlates of the phase call
     corr = pd.read_csv(figs / "head_gene_correlations.tsv", sep="\t")
@@ -242,6 +242,36 @@ def test_regulon_slopes():
     assert c["with_slope"] + c["without_slope"] == c["tested"]
     q = _bh(np.array([0.01, 0.04, 0.03, np.nan]))
     assert np.isnan(q[3]) and q[:3] == pytest.approx([0.03, 0.04, 0.04])
+
+
+def test_study_boot():
+    """The interval over studies is wider than one over samples when the values differ by study, and holds the mean."""
+    from ecoli_atlas.figures.leakage import study_boot
+    from ecoli_atlas.utils import boot_ci
+    rng = np.random.default_rng(3)
+    study = np.repeat(np.arange(12), 10)
+    values = rng.normal(0, 1, 12)[study] + rng.normal(0, 0.1, 120)
+    lo, hi = study_boot(values, study)
+    slo, shi = boot_ci(values, n_boot=2000, seed=0)
+    assert lo < values.mean() < hi and (hi - lo) > 2 * (shi - slo)
+    one = study_boot(np.ones(30), np.repeat(np.arange(3), 10))
+    assert one == (1.0, 1.0)
+
+
+def test_compact_letters_and_holm():
+    from ecoli_atlas.figures.leakage import compact_letters, holm, study_boot_p
+    pair = lambda a, b: frozenset((a, b))
+    assert compact_letters(["a1", "a2", "a3"], set()) == {"a1": "a", "a2": "a", "a3": "a"}
+    assert compact_letters(["x", "y", "z"], {pair("x", "z")}) == {"x": "a", "y": "ab", "z": "b"}
+    assert compact_letters(["x", "y", "z"], {pair("x", "y"), pair("x", "z"), pair("y", "z")}) == {"x": "a", "y": "b", "z": "c"}
+    got = compact_letters(["p", "q", "r", "s"], {pair("p", "r"), pair("p", "s"), pair("q", "s")})
+    assert got == {"p": "a", "q": "ab", "r": "bc", "s": "c"}
+    adj = holm({"k1": 0.01, "k2": 0.04, "k3": 0.03})
+    assert adj["k1"] == pytest.approx(0.03) and adj["k3"] == pytest.approx(0.06) and adj["k2"] == pytest.approx(0.06)
+    rng = np.random.default_rng(5)
+    study = np.repeat(np.arange(15), 6)
+    assert study_boot_p(0.5 + rng.normal(0, 0.1, 15)[study] + rng.normal(0, 0.1, 90), study, n_boot=2000) < 0.01
+    assert study_boot_p(rng.normal(0, 1, 15)[study] + rng.normal(0, 0.1, 90), study, n_boot=2000) > 0.05
 
 
 def test_lab_subsets_exclusions():

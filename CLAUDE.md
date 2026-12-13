@@ -105,7 +105,7 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   (linux-64, osx-64, osx-arm64; conda explicit files, URL + MD5) are written by `release/make_locks.py` and never edited
   by hand; the inGEST linux-64 lock is the exported recount env (`--from-env`), the others are solved (glibc 2.28,
   macOS 12). ATLAS has two environments (user decision 2026-11-24): `environment.yaml` = using the model (no optuna or
-  pytest; locks for 3 platforms; the image) and `environment-train.yaml` = the same pins plus optuna and pytest
+  pytest; locks for 3 platforms; the image) and `environment-train.yaml` = the same pins plus optuna, pytest and reComBat (`figures --recombat`, the reference bar of `study_leakage`; added 2026-12-13 with `make_locks.py --add`, which keeps a lock and appends only the new packages: a plain re-solve changed 46 other builds)
   (`locks/train-linux-64.txt`, `make_locks.py --env train`; conda env `ecoli_atlas_train`, which the SLURM scripts
   activate, falling back to `ecoli_atlas`). GPU torch: `ecoli_atlas/requirements-cuda.txt` (hash-pinned, `--no-deps`, same
   torch), swapped into the training environment. Images:

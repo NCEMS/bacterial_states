@@ -753,7 +753,7 @@ def _model_figures(args, names: list, out: Path, formats: tuple) -> tuple[dict, 
     draw = {"pca_batch": lambda: fig_pca_batch(ctx, out, formats), "batch_genes": lambda: fig_batch_genes(ctx, out, formats),
             "head_test_eval": test_eval, "head_scores": lambda: fig_head_scores(ctx, out, formats),
             "head_gene_correlates": lambda: fig_head_gene_correlates(ctx, out, formats),
-            "study_leakage": lambda: fig_study_leakage(ctx, out, formats), "threshold_curves": thresholds,
+            "study_leakage": lambda: fig_study_leakage(ctx, out, formats, recombat=getattr(args, "recombat", False)), "threshold_curves": thresholds,
             "gsea": lambda: fig_gsea_batch(ctx, out, formats, permutations=args.gsea_permutations, gene_sets=args.gene_sets,
                                            sides=args.gsea_sides or "one", modules=args.modules,
                                            threads=args.threads or 4),
@@ -1413,6 +1413,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--models", help="model bundle; with it and the three tables below the model figures are drawn too")
     sp.add_argument("--modules", metavar="TSV", help="gsea panel: also the sets of a module table (atlas_data/modules/modules.tsv "
                     "from `ecoli_atlas download modules`), one scatter per database (RegulonDB, KEGG pathway, KEGG module)")
+    sp.add_argument("--recombat", action="store_true",
+                    help="study_leakage panel: add the expression after reComBat as a reference bar (a batch correction that is given "
+                    "the studies, TEST ones included; needs reComBat, which is in the training environment only)")
     sp.add_argument("--tracking-x", choices=("ribosome", "phase"), default="ribosome",
                     help="batch_tracking panel: x axis, the mean log2 expression of the ribosomal proteins (default) or "
                     "the study's mean phase ordinal score")

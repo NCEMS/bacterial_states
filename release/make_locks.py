@@ -4,6 +4,7 @@
     python release/make_locks.py ecoli_ingest --platform osx-64 --platform osx-arm64
     python release/make_locks.py ecoli_atlas  --platform linux-64 --platform osx-64 --platform osx-arm64
     python release/make_locks.py ecoli_atlas  --env train --platform linux-64     # environment-train.yaml
+    python release/make_locks.py ecoli_atlas  --env train --platform linux-64 --add     # a new pin: keep the lock, add to it
 
 A lock is `<package>/locks/<platform>.txt` (`--env train`: `<package>/locks/train-<platform>.txt`, from
 `environment-train.yaml`, the training environment of ecoli_atlas) in conda's explicit format (one package URL with its MD5 per
@@ -17,6 +18,11 @@ without a solve. Each lock is either
 
 Either way every direct dependency of the yaml must appear in the lock at its pinned version, or nothing is
 written. Packages installed with pip are never part of a lock.
+
+`--add` (a package was added to the yaml): the existing lock is kept line for line, and only the packages of a new
+solve that the lock does not have yet are appended, so that the environment that made earlier results does not change
+(a plain re-solve also takes every newer build of the packages already there). It refuses to run where the new
+packages need a package of the lock at another version than the lock has, or where a pin of the yaml changed.
 """
 from __future__ import annotations
 
@@ -84,7 +90,7 @@ def conda_exe() -> str:
     return exe
 
 
-def solve(channels: list[str], pins: dict[str, str], platform: str) -> list[str]:
+def solve(channels: list[str], pins: dict[str, str], platform: str, records: bool = False):
     with tempfile.TemporaryDirectory(prefix="make_locks_") as tmp:
         env = dict(os.environ, CONDA_PKGS_DIRS=str(Path(tmp) / "pkgs"), **OVERRIDES[platform])
         cmd = [conda_exe(), "create", "--dry-run", "--json", "--quiet", "--override-channels",
@@ -104,7 +110,57 @@ def solve(channels: list[str], pins: dict[str, str], platform: str) -> list[str]
     missing = [n for n in order if n not in fetch]
     if missing:
         raise SystemExit(f"{platform}: no URL for {missing} (package cache not empty?)")
-    return [f"{fetch[n]['url']}#{fetch[n]['md5']}" for n in order]
+    urls = [f"{fetch[n]['url']}#{fetch[n]['md5']}" for n in order]
+    return (urls, {n: fetch[n] for n in order}) if records else urls
+
+
+def satisfied(spec: str, version: str) -> bool:
+    """Whether ``version`` meets the version part of a conda dependency spec ("name", "name >=1.2", "name >=1,<2");
+    only the comparison operators are understood, anything else counts as not met."""
+    parts = spec.split()
+    if len(parts) < 2:
+        return True
+    key = lambda v: [int(x) if x.isdigit() else x for x in v.replace("-", ".").split(".")]     # noqa: E731
+    for cond in parts[1].split(","):
+        for op in (">=", "<=", "==", "!=", ">", "<", "="):
+            if cond.startswith(op):
+                want = cond[len(op):].rstrip("*").rstrip(".")
+                try:
+                    a, b = key(version), key(want)
+                    ok = {">=": a >= b, "<=": a <= b, ">": a > b, "<": a < b, "!=": a != b,
+                          "==": a == b, "=": a[:len(b)] == b}[op]
+                except TypeError:
+                    return False
+                if not ok:
+                    return False
+                break
+        else:
+            return False
+    return True
+
+
+def add_to_lock(path: Path, urls: list[str], records: dict) -> tuple[list[str], list[str]]:
+    """(the URL lines of the lock ``path`` followed by those of ``urls`` for packages it does not have, the names
+    added); refuses where an added package needs a package of the lock at a version the lock does not have."""
+    old = [line for line in path.read_text().splitlines() if line and not line.startswith(("#", "@"))]
+    have = lock_entries(old)
+    names = lock_entries(urls)
+    new = [n for n in names if n not in have]
+    line_of = {n: u for n, u in zip(lock_entries(urls), urls)}
+    final = dict(have, **{n: names[n] for n in new})
+    bad = []
+    for n in new:
+        for spec in records[n].get("depends", []):
+            dep = spec.split()[0]
+            if dep.startswith("__"):                     # virtual packages
+                continue
+            if dep not in final:
+                bad.append(f"{n} needs {spec}: not in the lock")
+            elif not satisfied(spec, final[dep]):
+                bad.append(f"{n} needs {spec}: the lock has {final[dep]}")
+    if bad:
+        raise SystemExit(f"{path.name}: --add cannot keep the lock as it is:\n  " + "\n  ".join(bad))
+    return old + [line_of[n] for n in new], new
 
 
 def export(env_name: str) -> list[str]:
@@ -121,7 +177,11 @@ def main(argv=None) -> int:
     ap.add_argument("--env", choices=("use", "train"), default="use",
                     help="use: environment.yaml -> locks/<platform>.txt (default); train: environment-train.yaml -> "
                          "locks/train-<platform>.txt (ecoli_atlas only)")
+    ap.add_argument("--add", action="store_true",
+                    help="keep the existing lock and append only the packages a new solve adds (see the module text)")
     args = ap.parse_args(argv)
+    if args.add and args.from_env:
+        raise SystemExit("--add is for solved locks, not for --from-env")
     yml = ROOT / args.package / ("environment.yaml" if args.env == "use" else "environment-train.yaml")
     if not yml.is_file():
         raise SystemExit(f"{yml} not found")
@@ -134,6 +194,18 @@ def main(argv=None) -> int:
             if platform != "linux-64":
                 raise SystemExit("--from-env exports the host environment: linux-64 only")
             urls, how = export(args.from_env), f"exported from the environment `{args.from_env}`"
+        elif args.add:
+            path = outdir / f"{prefix}{platform}.txt"
+            if not path.is_file():
+                raise SystemExit(f"{path}: no lock to add to")
+            solved, records = solve(channels, pins, platform, records=True)
+            first = path.read_text().splitlines()[0].removeprefix("# ")
+            urls, added = add_to_lock(path, solved, records)
+            if not added:
+                print(f"{path.relative_to(ROOT)}: nothing to add", file=sys.stderr)
+                continue
+            how = None
+            header = f"# {first}; added {dt.date.today().isoformat()} (--add, the rest kept): {', '.join(added)}"
         else:
             urls, how = solve(channels, pins, platform), f"solved from {yml.name} (" + ", ".join(
                 f"{k}={v}" for k, v in OVERRIDES[platform].items()) + ")"
@@ -141,6 +213,7 @@ def main(argv=None) -> int:
         if bad:
             raise SystemExit(f"{platform}: lock does not match {yml}:\n  " + "\n  ".join(bad))
         text = "\n".join([
+            header if how is None else
             f"# {args.package}{' training' if prefix else ''} {platform} lock, {how}, {dt.date.today().isoformat()}",
             f"# made by release/make_locks.py; install with: conda create -n {env_name} --file <this file>",
             f"# platform: {platform}",

@@ -38,7 +38,7 @@ code release: assets of the release `containers-v2` (`ecoli_ingest_env2.sif`, ~1
 them. Both environments are pinned: `environment.yaml` pins every direct dependency, `locks/<platform>.txt` lists every
 package with its checksum (linux-64, osx-64, osx-arm64), and the images are built from the linux-64 locks. Ecoli_ATLAS
 has two: `environment.yaml` for using the model (the image) and `environment-train.yaml` for GPU training and `tune`
-(the same pins plus optuna and pytest, CUDA torch swapped in).
+(the same pins plus optuna, pytest and reComBat, CUDA torch swapped in).
 
 ## Quick start
 

@@ -1,4 +1,4 @@
-# ecoli_atlas training linux-64 lock, solved from environment.yaml (CONDA_OVERRIDE_GLIBC=2.28), 2026-11-23, when it held the pins of environment-train.yaml (moved here unchanged on 2026-11-24)
+# ecoli_atlas training linux-64 lock, solved from environment.yaml (CONDA_OVERRIDE_GLIBC=2.28), 2026-11-23, when it held the pins of environment-train.yaml (moved here unchanged on 2026-11-24); added 2026-12-13 (--add, the rest kept): termcolor, fire, recombat
 # made by release/make_locks.py; install with: conda create -n ecoli_atlas_train --file <this file>
 # platform: linux-64
 @EXPLICIT
@@ -174,3 +174,6 @@ https://conda.anaconda.org/conda-forge/noarch/seaborn-base-0.13.2-pyhd8ed1ab_3.c
 https://conda.anaconda.org/conda-forge/linux-64/statsmodels-0.15.0-np2py312h32d774f_2.conda#fbf0b53215fe239ef0529b69cee501d6
 https://conda.anaconda.org/conda-forge/noarch/seaborn-0.13.2-hd8ed1ab_3.conda#62afb877ca2c2b4b6f9ecb37320085b6
 https://conda.anaconda.org/conda-forge/linux-64/umap-learn-0.5.12-py312h7900ff3_0.conda#c111c24423bba40fcbbcf4478366927e
+https://conda.anaconda.org/conda-forge/noarch/termcolor-3.4.0-pyh5ded981_0.conda#80f856c9d34538b5072cc710a8ff2d22
+https://conda.anaconda.org/conda-forge/noarch/fire-0.7.1-pyhd8ed1ab_0.conda#6571ac69125ba79d840d6a67170f6ee6
+https://conda.anaconda.org/bioconda/noarch/recombat-0.1.4-pyhdfd78af_0.conda#bae229100920b5aca48d7d558a675bf8

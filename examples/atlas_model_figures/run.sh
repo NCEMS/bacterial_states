@@ -36,7 +36,9 @@ T="--counts $DATA/atlas_v2_counts.tsv --antisense $DATA/atlas_v2_antisense_count
    --qc $DATA/sample_qc.tsv
    --features $ROOT/resources/annotation/GCF_000005845.2_ASM584v2_counting_v2.features.tsv"
 if [ "${1:-}" = drivers ]; then head_drivers; exit 0; fi
-$ROOT/bin/ecoli_atlas figures $T --models "$MODELS" --out figures --strict --threads 16 \
+# the reComBat reference bar of the study-leakage figure, where reComBat is installed
+RECOMBAT=""; python3 -c "import reComBat" 2>/dev/null && RECOMBAT="--recombat"
+$ROOT/bin/ecoli_atlas figures $T --models "$MODELS" --out figures --strict --threads 16 $RECOMBAT \
   --only split_balance,corpus_composition,head_test_eval,head_scores,head_gene_correlates,study_leakage,threshold_curves,atlas_umap,atlas_umap3d
 head_drivers
 view_page

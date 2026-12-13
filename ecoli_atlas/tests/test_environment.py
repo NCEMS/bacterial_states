@@ -1,5 +1,5 @@
-"""environment.yaml (using the model; the image) and environment-train.yaml (training: the same pins plus optuna and
-pytest) pin every dependency exactly; the lock files and the model bundle agree with them."""
+"""environment.yaml (using the model; the image) and environment-train.yaml (training: the same pins plus optuna,
+pytest and reComBat) pin every dependency exactly; the lock files and the model bundle agree with them."""
 import json
 from pathlib import Path
 
@@ -13,7 +13,7 @@ ENV = PKG / "environment.yaml"
 TRAIN_ENV = PKG / "environment-train.yaml"
 LOCKS = sorted(p for p in (PKG / "locks").glob("*.txt") if not p.name.startswith("train-"))
 TRAIN_LOCKS = sorted((PKG / "locks").glob("train-*.txt"))
-TRAIN_ONLY = {"optuna", "pytest"}           # what the training environment adds to the use environment
+TRAIN_ONLY = {"optuna", "pytest", "recombat"}   # what the training environment adds to the use environment
 TRAIN_EXTRAS = {"tune", "dev"}               # pyproject extras that belong to the training environment
 # what the bundle manifest records (artifacts.environment) -> conda package of environment.yaml
 MANIFEST_PACKAGES = {"python": "python", "numpy": "numpy", "torch": "pytorch-cpu"}
