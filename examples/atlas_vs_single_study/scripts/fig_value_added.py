@@ -1,6 +1,6 @@
 """figures/fig_atlas_vs_single_study: the tables of scripts/compare.py as one figure. A column per condition, a row per
 measure; one point per held-out study (for a single-study source: the mean over the other studies), the line is the
-mean over the held-out studies, written above the panel. Every axis starts at zero.
+mean over the held-out studies, written above the panel. Every panel has the same axis, 0 to 1.
 
     python scripts/fig_value_added.py [--tables tables] [--out figures]"""
 import argparse
@@ -24,10 +24,11 @@ TITLES = {"temperature": "temperature", "phase": "growth phase", "oxygen": "oxyg
 COL = {"single": "0.6", "meta": "#9ecae1", "atlas": "#2ca02c"}          # the points
 EDGE = {"single": "0.3", "meta": "#3182bd", "atlas": "#1b7a1b"}        # the line at the mean
 LAB = {"single": "one other\nstudy\n(DESeq2)", "meta": "meta-analysis\nof the other\nstudies", "atlas": "atlas"}
-ROWS = [("r", "A. Genes: correlation with the held-out\nstudy's own fold changes", (0, 0.9)),
-        ("direction_on_strong_genes", "A. Genes: share of the held-out study's\nstrong genes with the right direction", (0, 1.0)),
-        ("no_control", "B. Samples: AUROC against the other\nstudies' samples (no matched control)", (0, 1.02)),
-        ("confound", "C. Specificity: |r| with another variable\namong baseline samples (lower is better)", (0, 0.75))]
+YLIM = (-0.05, 1.05)                     # the same in every panel: 0 to 1 with a little room at both ends
+ROWS = [("r", "A. Genes: correlation with the held-out\nstudy's own fold changes", YLIM),
+        ("direction_on_strong_genes", "A. Genes: share of the held-out study's\nstrong genes with the right direction", YLIM),
+        ("no_control", "B. Samples: AUROC against the other\nstudies' samples (no matched control)", YLIM),
+        ("confound", "C. Specificity: |r| with another variable\namong baseline samples (lower is better)", YLIM)]
 
 
 def tidy(name):
@@ -59,14 +60,13 @@ for j, name in enumerate(names):
         src = A[key] if key in ("r", "direction_on_strong_genes") else (B if key == "no_control" else C)
         for k, arm in enumerate(("single", "meta", "atlas")):
             v = src[arm].dropna().to_numpy()
-            ax.scatter(k + rng.uniform(-0.16, 0.16, len(v)), v, s=18, color=COL[arm], edgecolors="k", linewidths=0.4, alpha=0.9, zorder=3,
-                       clip_on=False)                                    # a point below zero stays visible under the axis
+            ax.scatter(k + rng.uniform(-0.16, 0.16, len(v)), v, s=18, color=COL[arm], edgecolors="k", linewidths=0.4, alpha=0.9, zorder=3)
             ax.hlines(np.mean(v), k - 0.31, k + 0.31, color=EDGE[arm], lw=2.5, zorder=4)
             ax.text(k, 1.015, f"{np.mean(v):.2f}", ha="center", va="bottom", fontsize=9, transform=ax.get_xaxis_transform(), clip_on=False)
             med.append({"condition": name, "measure": key, "source": arm, "mean": np.mean(v), "min": v.min(), "max": v.max(), "n": len(v)})
         if key == "direction_on_strong_genes":
             ax.axhline(0.5, color="k", ls=":", lw=1)
-        ax.set_ylim(*ylim); ax.set_xlim(-0.6, 2.6); ax.set_xticks(range(3))
+        ax.set_ylim(*ylim); ax.set_yticks(np.arange(0, 1.01, 0.2)); ax.set_xlim(-0.6, 2.6); ax.set_xticks(range(3))
         ax.set_xticklabels([LAB[x] for x in ("single", "meta", "atlas")] if i == len(ROWS) - 1 else [], fontsize=8.5)
         ax.grid(alpha=0.25, axis="y")
         if j == 0:
