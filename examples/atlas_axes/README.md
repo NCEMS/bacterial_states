@@ -9,7 +9,9 @@ bash run.sh                  # ecoli_atlas axes (4 axes), then drivers --axis --
 ```
 
 Every sample is scored by an axis fitted without its study; each axis is scaled so that its first fitted category has
-median 0 and its last median 1. Held-out categories are only scored (an interpolation or extrapolation test).
+median 0 and its last median 1. Held-out categories are only scored (an interpolation or extrapolation test) and have
+an asterisk in `fig_axis_<name>_distributions` (the score of every sample by category; grey: training samples, black:
+samples the model was not fitted on, red bar: the median).
 Writes `axes/<axis>/` (score table, summary, figures) and `drivers/<axis>/` (as for the calls in
 [atlas_model_figures](../atlas_model_figures/README.md), plus GO terms).
 

@@ -16,7 +16,7 @@ Writes `figures/` (one PDF and PNG per figure, the tables beside them, `figure_m
 when the embedding made from the tables differs from the bundle's `embedding.tsv` or the TEST metrics differ from the
 manifest; both checks pass (embedding within 1e-4 over 7,731 samples).
 
-| Figure | What came out (bundle `outputs/models`, run 2026-12-06) |
+| Figure | What came out (bundle `outputs/models`, run 2026-12-06; `fig_study_leakage` 2026-12-13) |
 |---|---|
 | `fig_split_balance`, `fig_corpus_composition` | class shares of the three calls per fold and TEST; composition of the corpus |
 | `fig_head_test_eval` | confusion matrix of each call on TEST |

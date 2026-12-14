@@ -17,7 +17,7 @@ the model is not fitted on it. `samples.csv` gives medium, time point, replicate
 **Files here.** `config.yaml` and `samples.csv` are tracked. Everything the commands below write
 (`sra/`, `results/`, `checkpoints/`, `atlas/`, logs) stays in this folder and is ignored by git.
 
-The numbers below are from the inGEST run of 2026-11-23 (from the reads) and the atlas step of 2026-12-06 with the
+The numbers below are from the inGEST run of 2026-11-23 (from the reads) and the atlas step of 2026-12-13 with the
 current model (`outputs/models`).
 
 `run.sh ingest` (in the `ecoli_ingest` environment) and then `run.sh atlas` (in `ecoli_atlas`) run the commands below.

@@ -15,7 +15,7 @@ per sample) are tracked. Everything the commands below write (`sra/`, `results/`
 `benchmarks/`, `atlas/`, logs) stays in this folder and is ignored by git.
 
 The numbers below are from the inGEST run of 2026-11-22 and the atlas step of 2026-12-06 with the current model
-(`outputs/models`). `run.sh ingest` and `run.sh atlas` run the commands of sections 1-4.
+(`outputs/models`); the figures of section 3 were drawn again on 2026-12-13 (the same scores). `run.sh ingest` and `run.sh atlas` run the commands of sections 1-4.
 
 ## 1. inGEST: reads to counts
 
@@ -149,13 +149,14 @@ gives the range over the replicates of the bundle's model (seed 1) and of the me
 
 | Look at | What it shows |
 |---|---|
-| `atlas/axes/fig_axes_phase_by_medium.png` | the atlas on both dimensions, the 26 samples on top, joined in time order per replicate |
+| `atlas/axes/fig_axes_phase_by_medium.png` | the atlas on both dimensions, coloured by growth phase (left) and by medium class (right); the 26 samples on top, joined in time order per replicate and shaded by time, white at 3 h to black at two weeks (the bar beside each panel) |
+| `atlas/axes/fig_axis_phase_distributions.png`, `fig_axis_medium_distributions.png` | the score of every atlas sample by category (grey: training samples; black: samples the model was not fitted on; red bar: the median) |
 | `atlas/axes/fig_axis_phase_series.png`, `fig_axis_medium_series.png` | each dimension against time (the time points as categories, the replicates side by side, one colour each), each seed's score as a small dot |
 | `atlas/axes/axis_*_scores.tsv` | the scores of every sample (`role` = query for the new ones), with the median, min and max over the seeds |
 | `atlas/axes/axis_*_seed_scores.tsv` | every seed's score of every sample |
 | `atlas/axes/fig_heads_series.png` | the three calls (probabilities from `atlas/predictions.tsv`, 0-1) against time, the replicates side by side at each time point, each seed's call as a small dot |
 | `atlas/axes/fig_heads_seed_votes.png` | how many of the eight seeds make each call: one bar per sample, red = share of seeds calling stationary / minimal / lab, blue = the rest |
-| `atlas/axes/fig_heads_phase_by_medium.png` | P(stationary) against P(minimal): the atlas (GSE67402 left out) coloured by its labels, the 26 samples on top |
+| `atlas/axes/fig_heads_phase_by_medium.png` | P(stationary) against P(minimal): the atlas (GSE67402 left out) coloured by its labels, the 26 samples on top, shaded by time as in the first map |
 
 The samples start among the atlas's exponential samples in minimal media, move up the growth-phase dimension between
 6 and 8 h and further over the first day, and move down the medium dimension between 8 and 24 h, where they stay: the

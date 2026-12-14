@@ -24,6 +24,9 @@ conda activate ecoli_atlas
 bash run.sh        # neighbors, extract, compare, axes; about 3 minutes
 ```
 
+The numbers below are from the run of 2026-12-06 with the current model (`outputs/models`); the run of 2026-12-13
+gave the same ones.
+
 ## 1. Where the study sits in the atlas (`neighbors/`)
 
 ```bash
@@ -64,6 +67,8 @@ and on each of its eight seeds. The fourth field of `--series` (`panel`) draws o
 | `fig_axis_phase_series.png` | the growth-phase dimension against time, one panel per time course and genotype, one colour per replicate series, every seed's score as a small dot |
 | `fig_heads_seed_votes.png` | how many of the 8 seeds call each sample stationary / minimal / lab (one bar per sample, labelled by replicate series) |
 | `fig_heads_series.png` | the three call probabilities against time, each seed as a small dot |
+| `fig_heads_phase_by_medium.png` | P(stationary) against P(minimal): the atlas coloured by its labels, the study's samples on top, one line per replicate series of a time course and genotype, shaded by time (white at 0 min to black at 300 min) |
+| `fig_axis_phase_distributions.png` | the score of every atlas sample by growth phase (grey: training samples; black: samples the model was not fitted on; red bar: the median) |
 | `axis_phase_scores.tsv`, `axis_phase_seed_scores.tsv` | the scores of every sample, on the bundle and on every seed |
 
 **Entry into stationary phase.** Number of the 8 seeds that call a sample stationary, one number per replicate
