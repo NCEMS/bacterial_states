@@ -103,18 +103,25 @@ def read_axis(summary_path, embedding: pd.DataFrame, method: str = "ordinal") ->
     Z = embedding.reindex(fitted)[cols].to_numpy(dtype=np.float64)
     if np.isnan(Z).any():
         raise ValueError(f"{p}: fitted samples of the axis are not in this bundle's embedding.tsv: was it made with another bundle?")
+    holdout = set(summary.get("holdout", []))
+    categories = [c for c in summary["categories"] if c not in holdout]
+    fitted_rank = scores.loc[fitted, "category"].map(categories.index).to_numpy()
+    fitted_gse = scores.loc[fitted, "gse"].astype(str).to_numpy()
+    within = bool(summary.get("within_study", False))
+    equal = bool(summary.get("equal_studies", False))
+    if within:                                   # `axes --within-study` standardises the columns of the study-centred samples
+        from .axes import study_centred
+        Z = study_centred(Z, fitted_rank, fitted_gse, unit_contrast=equal)
     sd = Z.std(0)
     sd[sd == 0] = 1.0
     full = np.zeros(embedding.shape[1])
     m_full, sd_full = np.zeros(embedding.shape[1]), np.ones(embedding.shape[1])
     idx = [list(embedding.columns).index(c) for c in cols]
     full[idx], m_full[idx], sd_full[idx] = summary["weights"][method], Z.mean(0), sd
-    holdout = set(summary.get("holdout", []))
-    categories = [c for c in summary["categories"] if c not in holdout]
     return {"name": p.name[len("axis_"):-len("_summary.json")], "column": summary.get("column", ""), "categories": categories,
             "category": scores["category"].astype(str), "weights": full, "mean": m_full, "sd": sd_full, "method": method,
-            "columns": cols, "fitted": list(fitted), "fitted_rank": scores.loc[fitted, "category"].map(categories.index).to_numpy(),
-            "fitted_gse": scores.loc[fitted, "gse"].astype(str).to_numpy(), "l2": float(summary.get("l2", 1.0))}
+            "columns": cols, "fitted": list(fitted), "fitted_rank": fitted_rank, "fitted_gse": fitted_gse,
+            "l2": float(summary.get("l2", 1.0)), "within_study": within, "equal_studies": equal}
 
 
 def refit_axis(axis: dict, embedding: pd.DataFrame) -> dict:
@@ -122,7 +129,7 @@ def refit_axis(axis: dict, embedding: pd.DataFrame) -> dict:
     seed of the sweep), the way `axes` fits it: the same fitted samples and categories, the same
     model and sample weights, and the score scaled so that the median of the first fitted category
     is 0 and of the last 1, which puts the seeds' scores, and so their attributions, on one scale."""
-    from .axes import AnchorModel, OrdinalModel, sample_weights, unit_scale
+    from .axes import AnchorModel, OrdinalModel, cell_weights, sample_weights, study_centred, study_referenced, unit_scale
     missing = [c for c in axis["columns"] if c not in embedding.columns]
     if missing:
         raise ValueError(f"axis {axis['name']}: this embedding has no columns {missing[:3]}")
@@ -132,12 +139,20 @@ def refit_axis(axis: dict, embedding: pd.DataFrame) -> dict:
     rank, study = np.asarray(axis["fitted_rank"]), np.asarray(axis["fitted_gse"])
     lo, hi = 0, len(axis["categories"]) - 1
     rows = np.arange(len(rank))
+    within = axis.get("within_study", False)
+    weights_of = cell_weights if axis.get("equal_studies", False) else sample_weights
+    Z_raw = Z
+    if within:
+        Z = study_centred(Z, rank, study, unit_contrast=axis.get("equal_studies", False))
     if axis["method"] == "ordinal":
-        model = OrdinalModel(axis["l2"]).fit(Z, rank, sample_weights(rank, study))
+        model = OrdinalModel(axis["l2"]).fit(Z, rank, weights_of(rank, study))
     else:
         ends = np.isin(rank, (lo, hi))
-        model = AnchorModel().fit(Z[ends], rank[ends] == hi, sample_weights(rank[ends], study[ends]))
-    _, b = unit_scale(model.score(Z), rank, rows, lo, hi)
+        model = AnchorModel().fit(Z[ends], rank[ends] == hi, weights_of(rank[ends], study[ends]))
+    s = model.score(Z_raw)                       # as `axes`: the scale comes from the scores of the samples as they are
+    a, b = unit_scale(study_referenced(s, rank, study, np.ones(len(rank), bool)) if within else s, rank, rows, lo, hi)
+    if within:                                   # as `axes --within-study`: the last category's median, from the studies' own references
+        b = (a + b) if a + b != 0 else 1.0
     idx = [list(embedding.columns).index(c) for c in axis["columns"]]
     w, m, sd = np.zeros(embedding.shape[1]), np.zeros(embedding.shape[1]), np.ones(embedding.shape[1])
     w[idx], m[idx], sd[idx] = model.w / b, model.mu, model.sd
@@ -244,7 +259,7 @@ def contrast_drivers(model, data: TrainingData, score, lo: np.ndarray, hi: np.nd
 
 
 def within_study_drivers(model, data: TrainingData, score, position: np.ndarray, label: str, low: str, high: str, device,
-                         steps: int = 32, per: str = "class step") -> tuple[pd.DataFrame, dict, np.ndarray]:
+                         steps: int = 32, per: str = "class step", scale_studies: bool = False) -> tuple[pd.DataFrame, dict, np.ndarray]:
     """Drivers within studies (see the module text). ``position``: one number per sample of ``data``, NaN for a
     sample that is not used (the rank of its class or category, or a measured value); ``per`` names its unit.
     For every study with two or more positions the score (a head name or a score function) is followed from the
@@ -253,7 +268,11 @@ def within_study_drivers(model, data: TrainingData, score, position: np.ndarray,
     score on the position (up to the completeness of the integrated gradients). Returns the triple of
     ``contrast_drivers``: the gene table (``attribution`` = mean over the studies, each once; ``log2fc`` = the mean
     within-study log2 change per unit of position; ``same_sign`` = share of the studies with the mean's sign),
-    a summary, and the studies x features matrix of the studies' values."""
+    a summary, and the studies x features matrix of the studies' values. ``scale_studies``: a study's values are
+    divided by the size of its own slope of the score, so that they add up to 1 (or -1 for a study that moves against
+    the score) and every study counts the same in the mean, whatever the size of its step. The summary also has the
+    studies' slopes (``study_slopes``) and, under ``_study_log2fc``, the studies x features matrix of their log2
+    changes (not for the JSON report)."""
     gse = data.gse_codes
     v = np.asarray(position, dtype=np.float64)
     used = np.isfinite(v)
@@ -276,6 +295,11 @@ def within_study_drivers(model, data: TrainingData, score, position: np.ndarray,
         e_c.append(logx[r] - logx[r].mean(0)); s_c.append(s_end - s_end.mean())
         n_used += len(r)
     per_study = np.stack(A)
+    if scale_studies:
+        size = np.abs(np.array(slopes))
+        if (size < 1e-9).any():
+            raise ValueError(f"{label}: a study has no slope of the score on the position, so its values cannot be put on the common scale")
+        per_study = per_study / size[:, None]
     mean_attr = per_study.mean(0)
     table = pd.DataFrame({
         "feature": data.fs.ids,
@@ -292,12 +316,42 @@ def within_study_drivers(model, data: TrainingData, score, position: np.ndarray,
     summary = {"head": label, "low": low, "high": high, "steps": steps, "within_study": True, "per": per,
                "n_samples": {"used": int(n_used)}, "n_studies": {"used": int(len(studies))},
                "studies": [str(x) for x in pd.Series(data.splits["gse"].to_numpy()).groupby(gse).first().reindex(studies)],
+               "study_slopes": [float(x) for x in slopes], "studies_scaled": bool(scale_studies), "_study_log2fc": np.stack(F),
                "score_gap_high_minus_baseline": float(np.mean(slopes)), "sum_of_attributions": float(mean_attr.sum()),
                "largest_completeness_gap": float(max(gaps)),
                "share_of_attribution": {f"top_{k}": float(table["share"].head(k).sum()) for k in (10, 50, 200)},
                "share_of_attribution_towards_high": float(table.loc[pos, "share"].sum()),
                "towards_high_up_vs_down": {d: float(table.loc[pos & (table["direction"] == d), "share"].sum()) for d in ("up", "down")}}
     return table, summary, per_study
+
+
+def by_study_columns(per_study: np.ndarray, names: list, log2fc: np.ndarray | None = None) -> dict:
+    """Columns that tell what the studies share from what one of them has alone (``per_study``: studies x rows, each
+    study on the same scale; ``log2fc`` the same shape). ``shared``: the smallest of the studies' values when all
+    have the same sign, with that sign, else 0: a row is as strong as its weakest study. ``shared_rank``: 1 for the
+    largest ``shared`` (empty where it is 0). ``top_study`` and ``top_study_share``: the study with the largest value
+    and its part of the sum of the absolute values (1 / number of studies when all are alike, 1 when one study has it
+    alone). ``studies_same_change``: the number of studies whose log2 change has the sign of the mean change. Then
+    ``attribution_<study>`` and ``log2fc_<study>`` for every study."""
+    P = np.asarray(per_study, dtype=np.float64)
+    sign, size = np.sign(P), np.abs(P)
+    agree = (sign == sign[0]).all(0) & (sign[0] != 0)
+    shared = np.where(agree, sign[0] * size.min(0), 0.0)
+    order = np.argsort(-np.abs(shared), kind="stable")
+    rank = np.full(P.shape[1], np.nan)
+    rank[order] = np.arange(1, P.shape[1] + 1)
+    total = size.sum(0)
+    cols = {"shared": shared, "shared_rank": np.where(shared != 0, rank, np.nan),
+            "top_study": np.asarray(names, dtype=object)[size.argmax(0)],
+            "top_study_share": np.divide(size.max(0), total, out=np.zeros(P.shape[1]), where=total > 0)}
+    if log2fc is not None:
+        F = np.asarray(log2fc, dtype=np.float64)
+        cols["studies_same_change"] = (np.sign(F) == np.sign(F.mean(0))[None, :]).sum(0)
+    for i, n in enumerate(names):
+        cols[f"attribution_{n}"] = P[i]
+        if log2fc is not None:
+            cols[f"log2fc_{n}"] = F[i]
+    return cols
 
 
 def study_bootstrap(per_study: np.ndarray, top: int, n_boot: int = 200, seed: int = 0) -> dict:

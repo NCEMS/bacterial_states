@@ -16,6 +16,7 @@ bundle). Everything a run writes stays in the folder and is not tracked by git.
 | [atlas_vs_single_study](atlas_vs_single_study/README.md) | what the atlas adds to one study's DESeq2 analysis: each study held out and predicted by another study, by a meta-analysis and by the atlas (temperature, growth phase, oxygen) | atlas tables, the axes of `atlas_axes`, R with DESeq2 (the inGEST environment) |
 | [GSE128997_uti](GSE128997_uti/README.md) | infection against urine culture, paired by patient isolate: the calls and the growth-phase and medium dimensions of a study the model never saw | atlas tables |
 | [GSE224463_rpoS_stress_time_courses](GSE224463_rpoS_stress_time_courses/README.md) | a study the model never saw: wild type and Δ*rpoS* through stationary-phase entry, cold and high osmolarity; its atlas neighbours, calls over the seeds and growth phase along each time course (`extract`) | the bundle |
+| [csrA_knockout](csrA_knockout/README.md) | *csrA* mutants against their wild type in three training studies: a dimension of the embedding fitted within studies (`axes --within-study`), its genes split into what the studies share and what one has alone (`drivers --by-study`, DESeq2 per study), the mutants' atlas neighbours, whether the direction is specific to CsrA, and a 3-D page with the studies highlighted | atlas tables (module table for regulons and KEGG); R with DESeq2 (the inGEST environment) for `run.sh deseq` |
 
 The three read-based examples also write `atlas/atlas_view.html`: one page with an interactive 3-D map of the atlas
 and the example's own samples in it (`bash run.sh view` makes the page alone; see
@@ -23,4 +24,4 @@ and the example's own samples in it (`bash run.sh view` makes the page alone; se
 
 "Atlas tables" are the training tables in `../../atlas_data/` (from the training-data release) and the counting
 annotation in `../../resources/annotation/`. The studies of the examples are TEST studies of the model (GSE224463 is
-withheld), so the model was not fitted on them.
+withheld), so the model was not fitted on them; the three studies of `csrA_knockout` are training studies.

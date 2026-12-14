@@ -186,3 +186,62 @@ def test_cli_scores_new_samples(tmp_path):
     # a query embedded with another bundle (other columns) is refused
     q.rename(columns={"z1": "x1"}).to_csv(tmp_path / "embedded" / "embedding.tsv", sep="\t")
     assert main(args) == 1
+
+
+def test_within_study_axis_ignores_what_differs_between_studies():
+    """Two categories that exist only as a contrast inside four studies with large offsets of their own: the within-study
+    axis puts every study's own reference at 0 and its other category near 1, held out or not, also a third group of a
+    fitted study that was only scored; a study with one category takes no part and has no score."""
+    rng = np.random.RandomState(1)
+    dim, effect = 8, np.r_[1.0, np.zeros(7)]
+    rows, Z = [], []
+    for s in range(5):
+        offset = rng.normal(scale=8.0, size=dim)
+        for cat, shift in (("wt", 0.0), ("mut", 1.0), ("", -1.0)):
+            if s == 4 and cat != "wt":
+                continue
+            for j in range(4):
+                Z.append(offset + shift * effect + rng.normal(scale=0.1, size=dim))
+                rows.append({"sample": f"S{s}_{cat or 'other'}_{j}", "gse": f"G{s}", "split": 1, "category": cat})
+    frame, Z = pd.DataFrame(rows).set_index("sample"), np.array(Z)
+    spec = AxisSpec.parse("m:c:wt,mut")
+    s = axis_scores(Z, frame, spec, n_folds=4, within_study=True)["scores"]
+    fitted = s[s["gse"] != "G4"]
+    assert set(fitted.loc[fitted["category"] != "", "role"]) == {"fitted"}
+    means = fitted.groupby(["gse", "category"])["ordinal"].mean().unstack()
+    assert np.allclose(means["wt"], 0, atol=1e-9)
+    assert means["mut"].between(0.7, 1.3).all() and means[""].between(-1.3, -0.7).all()
+    assert set(s.loc[s["gse"] == "G4", "role"]) == {"one_category"} and s.loc[s["gse"] == "G4", "ordinal"].isna().all()
+    plain = axis_scores(Z, frame, spec, n_folds=4)["scores"]          # across studies the offsets swamp the contrast
+    assert plain.loc[plain["category"] == "wt"].groupby("gse")["ordinal"].mean().abs().max() > 2
+    one = frame["gse"] == "G4"                                        # no study with two categories: nothing to fit
+    with pytest.raises(ValueError, match="two fitted categories"):
+        axis_scores(Z[one.to_numpy()], frame[one], spec, within_study=True)
+
+
+
+def test_equal_studies_do_not_depend_on_the_size_of_a_study_contrast():
+    """With equal studies the fitted direction is the same when one study's contrast is made ten times larger: every
+    study's centred samples are brought to the same contrast length before the fit."""
+    rng = np.random.RandomState(2)
+    dim = 6
+    rows, Z = [], []
+    for s in range(3):
+        offset, step = rng.normal(scale=5.0, size=dim), np.eye(dim)[0] + 0.5 * np.eye(dim)[1 + s]
+        for cat, k in (("wt", 0.0), ("mut", 1.0)):
+            for j in range(4):
+                Z.append(offset + k * step + rng.normal(scale=0.05, size=dim))
+                rows.append({"sample": f"S{s}_{cat}_{j}", "gse": f"G{s}", "split": 1, "category": cat})
+    frame, Z = pd.DataFrame(rows).set_index("sample"), np.array(Z)
+    g0 = (frame["gse"] == "G0").to_numpy()
+    big = Z.copy()
+    big[g0] = Z[g0].mean(0) + 10 * (Z[g0] - Z[g0].mean(0))
+    spec = AxisSpec.parse("m:c:wt,mut")
+
+    def direction(X, **kw):
+        w = np.array(axis_scores(X, frame, spec, n_folds=3, within_study=True, **kw)["weights"]["ordinal"])
+        return w / np.linalg.norm(w)
+    assert direction(Z, equal_studies=True) @ direction(big, equal_studies=True) > 0.9999
+    assert direction(Z) @ direction(big) < 0.999
+    with pytest.raises(ValueError, match="within_study"):
+        axis_scores(Z, frame, spec, equal_studies=True)

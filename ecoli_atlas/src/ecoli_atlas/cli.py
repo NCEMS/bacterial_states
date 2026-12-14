@@ -354,8 +354,8 @@ def cmd_drivers(args) -> int:
     from .artifacts import MANIFEST_FILE, SPLITS_FILE, ModelBundle
     from .config import HEADS
     from .data import build_training
-    from .drivers import (axis_score, combine_seeds, contrast_drivers, default_contrasts, expression_units, gene_drivers, read_axis,
-                          refit_axis, study_bootstrap, unit_matrix, unit_table, within_study_drivers)
+    from .drivers import (axis_score, by_study_columns, combine_seeds, contrast_drivers, default_contrasts, expression_units, gene_drivers,
+                          read_axis, refit_axis, study_bootstrap, unit_matrix, unit_table, within_study_drivers)
     from .features import read_feature_table
     from .figures.drivers import fig_drivers
     from .figures.plotting import apply_style
@@ -418,6 +418,8 @@ def cmd_drivers(args) -> int:
                 position, per = np.where(np.isfinite(position), xv, np.nan), args.within_x
         elif args.within_x:
             raise ValueError("--within-x goes with --within-study")
+        if args.by_study and not args.within_study:
+            raise ValueError("--by-study goes with --within-study")
         feat = read_feature_table(args.features)
         logx = data.expression
         unit = expression_units(feat, data.fs.ids, logx[data.tr_rows], data.splits["gse"].to_numpy()[data.tr_rows], min_r=args.unit_r)
@@ -443,7 +445,8 @@ def cmd_drivers(args) -> int:
                 if position is not None:
                     sc = axis_score(axis_by_path[p]["weights"], axis_by_path[p]["mean"], axis_by_path[p]["sd"]) if axis else args.head
                     table, summary, study_attr = within_study_drivers(b.model, data, sc, position, label, low, high, device,
-                                                                      steps=args.steps, per=per)
+                                                                      steps=args.steps, per=per, scale_studies=args.by_study)
+                    study_fc = summary.pop("_study_log2fc")          # the same for every seed: made from the data alone
                 elif axis:
                     ax = axis_by_path[p]
                     lo, hi = np.where(category == low)[0], np.where(category == high)[0]
@@ -471,6 +474,19 @@ def cmd_drivers(args) -> int:
                     boot = study_bootstrap(P, top, n_boot=args.study_boot)
                     for col, v in boot.items():
                         tbl[col] = pd.Series(v, index=ids).reindex(tbl[key]).to_numpy()
+            by_study = None
+            if args.by_study:               # what the studies share and what one has alone: the seed mean of every study's values
+                S = np.mean(per_study, axis=0)
+                G = unit_matrix(unit)
+                first = [data.fs.ids[int(np.where(unit == u)[0][0])] for u in np.unique(unit)]
+                names = per_summary[0]["studies"]
+                for tbl, key, P, F, ids in ((genes, "feature", S, study_fc, data.fs.ids), (units, "unit_id", S @ G, study_fc @ G / G.sum(0), first)):
+                    for col, v in by_study_columns(P, names, F).items():
+                        tbl[col] = pd.Series(v, index=ids).reindex(tbl[key]).to_numpy()
+                by_study = {"studies": names, "study_slopes": [float(x) for x in np.mean([s["study_slopes"] for s in per_summary], axis=0)],
+                            "units_shared": int((units["shared"] != 0).sum()),
+                            "units_one_study": int((units["top_study_share"] >= 0.8).sum()),
+                            "top_units_shared": list(units.sort_values("shared_rank")["unit"].head(args.top))}
             name = f"{label}_within_study" if position is not None else f"{label}_{low}_to_{high}"
             genes.to_csv(out / f"drivers_{name}.tsv", sep="\t", index=False, float_format="%.5g")
             units.to_csv(out / f"units_{name}.tsv", sep="\t", index=False, float_format="%.5g")
@@ -478,6 +494,9 @@ def cmd_drivers(args) -> int:
             fig_drivers(genes, label, low, high, out, formats, top=args.top, stem=stem)
             fig_drivers(units, label, low, high, out, formats, top=args.top, label="unit", name="units", stem=stem)
             summary = dict(per_summary[0])
+            if by_study:
+                summary["by_study"] = by_study
+                summary.pop("study_slopes", None)
             if args.gsea:   # GO terms, apart for the genes higher and lower in the high class, each ranked by signed attribution
                 from .figures.gsea import fig_gsea_bars
                 from .gsea import ranking_by_symbol, run as run_gsea
@@ -527,6 +546,11 @@ def cmd_drivers(args) -> int:
                 by_seed = pd.concat([g.set_index("feature")["attribution"] for g in per_gene], axis=1).corr(method="spearman").to_numpy()
                 summary["rank_correlation_between_seeds_genes"] = float(by_seed[np.triu_indices(len(per_gene), 1)].mean())
             summaries.append(summary)
+            if by_study:
+                _info(f"{name}: every study on one scale (slopes of the score: "
+                      + ", ".join(f"{g} {v:.2f}" for g, v in zip(by_study["studies"], by_study["study_slopes"]))
+                      + f"); {by_study['units_shared']} of {n_units} units have the same sign in every study, "
+                      f"{by_study['units_one_study']} have 80% or more of their size from one study")
             n_key = "used" if position is not None else high
             _info(f"{name}: {summary['n_samples'][n_key]} {'samples' if position is not None else high + ' samples'} in "
                   f"{summary['n_studies'][n_key]} studies{' with two or more positions (' + per + ')' if position is not None else ''}; "
@@ -938,6 +962,12 @@ def cmd_axes(args) -> int:
     except (ValueError, FileNotFoundError) as e:
         _info(f"error: {e}")
         return 1
+    if args.equal_studies and not args.within_study:
+        _info("error: --equal-studies goes with --within-study")
+        return 1
+    if args.within_study and args.query:
+        _info("error: --within-study scores a sample against the fitted samples of its own study; --query samples have none")
+        return 1
     meta = read_table(args.metadata)
     if args.exclude_study:                       # atlas studies kept out of the fits and the tables (e.g. a held-out study)
         keep = ~splits["gse"].astype(str).isin(args.exclude_study).to_numpy()
@@ -1021,7 +1051,8 @@ def cmd_axes(args) -> int:
     for spec in specs:
         try:
             frame = category_frame(meta, splits, spec, where)
-            res = axis_scores(emb.to_numpy(dtype=np.float64), frame, spec, n_folds=args.folds, seed=args.seed, l2=args.l2)
+            res = axis_scores(emb.to_numpy(dtype=np.float64), frame, spec, n_folds=args.folds, seed=args.seed, l2=args.l2,
+                              within_study=args.within_study, equal_studies=args.equal_studies)
         except ValueError as e:
             _info(f"error: {e}")
             return 1
@@ -1032,7 +1063,9 @@ def cmd_axes(args) -> int:
         if seed_Z:
             from .seeds import spread
             try:
-                per = {n: axis_scores(Z, frame, spec, n_folds=args.folds, seed=args.seed, l2=args.l2)["scores"] for n, Z in seed_Z.items()}
+                per = {n: axis_scores(Z, frame, spec, n_folds=args.folds, seed=args.seed, l2=args.l2, within_study=args.within_study,
+                                          equal_studies=args.equal_studies)["scores"]
+                       for n, Z in seed_Z.items()}
             except ValueError as e:
                 _info(f"error: --seeds: {e}")
                 return 1
@@ -1050,6 +1083,7 @@ def cmd_axes(args) -> int:
                           meta[spec.column].astype(str).str.strip().reindex(scores.index).where(scores["category"] != "", ""))
         scores.to_csv(out / f"axis_{spec.name}_scores.tsv", sep="\t", float_format="%.5g")
         summary = summarize(scores, spec) | {"column": spec.column, "blocks": args.blocks, "where": where, "l2": args.l2, "folds": args.folds,
+                                             "within_study": bool(args.within_study), "equal_studies": bool(args.equal_studies),
                                              "thresholds": res["thresholds"],
                                              "weights": res["weights"], "embedding_columns": list(emb.columns)}
         if spec.members:
@@ -1271,6 +1305,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--within-x", metavar="COLUMN",
                     help="with --within-study: regress on this numeric metadata column instead of the class rank "
                     "(e.g. growth_temperature: attribution per degree)")
+    sp.add_argument("--by-study", action="store_true",
+                    help="with --within-study: what the studies share and what one of them has alone. Every study's values are "
+                    "divided by the size of its own step of the score, so that every study counts the same in `attribution`; the "
+                    "tables get `attribution_<study>` and `log2fc_<study>` for every study, `shared` (the smallest of the studies' "
+                    "values when all have the same sign, else 0) with `shared_rank`, `top_study` / `top_study_share` (the study "
+                    "with the largest value and its part of the total) and `studies_same_change`")
     sp.add_argument("--gsea", action="store_true", help="also the GO-term enrichment of the genes ranked by attribution "
                     "(gsea_<contrast>.tsv, fig_gsea_<contrast>; needs gseapy)")
     sp.add_argument("--modules", metavar="TSV", help="also score curated gene modules (modules_<contrast>.tsv, "
@@ -1441,6 +1481,18 @@ def build_parser() -> argparse.ArgumentParser:
                     "embedded with `embed --seeds`. The spread is the dependence on training randomness only")
     sp.add_argument("--folds", type=int, default=5, help="study folds of the out-of-fold scores")
     sp.add_argument("--l2", type=float, default=1.0, help="ridge penalty of the ordinal model")
+    sp.add_argument("--within-study", action="store_true",
+                    help="fit the axes on differences within studies: every study with samples of two or more fitted categories is "
+                         "centred on itself before the fits (a study with one category takes no part), so that what differs between "
+                         "the studies does not enter the direction. A sample's score is then relative to the mean of its study's "
+                         "lowest fitted category, in units of the last category's median over the fitted studies; samples of "
+                         "studies without fitted samples have no score. For categories that exist only as contrasts within a few "
+                         "studies, e.g. a mutant against its wild type")
+    sp.add_argument("--equal-studies", action="store_true",
+                    help="with --within-study: every study counts the same in the fits, whatever the size of its contrast and its "
+                         "number of samples (its centred samples are divided by the typical distance of its category means from its "
+                         "centre, and every category of every study has the same total weight), so that the direction is what the "
+                         "studies' contrasts have in common, not that of the study with the largest contrast")
     sp.add_argument("--seed", type=int, default=0)
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")

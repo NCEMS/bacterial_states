@@ -17,6 +17,17 @@ Categories named in ``holdout`` are left out of both fits and scored with the mo
 studies' samples: this is the test of whether the ordinal score extrapolates (late stationary
 beyond stationary) or interpolates (an in-between category left out).
 
+With ``within_study`` an axis is fitted on differences within studies: every study with samples of
+two or more fitted categories is centred on itself (the mean of its categories' means) before the
+fits, so that what differs between the studies cannot enter the direction, and a study with one
+category takes no part. The scores are then read within a study too: relative to the mean of the
+study's lowest fitted category, in units of the median of the last category over the fitted
+studies. Samples of studies without fitted samples have no score. With ``equal_studies`` as well,
+every study counts the same in these fits whatever the size of its contrast and its number of
+samples: its centred samples are divided by the typical distance of its category means from its
+centre, and every category of every study has the same total weight. The direction is then what
+the studies' contrasts have in common, not that of the study with the largest contrast.
+
 Only the embedding itself is taken as given. It was trained with the samples of the training pool,
 so every table also reports the samples the embedding has never fitted (TEST and projected).
 """
@@ -169,6 +180,40 @@ def unit_scale(score: np.ndarray, rank: np.ndarray, rows: np.ndarray, lo: int, h
     return a, (b - a) if b != a else 1.0
 
 
+def study_centred(Z: np.ndarray, rank: np.ndarray, study: np.ndarray, unit_contrast: bool = False) -> np.ndarray:
+    """``Z`` with every study centred on itself: minus the mean of the means of its categories (so
+    that a study's larger category does not set its centre). ``unit_contrast``: the study is also
+    divided by the root mean square distance of its category means from that centre, which gives
+    the contrasts of all studies the same length."""
+    out = np.array(Z, dtype=np.float64)
+    for g in np.unique(study):
+        sel = study == g
+        means = np.array([Z[sel & (rank == r)].mean(0) for r in np.unique(rank[sel])])
+        out[sel] -= means.mean(0)
+        if unit_contrast:
+            size = np.sqrt(((means - means.mean(0)) ** 2).sum(1).mean())
+            if size > 0:
+                out[sel] /= size
+    return out
+
+
+def cell_weights(rank: np.ndarray, study: np.ndarray) -> np.ndarray:
+    """Every category of every study has the same total weight."""
+    n = pd.DataFrame({"rank": rank, "study": study}).groupby(["rank", "study"])["rank"].transform("size").to_numpy(dtype=float)
+    return 1.0 / n
+
+
+def study_referenced(score: np.ndarray, rank: np.ndarray, study: np.ndarray, is_fit: np.ndarray) -> np.ndarray:
+    """Scores relative to the study's own reference: minus the mean score of its samples of the
+    lowest fitted category it has. NaN for the samples of studies without fitted samples."""
+    out = np.full(len(score), np.nan)
+    for g in np.unique(study[is_fit]):
+        sel = study == g
+        own = sel & is_fit
+        out[sel] = score[sel] - score[own & (rank == rank[own].min())].mean()
+    return out
+
+
 def study_folds(study: np.ndarray, n_folds: int, seed: int) -> np.ndarray:
     """A fold per sample, whole studies together, about the same number of samples per fold."""
     sizes = pd.Series(study).value_counts()
@@ -182,7 +227,8 @@ def study_folds(study: np.ndarray, n_folds: int, seed: int) -> np.ndarray:
     return pd.Series(study).map(fold_of).to_numpy()
 
 
-def axis_scores(Z: np.ndarray, frame: pd.DataFrame, spec: AxisSpec, n_folds: int = 5, seed: int = 0, l2: float = 1.0) -> dict:
+def axis_scores(Z: np.ndarray, frame: pd.DataFrame, spec: AxisSpec, n_folds: int = 5, seed: int = 0, l2: float = 1.0,
+                within_study: bool = False, equal_studies: bool = False) -> dict:
     """Scores of every sample on one axis.
 
     Z: samples x embedding columns. frame: per sample ``gse``, ``split`` and the category (column
@@ -194,7 +240,15 @@ def axis_scores(Z: np.ndarray, frame: pd.DataFrame, spec: AxisSpec, n_folds: int
     fitted_ranks = [rank_of[c] for c in spec.fitted]
     lo, hi = fitted_ranks[0], fitted_ranks[-1]
     study = frame["gse"].to_numpy()
+    if equal_studies and not within_study:
+        raise ValueError("equal_studies goes with within_study")
+    weights_of = cell_weights if equal_studies else sample_weights
     is_fit = np.isin(rank, fitted_ranks)
+    if within_study:                                     # only studies with two or more fitted categories can be centred
+        n_cat = pd.DataFrame({"study": study[is_fit], "rank": rank[is_fit]}).groupby("study")["rank"].nunique()
+        is_fit &= np.isin(study, n_cat.index[n_cat >= 2].to_numpy())
+        if not is_fit.any():
+            raise ValueError(f"axis {spec.name}: no study has samples of two fitted categories, so nothing can be fitted within studies")
     fit_rows = np.where(is_fit)[0]
     present = [r for r in fitted_ranks if (rank[fit_rows] == r).any()]
     if lo not in present or hi not in present:
@@ -211,14 +265,22 @@ def axis_scores(Z: np.ndarray, frame: pd.DataFrame, spec: AxisSpec, n_folds: int
     fold[fit_rows] = study_folds(study[fit_rows], k, seed)
 
     def fit_pair(rows):
-        w = sample_weights(rank[rows], study[rows])
-        ordinal = OrdinalModel(l2).fit(Z[rows], rank[rows], w)
+        X = Z
+        if within_study:
+            X = Z.copy()
+            X[rows] = study_centred(Z[rows], rank[rows], study[rows], unit_contrast=equal_studies)
+        w = weights_of(rank[rows], study[rows])
+        ordinal = OrdinalModel(l2).fit(X[rows], rank[rows], w)
         ends = rows[np.isin(rank[rows], (lo, hi))]
-        anchor = AnchorModel().fit(Z[ends], rank[ends] == hi, sample_weights(rank[ends], study[ends]))
+        anchor = AnchorModel().fit(X[ends], rank[ends] == hi, weights_of(rank[ends], study[ends]))
         out = {}
         for name, model in (("ordinal", ordinal), ("anchor", anchor)):
             s = model.score(Z)
+            if within_study:
+                s = study_referenced(s, rank, study, is_fit)
             a, b = unit_scale(s, rank, rows, lo, hi)
+            if within_study:                             # 0 stays the mean of the study's own reference samples
+                a, b = 0.0, (a + b) if a + b != 0 else 1.0
             out[name] = (model, (s - a) / b, a, b)
         return out
 
@@ -244,7 +306,7 @@ def axis_scores(Z: np.ndarray, frame: pd.DataFrame, spec: AxisSpec, n_folds: int
             scores[name][idx] = res[name][1][idx]
     out = frame[["gse", "split", "category"]].copy()
     out["rank"] = np.where(rank >= 0, rank, np.nan)
-    out["role"] = np.where(is_fit, "fitted", np.where(rank >= 0, "holdout", ""))
+    out["role"] = np.where(is_fit, "fitted", np.where(np.isin(rank, fitted_ranks), "one_category", np.where(rank >= 0, "holdout", "")))
     for name in scores:
         out[name] = scores[name]
     ordinal_model, _, a, b = full["ordinal"]

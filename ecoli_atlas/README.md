@@ -800,6 +800,16 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
 - `--holdout CATEGORY` leaves a category out of both fits and only scores it: the test of
   extrapolation (late stationary beyond stationary) or interpolation. An end category needs samples
   of at least two studies, otherwise it is refused.
+- `--within-study` fits the axes on differences within studies, for categories that exist only as a contrast inside a
+  few studies (a mutant against its wild type): every study with samples of two or more fitted categories is centred
+  on itself before the fits, and a study with one category takes no part, so that what differs between the studies
+  does not enter the direction. A score is then relative to the mean of the study's own lowest fitted category (0),
+  in units of the last category's median over the fitted studies (1); a study is still scored by the fit without it.
+  Samples of studies without fitted samples have no score, and `--query` cannot be combined with it. With
+  `--equal-studies` as well, every study counts the same in the fit whatever the size of its contrast and its number
+  of samples (its centred samples are divided by the typical distance of its category means from its centre, and every
+  category of every study has the same total weight). `drivers --axis` reads both options from the summary and refits
+  the axis the same way on every seed (`examples/csrA_knockout`).
 - A category can group several values of the column: `label=value1+value2`, e.g.
   `--axis carbon:carbon_source:sugar=glucose+other_sugar,non_sugar=glycerol+organic_acid`. The score table then
   keeps each sample's own value (`value`) and the summary has the median of every value (`value_medians`), so the
@@ -937,6 +947,15 @@ changes the growth rate).
 ecoli_atlas drivers $T --models outputs/models --axis axes/temperature/axis_temperature_summary.json --within-study \
     --within-x growth_temperature --out drivers/temperature
 ```
+
+**What the studies share** (`--by-study`, with `--within-study`). The mean over the studies is led by the study with the
+largest step of the score, and by whatever one study has alone. `--by-study` divides every study's values by the size of
+its own step, so that the studies count the same in `attribution`, and adds to the gene and unit tables
+`attribution_<study>` and `log2fc_<study>` for every study, `shared` (the smallest of the studies' values when all have
+the same sign, with that sign, else 0: a row is as strong as its weakest study) with `shared_rank`, `top_study` and
+`top_study_share` (the study with the largest value and its part of the total: 1 when one study has it alone) and
+`studies_same_change` (studies whose log2 change has the sign of the mean). For a contrast held by a few studies, e.g. a
+mutant against its wild type in three of them (`examples/csrA_knockout`).
 
 **GO terms** (`--gsea`): two tests, one for the genes higher in the high class (`direction` up) and one for those
 lower in it (down), each ranking its genes by their signed attribution (seed mean) against the GO sets (see

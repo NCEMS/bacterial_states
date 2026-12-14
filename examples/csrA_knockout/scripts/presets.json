@@ -1,0 +1,34 @@
+[
+  {
+    "id": "csrA_three_studies",
+    "title": "csrA mutants and their wild types in three studies",
+    "gse": ["GSE107833", "GSE102381", "GSE103415"],
+    "layout": "pca_all",
+    "color_by": "perturbed_genes",
+    "caption": "The three studies of the atlas with a csrA mutant and its wild type: MG1655 in Kornberg medium (GSE107833, with csrB csrC and csrD mutants and complemented strains), MG1655 in LB before and after rifampicin (GSE102381) and the enteropathogenic strain E2348/69 in M9 with casamino acids (GSE103415). Colour is the perturbed gene; \"not given\" are the samples with no perturbed gene: the wild types, and in GSE107833 the reference strain."
+  },
+  {
+    "id": "csrA_GSE107833",
+    "title": "GSE107833: csrA, csrB csrC and csrD mutants of MG1655",
+    "gse": ["GSE107833"],
+    "layout": "pca_all",
+    "color_by": "title_group",
+    "caption": "MG1655 (pgaC background, pBR322) in Kornberg medium at OD 2: wild type, csrA, csrD, csrB csrC and their combinations, with complemented strains, three replicates each. Colour is the genotype from the GEO titles."
+  },
+  {
+    "id": "csrA_GSE102381",
+    "title": "GSE102381: MG1655 and csrA::kan in LB, before and after rifampicin",
+    "gse": ["GSE102381"],
+    "layout": "pca_all",
+    "color_by": "perturbed_genes",
+    "caption": "Two replicate cultures of each genotype at OD 0.5; T0 is before rifampicin, the later samples 2.5 to 15 min after it (transcription arrested). Only the T0 samples are used for the csrA comparison of the example."
+  },
+  {
+    "id": "csrA_GSE103415",
+    "title": "GSE103415: enteropathogenic E2348/69 and its csrA deletion",
+    "gse": ["GSE103415"],
+    "layout": "pca_all",
+    "color_by": "perturbed_genes",
+    "caption": "E2348/69 and its csrA deletion in modified M9 with casamino acids and glucose at OD 1, three replicates each."
+  }
+]

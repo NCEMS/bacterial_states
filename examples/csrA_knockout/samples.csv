@@ -1,0 +1,52 @@
+sample,study,csrA,genotype,group,strain,medium,geo_title
+GSM2881245,GSE107833,wild_type,WT,GSE107833 WT,MG1655,other,WT pgaC pBR322-empty A
+GSM2881246,GSE107833,csrA_mutant,csrA,GSE107833 csrA,MG1655,other,csrA pgaC pBR322-empty A
+GSM2881247,GSE107833,,csrD,GSE107833 csrD,MG1655,other,csrD pgaC pBR322-empty A
+GSM2881248,GSE107833,,csrB csrC,GSE107833 csrB csrC,MG1655,other,csrB csrC pgaC pBR322-empty A
+GSM2881249,GSE107833,,csrA csrD,GSE107833 csrA csrD,MG1655,other,csrA csrD pgaC pBR322-empty A
+GSM2881250,GSE107833,,csrA csrD + pcsrA,GSE107833 csrA csrD + pcsrA,MG1655,other,csrA csrD pgaC pBR322-csrA A
+GSM2881251,GSE107833,,csrA csrD + pcsrD,GSE107833 csrA csrD + pcsrD,MG1655,other,csrA csrD pgaC pBR322-csrD A
+GSM2881252,GSE107833,,csrB csrC csrD,GSE107833 csrB csrC csrD,MG1655,other,csrB csrC csrD pgaC pBR322-empty A
+GSM2881253,GSE107833,,csrB csrC csrD + pCsrB,GSE107833 csrB csrC csrD + pCsrB,MG1655,other,csrB csrC csrD pgaC pBR322-CsrB A
+GSM2881254,GSE107833,,csrB csrC csrD + pCsrD,GSE107833 csrB csrC csrD + pCsrD,MG1655,other,csrB csrC csrD pgaC pBR322-CsrD A
+GSM2881255,GSE107833,wild_type,WT,GSE107833 WT,MG1655,other,WT pgaC pBR322-empty B
+GSM2881256,GSE107833,csrA_mutant,csrA,GSE107833 csrA,MG1655,other,csrA pgaC pBR322-empty B
+GSM2881257,GSE107833,,csrD,GSE107833 csrD,MG1655,other,csrD pgaC pBR322-empty B
+GSM2881258,GSE107833,,csrB csrC,GSE107833 csrB csrC,MG1655,other,csrB csrC pgaC pBR322-empty B
+GSM2881259,GSE107833,,csrA csrD,GSE107833 csrA csrD,MG1655,other,csrA csrD pgaC pBR322-empty B
+GSM2881260,GSE107833,,csrA csrD + pcsrA,GSE107833 csrA csrD + pcsrA,MG1655,other,csrA csrD pgaC pBR322-csrA B
+GSM2881261,GSE107833,,csrA csrD + pcsrD,GSE107833 csrA csrD + pcsrD,MG1655,other,csrA csrD pgaC pBR322-csrD B
+GSM2881262,GSE107833,,csrB csrC csrD,GSE107833 csrB csrC csrD,MG1655,other,csrB csrC csrD pgaC pBR322-empty B
+GSM2881263,GSE107833,,csrB csrC csrD + pCsrB,GSE107833 csrB csrC csrD + pCsrB,MG1655,other,csrB csrC csrD pgaC pBR322-CsrB B
+GSM2881264,GSE107833,,csrB csrC csrD + pCsrD,GSE107833 csrB csrC csrD + pCsrD,MG1655,other,csrB csrC csrD pgaC pBR322-CsrD B
+GSM2881265,GSE107833,wild_type,WT,GSE107833 WT,MG1655,other,WT pgaC pBR322-empty C
+GSM2881266,GSE107833,csrA_mutant,csrA,GSE107833 csrA,MG1655,other,csrA pgaC pBR322-empty C
+GSM2881267,GSE107833,,csrD,GSE107833 csrD,MG1655,other,csrD pgaC pBR322-empty C
+GSM2881268,GSE107833,,csrB csrC,GSE107833 csrB csrC,MG1655,other,csrB csrC pgaC pBR322-empty C
+GSM2881269,GSE107833,,csrA csrD,GSE107833 csrA csrD,MG1655,other,csrA csrD pgaC pBR322-empty C
+GSM2881270,GSE107833,,csrA csrD + pcsrA,GSE107833 csrA csrD + pcsrA,MG1655,other,csrA csrD pgaC pBR322-csrA C
+GSM2881271,GSE107833,,csrA csrD + pcsrD,GSE107833 csrA csrD + pcsrD,MG1655,other,csrA csrD pgaC pBR322-csrD C
+GSM2881272,GSE107833,,csrB csrC csrD,GSE107833 csrB csrC csrD,MG1655,other,csrB csrC csrD pgaC pBR322-empty C
+GSM2881273,GSE107833,,csrB csrC csrD + pCsrB,GSE107833 csrB csrC csrD + pCsrB,MG1655,other,csrB csrC csrD pgaC pBR322-CsrB C
+GSM2881274,GSE107833,,csrB csrC csrD + pCsrD,GSE107833 csrB csrC csrD + pCsrD,MG1655,other,csrB csrC csrD pgaC pBR322-CsrD C
+GSM2735773,GSE102381,wild_type,WT before rif,GSE102381 WT before rif,MG1655,LB,MG1655 1 T0
+GSM2735774,GSE102381,,WT rif 2.5 min,GSE102381 WT rif 2.5 min,MG1655,LB,MG1655 1 T2.5
+GSM2735775,GSE102381,,WT rif 5 min,GSE102381 WT rif 5 min,MG1655,LB,MG1655 1 T5
+GSM2735778,GSE102381,csrA_mutant,csrA::kan before rif,GSE102381 csrA::kan before rif,MG1655,LB,csrA::kan 1 T0
+GSM2735779,GSE102381,,csrA::kan rif 2.5 min,GSE102381 csrA::kan rif 2.5 min,MG1655,LB,csrA::kan 1 T2.5
+GSM2735780,GSE102381,,csrA::kan rif 5 min,GSE102381 csrA::kan rif 5 min,MG1655,LB,csrA::kan 1 T5
+GSM2735781,GSE102381,,csrA::kan rif 10 min,GSE102381 csrA::kan rif 10 min,MG1655,LB,csrA::kan 1 T10
+GSM2735782,GSE102381,,csrA::kan rif 15 min,GSE102381 csrA::kan rif 15 min,MG1655,LB,csrA::kan 1 T15
+GSM2735783,GSE102381,wild_type,WT before rif,GSE102381 WT before rif,MG1655,LB,MG1655 2 T0
+GSM2735784,GSE102381,,WT rif 2.5 min,GSE102381 WT rif 2.5 min,MG1655,LB,MG1655 2 T2.5
+GSM2735785,GSE102381,,WT rif 5 min,GSE102381 WT rif 5 min,MG1655,LB,MG1655 2 T5
+GSM2735786,GSE102381,,WT rif 10 min,GSE102381 WT rif 10 min,MG1655,LB,MG1655 2 T10
+GSM2735788,GSE102381,csrA_mutant,csrA::kan before rif,GSE102381 csrA::kan before rif,MG1655,LB,csrA::kan 2 T0
+GSM2735789,GSE102381,,csrA::kan rif 2.5 min,GSE102381 csrA::kan rif 2.5 min,MG1655,LB,csrA::kan 2 T2.5
+GSM2735790,GSE102381,,csrA::kan rif 5 min,GSE102381 csrA::kan rif 5 min,MG1655,LB,csrA::kan 2 T5
+GSM2770905,GSE103415,csrA_mutant,csrA,GSE103415 csrA,E2348/69,M9,E.coli csrA knockout I
+GSM2770906,GSE103415,csrA_mutant,csrA,GSE103415 csrA,E2348/69,M9,E.coli csrA knockout II
+GSM2770907,GSE103415,csrA_mutant,csrA,GSE103415 csrA,E2348/69,M9,E.coli csrA knockout III
+GSM2770908,GSE103415,wild_type,WT,GSE103415 WT,E2348/69,M9,E.coli wt I
+GSM2770909,GSE103415,wild_type,WT,GSE103415 WT,E2348/69,M9,E.coli wt II
+GSM2770910,GSE103415,wild_type,WT,GSE103415 WT,E2348/69,M9,E.coli wt III

@@ -1,0 +1,235 @@
+# Example: csrA mutants against their wild type in three studies
+
+**Question.** Three studies of the atlas compare a *csrA* mutant with its wild type, in different strains and media.
+Do the mutants move the same way in the embedding, which genes move them, what are their nearest atlas samples, and
+is the direction they share specific to CsrA, and which of its genes do the studies have in common?
+
+**Data.** All three are training studies of the model, so the model was fitted on these samples (the mutants were
+fitted but never scored). `samples.csv` (tracked) lists the 51 samples of the three studies that are in the model,
+with the genotype read from the GEO titles; its column `csrA` marks the two groups compared in each study.
+
+| Study | Strain and conditions | Wild type | *csrA* mutant | Other samples of the study |
+|---|---|---|---|---|
+| GSE107833 | MG1655 (*pgaC* background, pBR322), Kornberg medium, OD 2 | 3 | 3 | *csrD*, *csrB csrC* and combinations, complemented strains (24) |
+| GSE102381 | MG1655, LB, OD 0.5 | 2 | 2 (*csrA*::kan) | the same cultures 2.5 to 15 min after rifampicin (11) |
+| GSE103415 | enteropathogenic E2348/69, M9 with casamino acids and glucose, OD 1 | 3 | 3 | none |
+
+The *csrA*-targeting antisense PNA of GSE191313 (a 15-minute knockdown in UPEC 536) is not used.
+
+```bash
+conda activate ecoli_ingest
+bash run.sh deseq            # DESeq2 on every study alone (R); 1 minute
+conda activate ecoli_atlas
+bash run.sh                  # axis, drivers, shared, neighbors, view; about 10 minutes
+bash run.sh axis             # about 1 minute
+bash run.sh drivers          # loads the atlas counts and attributes over the 8 seeds: 2 minutes on 16 CPUs, 5 GB
+bash run.sh shared           # the shared and the one-study tables of the drivers; reads deseq/ when it is there
+bash run.sh neighbors        # about 1 minute
+bash run.sh view             # about 5 minutes (two UMAP layouts)
+```
+
+The numbers below are from the run of 2026-12-14 with the current model (`outputs/models`).
+
+## 1. A csrA dimension of the embedding, fitted within studies (`axes/`)
+
+```bash
+python3 scripts/csrA_levels.py ../../atlas_data/metadata_v2.tsv samples.csv metadata_csrA.tsv
+ecoli_atlas axes --models ../../outputs/models --metadata metadata_csrA.tsv \
+    --axis csrA:csrA:wild_type,csrA_mutant --within-study --equal-studies --folds 3 --seeds --out axes
+python3 scripts/axis_groups.py axes samples.csv
+```
+
+The three studies differ in strain, medium and growth state far more than a mutant differs from its wild type, so
+the axis is fitted within studies (`--within-study`): each study is centred on itself before the fit, and a score
+is read against the study's own wild type (0) in units of the *csrA* effect in the studies the axis was fitted on
+(1). `--equal-studies` lets every study count the same in the fit whatever the size of its *csrA* effect. With three
+studies and three folds, every study is scored by the axis fitted on the other two.
+
+| Study scored (axis from the other two) | *csrA* mutant minus wild type | Seeds with the mutant higher | Over the seeds: median (range) |
+|---|---|---|---|
+| GSE107833 | 1.72 | 8 of 8 | 1.83 (0.41 to 2.69) |
+| GSE102381 | 0.26 | 8 of 8 | 0.43 (0.26 to 1.00) |
+| GSE103415 | 0.29 | 8 of 8 | 0.39 (0.18 to 0.89) |
+
+The mutant lies on the mutant side of its wild type in every study and every seed
+(`axis_csrA_within_study.tsv`). The size of the step is not shared: large in GSE107833, about a quarter of the
+others' effect in GSE102381 and GSE103415. Without `--equal-studies` the steps are 1.82, 0.24 and 0.29: the study
+with the large effect did not set the direction.
+
+The other samples of the studies were only scored (`axis_csrA_groups.tsv`, `fig_axis_csrA_groups`). The table gives
+them in the units above (`ordinal_*`) and on the study's own scale (`own_scale_*`: the score divided by that of the
+study's own *csrA* mutants, so that its wild type is 0 and its mutant 1); the figure is drawn on the study's own scale,
+which reads the other genotypes as parts of that study's *csrA* effect. The mutant is 1 on it by construction, so the
+test of the axis is the table above, not this scale.
+
+| GSE107833 | Score | On the study's own scale |
+|---|---|---|
+| wild type | 0 | 0 |
+| *csrA* | 1.72 | 1 |
+| *csrB csrC* | −1.31 | −0.76 |
+| *csrD* | 0.39 | 0.22 |
+| *csrA csrD* | 2.60 | 1.51 |
+| *csrA csrD* + plasmid *csrA* | 1.12 | 0.65 |
+| *csrA csrD* + plasmid *csrD* | 2.03 | 1.18 |
+| *csrB csrC csrD* | 0.38 | 0.22 |
+| *csrB csrC csrD* + plasmid *csrB* | 1.68 | 0.98 |
+| *csrB csrC csrD* + plasmid *csrD* | 0.34 | 0.19 |
+
+- **GSE107833.** The *csrB csrC* mutant, which lacks the two small RNAs that sequester CsrA, lies on the opposite
+  side of the wild type, three quarters of the *csrA* effect away; the *csrA csrD* double mutant lies half as far
+  again beyond the *csrA* mutant. Complementing the double mutant with plasmid *csrA* brings it part of the way back
+  (0.65), plasmid *csrD* does not (1.18). The three wild-type replicates spread from −0.39 to 0.64 on this scale, and
+  the three *csrA* replicates from 0.68 to 1.42.
+- **GSE102381.** Rifampicin moves the wild type about twice as far as the mutation does (1.9 on the study's own scale
+  after 2.5 min, 1.5 after 5 min) and both genotypes are back near the untreated wild type at 10 to 15 min (wild type
+  0.0, mutant 0.6 and −0.3): the axis also reads the arrest of transcription.
+
+### Is the direction specific to csrA? (`axes/axis_csrA_other_contrasts.tsv`)
+
+```bash
+python3 scripts/other_contrasts.py ../../outputs/models ../../atlas_data/metadata_v2.tsv axes samples.csv
+```
+
+No. Every other mutant of the atlas with untreated reference samples of its own study under the same conditions
+(344 contrasts in 112 studies) was put on the axis the same way.
+
+| *csrA* study (axis fitted without it) | Shift along the axis | Cosine with the axis | Other mutants with at least this cosine | Other mutants with at least this shift |
+|---|---|---|---|---|
+| GSE107833 | 1.72 | 0.55 | 14% | 13% |
+| GSE102381 | 0.26 | 0.31 | 33% | 47% |
+| GSE103415 | 0.29 | 0.28 | 35% | 46% |
+
+A held-out *csrA* mutant is no better aligned with the *csrA* axis than a seventh to a third of all other mutants
+are with the axis fitted on all three studies, and deletions of *fumA*, *fur* (two studies) and *dam* are better
+aligned with it (cosine 0.76 to 0.84) than any *csrA* study. The direction the *csrA* mutants share is one that
+many perturbations move along. The embedding places these mutants consistently, but it does not single out CsrA.
+
+## 2. The genes that move the axis, shared and study by study (`drivers/`)
+
+```bash
+ecoli_atlas drivers $T --models ../../outputs/models --axis axes/axis_csrA_summary.json --within-study --by-study \
+    --gsea --modules ../../atlas_data/modules/modules.tsv --out drivers
+python3 scripts/shared_drivers.py drivers deseq
+```
+
+Each study starts from its own mean profile and the attributions are regressed on wild type (0) against mutant (1),
+over the 8 seeds; `$T` is the set of atlas tables as in `run.sh`. `--by-study` divides every study's values by its
+own step on the axis (0.82, 0.83 and 1.90 for GSE102381, GSE103415 and GSE107833 on the axis fitted on all three), so
+that the three count the same, and adds every study's values to the tables with `shared`: the smallest of the three
+when all have the same sign, else 0. A unit ranks high by `shared` only if every study supports it.
+
+Of the 3,184 expression units, 851 have the same sign in every study and 686 have 80% or more of their size from one
+study. Among the 100 leading units by mean attribution, 59 are shared in sign and 31 are one study's alone (25 of
+them GSE107833's). The seeds agree on the ranking (rank correlation 0.69).
+
+**Shared** (`units_shared.tsv`; log2 change of the mutant in GSE107833 / GSE102381 / GSE103415):
+
+| By `shared` | Unit | Change in the mutants | Moves the score | Rank by mean attribution |
+|---|---|---|---|---|
+| 1 | *moaABCDE* (molybdenum cofactor) | +1.4 / +0.7 / +1.0 | up | 3 |
+| 2 | *yieEF* | +1.9 / +1.7 / +1.7 | up | 4 |
+| 3 | *ybjT-ltaE-poxB* | +1.6 / +1.4 / +1.0 | up | 9 |
+| 4 | *leuO* | +2.7 / +2.1 / +2.2 | up | 14 |
+| 5 | *seqA-pgm* | +1.1 / +0.8 / +1.1 | up | 20 |
+| 7 | *modABC* (molybdate uptake) | −4.1 / −1.9 / −0.3 | up | 2 |
+| 12 | flagellar and chemotaxis operon (*flhE* to *tar*) | −0.6 / −1.9 / −0.6 | up | 55 |
+| 15 | *ldhA* | −1.6 / −1.8 / −1.3 | down | 96 |
+
+**One study's alone** (`units_one_study.tsv`):
+
+| Unit | Rank by mean attribution | Study | Its part | Change there, and in the other two |
+|---|---|---|---|---|
+| colanic acid operon (16 genes) | 1 | GSE103415 | 83% | +4.7; +0.1 and −0.3 |
+| *nikABCDER* (nickel uptake) | 8 | GSE107833 | 90% | −3.3; −0.1 and 0.0 |
+| *sdhCDAB-sucABCD* | 7 | GSE107833 | 82% | +3.3; +0.4 and +1.2 |
+| *yjiA-yjiX-btsT* | 11 | GSE107833 | 98% | −2.9; 0.0 and −0.1 |
+| *ynfEFGH* | 12 | GSE107833 | 92% | −2.5; −0.2 and +0.1 |
+| *cadAB* | 18 | GSE107833 | 87% | −3.3; 0.0 and −0.9 |
+
+The capsule (colanic acid) signal that leads the mean ranking, and the Capsule iModulon with it, is the EPEC
+study's: the operon does not change in either MG1655 study.
+
+- **Modules** (`modules_axis_csrA_within_study.tsv`, 606 scored): two pass a false discovery rate of 0.05, both
+  iModulons: Molybdenum and Capsule (0.018 each). FliA (flagella, lower in the mutants) follows at 0.17. No
+  RegulonDB regulon or KEGG module passes 0.05.
+- **GO terms** (`gsea_axis_csrA_within_study_up.tsv`, `_down.tsv`): among the genes higher in the mutants, colanic
+  acid and polysaccharide synthesis and enterobactin synthesis; among the genes lower, de novo IMP synthesis (FDR
+  0.035).
+
+### The same split in the counts (`deseq/`, `drivers/genes_deseq.tsv`, `drivers_by_deseq.tsv`)
+
+```bash
+python3 scripts/deseq_inputs.py ../../atlas_data/atlas_v2_counts.tsv samples.csv deseq
+Rscript scripts/run_deseq.R deseq             # ecoli_ingest environment
+```
+
+DESeq2 of mutant against wild type in each study alone gives 952, 360 and 634 genes that change two-fold at an
+adjusted p below 0.05 (GSE107833, GSE102381, GSE103415). The fold changes of the two MG1655 studies correlate at
+0.44, those of the EPEC study with each of them at 0.01 and 0.10. The known targets of CsrA come out in every
+study in which the strain has them: *pgaA* and *pgaB* (+5.7 to +6.2) and *dgcT* (+4.2) in the two MG1655 studies
+(no reads in EPEC), *dgcZ*, *glgC*, *glgB*, *nhaR* and *acs* up and *csrB*, *csrC*, *flhC* and *pfkA* down in all
+three. 36 genes are up and 12 down in all three.
+
+| A gene changes in | Genes | Share of all attribution | Of the top 100 by mean attribution | Of the top 100 by `shared` |
+|---|---|---|---|---|
+| all three studies | 48 | 5% | 15 | 18 |
+| two studies | 214 | 12% | 19 | 20 |
+| one study | 1,144 | 37% | 51 | 34 |
+| no study | 3,163 | 44% | 10 | 28 |
+| opposite directions | 101 | 3% | 5 | 0 |
+
+Ranking by `shared` takes the genes that change in one study only from 51 to 34 of the top 100, but the genes that
+change in all three studies stay a small part of what moves the axis. Of those 48, 73% have the same sign of
+attribution in every study and only 56% move the score towards the mutant. Known parts of the Csr system:
+
+| Gene | Change in the mutants (log2, mean) | Rank by mean attribution | By `shared` | Moves the score |
+|---|---|---|---|---|
+| *leuO* | +2.3 | 4 | 1 | up |
+| *pfkA* | −1.3 | 130 | 31 | down |
+| *csrC*, *csrB* | −4.4, −3.8 | 226, 118 | 87, 118 | up |
+| *flhC* | −1.5 | 502 | 107 | up |
+| *glgB*, *glgC* | +1.5, +2.3 | 257, 275 | 152, 189 | down |
+| *dgcZ*, *nhaR* | +2.5, +1.5 | 40, 100 | not shared (no attribution in EPEC) | up |
+| *pgaA* | +3.8 | 109 | not shared (no reads in EPEC) | up |
+
+The glycogen genes rise in the mutants of all three studies, yet the axis counts that rise against the mutant side
+in all three. The dimension is a direction of the embedding that the mutants share, not a readout of CsrA's
+targets: DESeq2 on a single study finds those directly, and the driver tables say which of the axis's genes the
+studies have in common.
+
+## 3. Nearest atlas samples (`neighbors/`, `atlas/<study>/compared/`)
+
+```bash
+ecoli_atlas neighbors GSE107833 GSE102381 GSE103415 --models ../../outputs/models --metadata ../../atlas_data/metadata_v2.tsv --out neighbors
+ecoli_atlas extract GSE107833 --models ../../outputs/models --seeds --out atlas/GSE107833        # and the other two
+ecoli_atlas compare --embeddings atlas/GSE107833 --models ../../outputs/models --atlas-metadata ../../atlas_data/metadata_v2.tsv \
+    --exclude-study GSE107833 --metadata samples.csv --group-by genotype --out atlas/GSE107833/compared
+```
+
+Each study is compared with the atlas without itself; the other two *csrA* studies stay in, so a mutant could find
+the mutants of another study. It does not: none of the 15 nearest atlas samples of any wild-type or *csrA* group
+is a mutant of the Csr system (`atlas/<study>/compared/neighbors.tsv`, `group_neighbors.tsv`).
+
+| Group | Nearest atlas samples (most frequent) |
+|---|---|
+| GSE107833 wild type | MG1655 and BW25113 in mid-exponential phase, M9 and LB (GSE316857, GSE110137) |
+| GSE107833 *csrA* | MG1655 in M9 carrying synthetic circuits (GSE206047, 62% of the neighbours), BW27786 in LB under high osmolarity (GSE224463) |
+| GSE102381 wild type | MG1655 in LB, mid-exponential (GSE283264, GSE126710, GSE141694) |
+| GSE102381 *csrA*::kan | LB and MOPS cultures of K-12 strains (GSE121595, GSE111874, GSE45443) |
+| GSE103415 wild type | pathogenic strains in cell-culture medium (GSE197379, GSE225626), UPEC 536 in Mueller-Hinton (GSE191313) |
+| GSE103415 *csrA* | other isolates (GSE264631, GSE235964), E2348/69 in cell-culture medium (GSE346981) |
+
+The neighbours follow strain, medium and growth state. Every group of the three studies is called exponential
+(p(stationary) below 0.001) and the calls do not differ between the genotypes (`group_summary.tsv`).
+
+## 4. The atlas with the three studies highlighted (`atlas_view.html`)
+
+```bash
+ecoli_atlas view --models ../../outputs/models --metadata ../../atlas_data/metadata_v2.tsv ... \
+    --presets scripts/presets.json --out atlas_view.html
+```
+
+One self-contained page with an interactive 3-D map of the atlas; open it in a web browser. Its **Example** menu
+(`scripts/presets.json`) holds the three studies together, coloured by the perturbed gene, and each study on its own
+(GSE107833 by the genotype of the GEO titles). Selecting a sample rings its replicates and its nearest replicate
+groups of other studies, which the Neighbors tab lists.
