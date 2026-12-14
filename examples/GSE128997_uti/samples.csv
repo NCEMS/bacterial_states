@@ -1,27 +1,27 @@
 sample,patient,condition,infection
-GSM3689816,HM01,urine_culture,0
+GSM3689816,HM01,urine culture,0
 GSM3689802,HM01,patient,1
-GSM3689817,HM03,urine_culture,0
+GSM3689817,HM03,urine culture,0
 GSM3689803,HM03,patient,1
-GSM3689818,HM06,urine_culture,0
+GSM3689818,HM06,urine culture,0
 GSM3689804,HM06,patient,1
-GSM3689819,HM07,urine_culture,0
+GSM3689819,HM07,urine culture,0
 GSM3689805,HM07,patient,1
-GSM3689820,HM14,urine_culture,0
+GSM3689820,HM14,urine culture,0
 GSM3689806,HM14,patient,1
-GSM3689821,HM17,urine_culture,0
+GSM3689821,HM17,urine culture,0
 GSM3689807,HM17,patient,1
-GSM3689822,HM43,urine_culture,0
+GSM3689822,HM43,urine culture,0
 GSM3689808,HM43,patient,1
-GSM3689823,HM54,urine_culture,0
+GSM3689823,HM54,urine culture,0
 GSM3689809,HM54,patient,1
-GSM3689824,HM56,urine_culture,0
+GSM3689824,HM56,urine culture,0
 GSM3689810,HM56,patient,1
-GSM3689825,HM57,urine_culture,0
+GSM3689825,HM57,urine culture,0
 GSM3689811,HM57,patient,1
-GSM3689826,HM60,urine_culture,0
+GSM3689826,HM60,urine culture,0
 GSM3689812,HM60,patient,1
-GSM3689828,HM68,urine_culture,0
+GSM3689828,HM68,urine culture,0
 GSM3689814,HM68,patient,1
-GSM3689829,HM86,urine_culture,0
+GSM3689829,HM86,urine culture,0
 GSM3689815,HM86,patient,1

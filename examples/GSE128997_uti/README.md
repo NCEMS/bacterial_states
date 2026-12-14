@@ -13,7 +13,7 @@ bash run.sh
 growth-phase and medium dimensions fitted without the study (`ecoli_atlas axes`, `atlas/axes/`), and runs the paired
 test of `ecoli_atlas casestudy uti` (`casestudy/`). The figures are those of the
 [GSE67402 example](../GSE67402_growth_starvation_time_course/README.md), with one line per patient from the urine
-culture (infection 0, white) to the sample from the patient (1, black) where that example has one per replicate
+culture (white) to the sample from the patient (black) where that example has one per replicate
 through time.
 
 **Result (run 2026-12-13): the atlas reads the infection as growth in a richer medium, in every patient.**
