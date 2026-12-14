@@ -107,11 +107,8 @@ def read_axis(summary_path, embedding: pd.DataFrame, method: str = "ordinal") ->
     categories = [c for c in summary["categories"] if c not in holdout]
     fitted_rank = scores.loc[fitted, "category"].map(categories.index).to_numpy()
     fitted_gse = scores.loc[fitted, "gse"].astype(str).to_numpy()
-    within = bool(summary.get("within_study", False))
-    equal = bool(summary.get("equal_studies", False))
-    if within:                                   # `axes --within-study` standardises the columns of the study-centred samples
-        from .axes import study_centred
-        Z = study_centred(Z, fitted_rank, fitted_gse, unit_contrast=equal)
+    within = bool(summary.get("within_study", False))      # `axes --within-study` divides the columns by the same SD:
+    equal = bool(summary.get("equal_studies", False))      # that of the fitted samples as they are
     sd = Z.std(0)
     sd[sd == 0] = 1.0
     full = np.zeros(embedding.shape[1])
@@ -141,14 +138,14 @@ def refit_axis(axis: dict, embedding: pd.DataFrame) -> dict:
     rows = np.arange(len(rank))
     within = axis.get("within_study", False)
     weights_of = cell_weights if axis.get("equal_studies", False) else sample_weights
-    Z_raw = Z
+    Z_raw, scale = Z, None
     if within:
-        Z = study_centred(Z, rank, study, unit_contrast=axis.get("equal_studies", False))
+        Z, scale = study_centred(Z, rank, study, unit_contrast=axis.get("equal_studies", False)), Z.std(0)
     if axis["method"] == "ordinal":
-        model = OrdinalModel(axis["l2"]).fit(Z, rank, weights_of(rank, study))
+        model = OrdinalModel(axis["l2"]).fit(Z, rank, weights_of(rank, study), scale)
     else:
         ends = np.isin(rank, (lo, hi))
-        model = AnchorModel().fit(Z[ends], rank[ends] == hi, weights_of(rank[ends], study[ends]))
+        model = AnchorModel().fit(Z[ends], rank[ends] == hi, weights_of(rank[ends], study[ends]), scale)
     s = model.score(Z_raw)                       # as `axes`: the scale comes from the scores of the samples as they are
     a, b = unit_scale(study_referenced(s, rank, study, np.ones(len(rank), bool)) if within else s, rank, rows, lo, hi)
     if within:                                   # as `axes --within-study`: the last category's median, from the studies' own references

@@ -19,7 +19,8 @@ beyond stationary) or interpolates (an in-between category left out).
 
 With ``within_study`` an axis is fitted on differences within studies: every study with samples of
 two or more fitted categories is centred on itself (the mean of its categories' means) before the
-fits, so that what differs between the studies cannot enter the direction, and a study with one
+fits (the columns are still divided by their SD over the samples as they are, so that a column that
+hardly varies inside a study gets no weight for free), so that what differs between the studies cannot enter the direction, and a study with one
 category takes no part. The scores are then read within a study too: relative to the mean of the
 study's lowest fitted category, in units of the median of the last category over the fitted
 studies. Samples of studies without fitted samples have no score. With ``equal_studies`` as well,
@@ -116,8 +117,10 @@ class OrdinalModel:
     def __init__(self, l2: float = 1.0, max_iter: int = 300):
         self.l2, self.max_iter = l2, max_iter
 
-    def fit(self, X: np.ndarray, rank: np.ndarray, weight: np.ndarray) -> "OrdinalModel":
-        self.mu, self.sd = X.mean(0), X.std(0)
+    def fit(self, X: np.ndarray, rank: np.ndarray, weight: np.ndarray, scale: np.ndarray | None = None) -> "OrdinalModel":
+        """``scale``: the SD the columns are divided by, in place of that of ``X`` (the within-study fits give the SD
+        of the samples before they were centred on their studies)."""
+        self.mu, self.sd = X.mean(0), (X.std(0) if scale is None else np.array(scale, dtype=np.float64))
         self.sd[self.sd == 0] = 1.0
         levels = np.unique(rank)                         # the ranks present, in order
         code = np.searchsorted(levels, rank)
@@ -157,8 +160,8 @@ class OrdinalModel:
 class AnchorModel:
     """Linear discriminant direction between two groups of samples."""
 
-    def fit(self, X: np.ndarray, is_last: np.ndarray, weight: np.ndarray) -> "AnchorModel":
-        self.mu, self.sd = X.mean(0), X.std(0)
+    def fit(self, X: np.ndarray, is_last: np.ndarray, weight: np.ndarray, scale: np.ndarray | None = None) -> "AnchorModel":
+        self.mu, self.sd = X.mean(0), (X.std(0) if scale is None else np.array(scale, dtype=np.float64))
         self.sd[self.sd == 0] = 1.0
         x = (X - self.mu) / self.sd
         w = weight / weight.sum()
@@ -265,14 +268,17 @@ def axis_scores(Z: np.ndarray, frame: pd.DataFrame, spec: AxisSpec, n_folds: int
     fold[fit_rows] = study_folds(study[fit_rows], k, seed)
 
     def fit_pair(rows):
-        X = Z
+        X, scale = Z, None
         if within_study:
             X = Z.copy()
             X[rows] = study_centred(Z[rows], rank[rows], study[rows], unit_contrast=equal_studies)
+            # the columns keep the SD of the samples as they are: divided by the SD left within studies, a column
+            # that hardly varies inside a study (the lab-strain dimension) would get a large weight at no cost
+            scale = Z[rows].std(0)
         w = weights_of(rank[rows], study[rows])
-        ordinal = OrdinalModel(l2).fit(X[rows], rank[rows], w)
+        ordinal = OrdinalModel(l2).fit(X[rows], rank[rows], w, scale)
         ends = rows[np.isin(rank[rows], (lo, hi))]
-        anchor = AnchorModel().fit(X[ends], rank[ends] == hi, weights_of(rank[ends], study[ends]))
+        anchor = AnchorModel().fit(X[ends], rank[ends] == hi, weights_of(rank[ends], study[ends]), scale)
         out = {}
         for name, model in (("ordinal", ordinal), ("anchor", anchor)):
             s = model.score(Z)

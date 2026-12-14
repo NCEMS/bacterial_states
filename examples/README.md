@@ -13,6 +13,7 @@ bundle). Everything a run writes stays in the folder and is not tracked by git.
 | [atlas_lab_strain_exponential_LB_variation](atlas_lab_strain_exponential_LB_variation/README.md) | how LB exponential cultures of the lab strains differ between studies: genes, GO terms, regulons, KEGG, and which follow the growth rate (paper Figure 2) | atlas tables (module table for regulons and KEGG) |
 | [atlas_lab_strain_exponential_LB_variation_genotype_followup](atlas_lab_strain_exponential_LB_variation_genotype_followup/README.md) | the genotypes behind the flagellar on / off split of those LB cultures: an IS1 upstream of flhDC, the two MG1655 stocks, from the samples' reads (breseq) | `run.sh figures`: atlas tables and module table; `run.sh all`: the reads, breseq, a big disk |
 | [atlas_axes](atlas_axes/README.md) | oxygen, carbon source and temperature, which the model has no call for, as dimensions of the embedding, and their genes | atlas tables |
+| [atlas_acid_axis](atlas_acid_axis/README.md) | acid against neutral as a dimension of the embedding in eight studies, fitted between studies and within studies (`axes --within-study --equal-studies`), and the genes that move each fit (`drivers --within-study --by-study`) | atlas tables (module table for regulons and KEGG) |
 | [atlas_vs_single_study](atlas_vs_single_study/README.md) | what the atlas adds to one study's DESeq2 analysis: each study held out and predicted by another study, by a meta-analysis and by the atlas (temperature, growth phase, oxygen) | atlas tables, the axes of `atlas_axes`, R with DESeq2 (the inGEST environment) |
 | [GSE128997_uti](GSE128997_uti/README.md) | infection against urine culture, paired by patient isolate: the calls and the growth-phase and medium dimensions of a study the model never saw | atlas tables |
 | [GSE224463_rpoS_stress_time_courses](GSE224463_rpoS_stress_time_courses/README.md) | a study the model never saw: wild type and Δ*rpoS* through stationary-phase entry, cold and high osmolarity; its atlas neighbours, calls over the seeds and growth phase along each time course (`extract`) | the bundle |
@@ -24,4 +25,4 @@ and the example's own samples in it (`bash run.sh view` makes the page alone; se
 
 "Atlas tables" are the training tables in `../../atlas_data/` (from the training-data release) and the counting
 annotation in `../../resources/annotation/`. The studies of the examples are TEST studies of the model (GSE224463 is
-withheld), so the model was not fitted on them; the three studies of `csrA_knockout` are training studies.
+withheld), so the model was not fitted on them; the studies of `csrA_knockout` and `atlas_acid_axis` are training studies.

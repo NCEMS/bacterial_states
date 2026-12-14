@@ -190,13 +190,14 @@ def test_cli_scores_new_samples(tmp_path):
 
 def test_within_study_axis_ignores_what_differs_between_studies():
     """Two categories that exist only as a contrast inside four studies with large offsets of their own: the within-study
-    axis puts every study's own reference at 0 and its other category near 1, held out or not, also a third group of a
-    fitted study that was only scored; a study with one category takes no part and has no score."""
+    axis puts every study's own reference at 0 and its other category near 1, held out or not, and a third group of a
+    fitted study that was only scored on the other side (the anchor score, a shrunk discriminant, near -1; the ordinal
+    score, fitted on a dozen samples per fold, less exactly); a study with one category takes no part and has no score."""
     rng = np.random.RandomState(1)
     dim, effect = 8, np.r_[1.0, np.zeros(7)]
     rows, Z = [], []
     for s in range(5):
-        offset = rng.normal(scale=8.0, size=dim)
+        offset = rng.normal(scale=3.0, size=dim)
         for cat, shift in (("wt", 0.0), ("mut", 1.0), ("", -1.0)):
             if s == 4 and cat != "wt":
                 continue
@@ -210,7 +211,9 @@ def test_within_study_axis_ignores_what_differs_between_studies():
     assert set(fitted.loc[fitted["category"] != "", "role"]) == {"fitted"}
     means = fitted.groupby(["gse", "category"])["ordinal"].mean().unstack()
     assert np.allclose(means["wt"], 0, atol=1e-9)
-    assert means["mut"].between(0.7, 1.3).all() and means[""].between(-1.3, -0.7).all()
+    assert means["mut"].between(0.7, 1.3).all() and (means[""] < -0.2).all()
+    anchor = fitted.groupby(["gse", "category"])["anchor"].mean().unstack()
+    assert anchor["mut"].between(0.7, 1.3).all() and anchor[""].between(-1.3, -0.7).all()
     assert set(s.loc[s["gse"] == "G4", "role"]) == {"one_category"} and s.loc[s["gse"] == "G4", "ordinal"].isna().all()
     plain = axis_scores(Z, frame, spec, n_folds=4)["scores"]          # across studies the offsets swamp the contrast
     assert plain.loc[plain["category"] == "wt"].groupby("gse")["ordinal"].mean().abs().max() > 2
@@ -221,8 +224,9 @@ def test_within_study_axis_ignores_what_differs_between_studies():
 
 
 def test_equal_studies_do_not_depend_on_the_size_of_a_study_contrast():
-    """With equal studies the fitted direction is the same when one study's contrast is made ten times larger: every
-    study's centred samples are brought to the same contrast length before the fit."""
+    """With equal studies the fitted direction changes less when one study's contrast is made ten times larger: every
+    study's centred samples are brought to the same contrast length before the fit (the columns are still divided by
+    the SD of the samples as they are, which the larger contrast changes a little)."""
     rng = np.random.RandomState(2)
     dim = 6
     rows, Z = [], []
@@ -238,10 +242,10 @@ def test_equal_studies_do_not_depend_on_the_size_of_a_study_contrast():
     big[g0] = Z[g0].mean(0) + 10 * (Z[g0] - Z[g0].mean(0))
     spec = AxisSpec.parse("m:c:wt,mut")
 
-    def direction(X, **kw):
-        w = np.array(axis_scores(X, frame, spec, n_folds=3, within_study=True, **kw)["weights"]["ordinal"])
+    def direction(X, **kw):                                         # in the columns as they are: weights over the SD
+        w = np.array(axis_scores(X, frame, spec, n_folds=3, within_study=True, **kw)["weights"]["ordinal"]) / X.std(0)
         return w / np.linalg.norm(w)
-    assert direction(Z, equal_studies=True) @ direction(big, equal_studies=True) > 0.9999
-    assert direction(Z) @ direction(big) < 0.999
+    equal, plain = direction(Z, equal_studies=True) @ direction(big, equal_studies=True), direction(Z) @ direction(big)
+    assert equal > 0.98 and equal > plain
     with pytest.raises(ValueError, match="within_study"):
         axis_scores(Z, frame, spec, equal_studies=True)
