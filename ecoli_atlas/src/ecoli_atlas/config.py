@@ -84,7 +84,16 @@ PENALTY_TARGETS = ("strand_purity", SHORT_FEATURE_LEVEL)
 # A target's own factor on the penalty weight (a target not named has 1). The short-feature level moves with growth phase
 # within studies: at the full weight the decoded within-study contrasts fall (treatment contrasts r 0.792 -> 0.777), at
 # 0.3 they are kept (0.787) and the value is still out of z between replicates (user decision 2026-12-06)
-PENALTY_WEIGHTS = {SHORT_FEATURE_LEVEL: 0.3}
+# Both factors at a tenth since 2026-12-17 (strand purity 1 -> 0.1, short-feature level 0.3 -> 0.03): the two values stay out of
+# the embedding between replicates all the same (R2 0.04 / 0.04), and the condition-specific responses (glycerol, carbon
+# source) are kept, which the full weights cost
+PENALTY_WEIGHTS = {"strand_purity": 0.1, SHORT_FEATURE_LEVEL: 0.03}
+# The weight of every call in distances between samples (HParams.block_scale): factors on the calls' standardised blocks.
+# One column per call among 48 residual columns weighs too little for neighbours to agree on the call; with these factors
+# they agree as they did with 24 residual columns (2026-12-17)
+BLOCK_SCALE = {"phase": 3.0, "medium": 1.5, "lab_strain": 2.5}
+# What a bundle made before a hyper-parameter existed was trained with
+LEGACY_HPARAMS = {"dispersion": "gene", "block_scale": {}}
 SHORT_MAX_LENGTH, LONG_MIN_LENGTH, SHORT_MIN_MEAN_COUNT = 200, 600, 20.0    # the two feature sets of the short-feature level
 GC_SCALES = ("learned", "fixed")     # the scale of the decoder's GC term (TrainConfig.gc_scale)
 
@@ -94,7 +103,7 @@ class HParams:
     # the embedding is [one block per call | residual block]. One dimension per call (user decision 2026-11-21):
     # blocks of 6 / 12 / 4 held nothing more than the call's score (`work/phase_dims/NOTES.md`)
     block_dims: dict = field(default_factory=lambda: {"phase": 1, "medium": 1, "lab_strain": 1})
-    res_dim: int = 24
+    res_dim: int = 48
     # block encoders (one small classifier per call, fitted on its labelled samples only)
     block_width: int = 256
     block_depth: int = 2
@@ -107,9 +116,9 @@ class HParams:
     dec_depth: int = 1
     dropout: float = 0.1
     cov_rank: int = 8            # rank of the decoder's covariate term
-    # dispersion of the count likelihood: "gene" = one per feature (default); "shared" = one for all features, so that a
-    # feature with rare, large changes cannot be given a noise level of its own and left unexplained (2026-12-16)
-    dispersion: str = "gene"
+    # dispersion of the count likelihood: "shared" = one for all features (default since 2026-12-17), so that a feature with
+    # rare, large changes cannot be given a noise level of its own and left unexplained; "gene" = one per feature
+    dispersion: str = "shared"
     lr: float = 1e-3
     weight_decay: float = 1e-5
     kl_w: float = 1e-3           # weight of the KL term (per dimension of the residual block, or of the unstructured embedding)
@@ -118,15 +127,15 @@ class HParams:
     ctrl_w: float = 1.0          # cross-study control pull
     push_margin: float = 0.5
     # the weight of a call in distances between samples: a factor on its standardised block in the embedding, {call: factor}
-    # (a call not named: 1). The embedding of a bundle is written with it, so every distance on `embedding.tsv` (neighbours,
+    # (default: BLOCK_SCALE; a call not named there or here: 1). The embedding of a bundle is written with it, so every distance on `embedding.tsv` (neighbours,
     # `compare`, `neighbors`, the viewer, the alignment terms of the fit) weighs the call accordingly without more columns;
     # the calls themselves and analyses that rescale every column (`axes`) do not change
-    block_scale: dict = field(default_factory=dict)
+    block_scale: dict = field(default_factory=lambda: dict(BLOCK_SCALE))
 
     @classmethod
     def from_manifest(cls, d: dict) -> "HParams":
         """The hyper-parameters a bundle records. Retired ones (``RETIRED_HPARAMS``) are dropped when they were off."""
-        d = dict(d)
+        d = {k: (dict(v) if isinstance(v, dict) else v) for k, v in LEGACY_HPARAMS.items()} | dict(d)
         for name, off in RETIRED_HPARAMS.items():
             if name in d and d.pop(name) != off:
                 raise ValueError(f"the bundle was trained with {name}, which this version does not have "
@@ -317,6 +326,7 @@ class TrainConfig:
         self.mask_missing = self.mask_pool = self.clean_inputs = self.encoder_covariates = self.gene_gc_inputs = False
         self.dna_inputs = self.dna_decoder = self.gc_offset = self.qc_module = False
         self.replicate_penalty_w, self.phase_order_weight = 0.0, 0.0
+        self.hparams.block_scale = {}                    # its blocks are not weighted
         if all(d == 1 for d in self.hparams.block_dims.values()):
             self.hparams.block_dims = {h: CLASSIFIER_AUTOENCODER["blocks"][h]["dim"] for h in HEADS}
             self.hparams.res_dim = CLASSIFIER_AUTOENCODER["residual"]["dim"]
@@ -348,4 +358,4 @@ class TrainConfig:
             if k in kw:
                 kw[k] = tuple(kw[k])
         hp_known = {f.name for f in fields(HParams)}
-        return cls(hparams=HParams(**{k: v for k, v in (d.get("hparams") or {}).items() if k in hp_known}), **kw)
+        return cls(hparams=HParams.from_manifest({k: v for k, v in (d.get("hparams") or {}).items() if k in hp_known or k in RETIRED_HPARAMS}), **kw)

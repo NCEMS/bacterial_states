@@ -86,7 +86,7 @@ def test_bundle_files_and_evaluation(trained):
         assert all(isinstance(v, torch.Tensor) for v in obj.values())
     manifest = json.loads((trained / "manifest.json").read_text())
     assert manifest["schema_version"] == 2 and manifest["heads"] == {"phase": ["exponential", "stationary"], "medium": ["rich", "minimal"], "lab_strain": ["non_lab", "lab"]}
-    assert [b["block"] for b in manifest["embedding_blocks"]] == ["phase", "medium", "lab_strain", "residual"] and manifest["embedding_blocks"][-1]["end"] == 27
+    assert [b["block"] for b in manifest["embedding_blocks"]] == ["phase", "medium", "lab_strain", "residual"] and manifest["embedding_blocks"][-1]["end"] == 51
     n = manifest["n_samples"]
     assert n["training_pool"] + n["test"] + n["projected_only"] == 119 and 0 < n["training_reference"] < n["training_pool"]
     report = json.loads((trained / "evaluation.json").read_text())
@@ -95,7 +95,7 @@ def test_bundle_files_and_evaluation(trained):
     assert set(report["medium_check"]) == {"minimal_plus_hydrolysate"} and report["medium_check"]["minimal_plus_hydrolysate"]["n_studies"] == 1
     pred = pd.read_csv(trained / "predictions.tsv", sep="\t", index_col=0)
     emb = pd.read_csv(trained / "embedding.tsv", sep="\t", index_col=0)
-    assert len(pred) == len(emb) == 119 and emb.shape[1] == 27 and pred["p_stationary"].between(0, 1).all()
+    assert len(pred) == len(emb) == 119 and emb.shape[1] == 51 and pred["p_stationary"].between(0, 1).all()
     splits = pd.read_csv(trained / "splits.csv", index_col=0)
     assert not set(splits.loc[splits["split"] == 1, "gse"]) & set(splits.loc[splits["split"] == 3, "gse"])
     calls = pd.read_csv(trained / "missing_genes.tsv", sep="\t")              # one row per sample and gene called missing
@@ -1035,7 +1035,7 @@ def test_replicate_penalty(atlas_files, tmp_path):
     # the penalty is the default; without replicate groups it is left out, and the manifest says so
     assert TrainConfig().replicate_penalty_w == 1.0 and TrainConfig().penalty_targets == PENALTY_TARGETS
     assert PENALTY_TARGETS == ("strand_purity", "short_feature_level")
-    assert TrainConfig().penalty_weights == {"short_feature_level": 0.3}          # the short-feature level at 0.3 of the weight
+    assert TrainConfig().penalty_weights == {"strand_purity": 0.1, "short_feature_level": 0.03}
     assert TrainConfig.from_dict({"penalty_targets": ["strand_purity"]}).penalty_weights == {}      # a bundle made before the factors
     old = TrainConfig.from_dict({"dna_penalty_w": 0.5})                       # a bundle made before the targets were named
     assert old.replicate_penalty_w == 0.5 and old.penalty_targets == ("dna_fraction_est",)

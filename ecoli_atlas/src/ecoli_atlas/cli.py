@@ -1388,9 +1388,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "loss on the phase score over pairs of samples whose order along the growth curve is known, inside a study "
                         "(phase levels) or a culture series (--time-series)")
         sp.add_argument("--block-dims", help="sizes of embedding blocks, e.g. phase=6,medium=12,lab_strain=4 or residual=16 (default: 1 per call, "
-                        "residual 24; blocks not named keep their size). The bundle records the sizes")
+                        "residual 48; blocks not named keep their size). The bundle records the sizes")
         sp.add_argument("--block-scale", help="weights of the calls in distances between samples, e.g. phase=3,lab_strain=2: a factor on "
-                        "the call's standardised block in the embedding (default 1). No columns are added and the calls do not change; "
+                        "the call's standardised block in the embedding (default phase=3,medium=1.5,"
+                        "lab_strain=2.5; calls not named keep theirs). No columns are added and the calls do not change; "
                         "the bundle records the factors")
         sp.add_argument("--no-pool", action="store_true", help="do not pool the missing-gene calls over a study's samples of one strain")
         sp.add_argument("--no-mask-missing", action="store_true", help="treat genes a strain does not have as measured zeros "

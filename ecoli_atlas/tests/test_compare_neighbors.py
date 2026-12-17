@@ -41,7 +41,7 @@ def embedded(trained, atlas_files, tmp_path_factory):
 
 
 def test_atlas_of_a_bundle(atlas):
-    assert atlas.embedding.shape == (119, 27) and list(atlas.layout["block"]) == ["phase", "medium", "lab_strain", "residual"]
+    assert atlas.embedding.shape == (119, 51) and list(atlas.layout["block"]) == ["phase", "medium", "lab_strain", "residual"]
     assert {"gse", "phase", "medium", "lab_strain", "strain_group", "growth_phase"} <= set(atlas.metadata.columns)
     assert set(atlas.metadata["phase"].dropna()) == {"exponential", "stationary"} and atlas.metadata["phase"].isna().any()
     assert set(atlas.predictions["phase_pred"]) <= {"exponential", "stationary"} and atlas.predictions["phase_prob_stationary"].between(0, 1).all()

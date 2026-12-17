@@ -58,7 +58,7 @@ def test_tune_runs_resumes_and_writes_the_front(train_args, split_file, tmp_path
     assert main([*args, "--trials", "2"]) == 0
     trials = pd.read_csv(out / "trials.tsv", sep="\t")
     assert len(trials) == 2 and (trials["state"] == "COMPLETE").all()
-    assert trials.loc[0, "baseline"] and trials.loc[0, "p_res_dim"] == 24 and trials.loc[0, "p_epochs"] == 150
+    assert trials.loc[0, "baseline"] and trials.loc[0, "p_res_dim"] == 48 and trials.loc[0, "p_epochs"] == 150
     assert trials[["cv_nll", "cv_mean_auroc", "cv_phase_auroc"]].notna().all().all()
     pareto = pd.read_csv(out / "pareto.tsv", sep="\t")
     assert len(pareto) >= 1 and set(pareto["trial"]) == set(trials.loc[trials["pareto"], "trial"])

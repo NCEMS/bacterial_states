@@ -3,7 +3,7 @@
 Embeds *E. coli* RNA-seq samples with an encoder–decoder trained on thousands of public samples
 counted with Ecoli_inGEST, and places new samples in that embedding.
 
-The embedding has one block per call and a residual block, 27 dimensions, and is fitted in two
+The embedding has one block per call and a residual block, 51 dimensions, and is fitted in two
 stages (count model and covariates: [`docs/atlas_model_v2.md`](../docs/atlas_model_v2.md)):
 
 | Block | Dimensions | Fitted on |
@@ -11,7 +11,7 @@ stages (count model and covariates: [`docs/atlas_model_v2.md`](../docs/atlas_mod
 | growth phase (exponential / stationary) | 1 | training samples with a phase label |
 | medium type (rich / minimal) | 1 | training samples with a medium label |
 | lab strain (`lab_strain`: lab / non-lab) | 1 | training samples with a known strain group |
-| residual | 24 | all training samples, blocks frozen |
+| residual | 48 | all training samples, blocks frozen |
 
 Sweeps with call blocks of 6 / 12 / 4 dimensions against one dimension each found that one dimension
 loses nothing: the same calls, the same neighbours inside each block, the residual no richer; the decoder's TEST
@@ -218,15 +218,16 @@ ecoli_atlas view --models outputs/models --metadata atlas_data/metadata_v2.tsv \
 
 ### Ways of fitting (`train --fit`)
 
-| `--fit` | Embedding (27 dimensions) | Fitting |
+| `--fit` | Embedding (51 dimensions) | Fitting |
 |---|---|---|
-| `two-stage` (default) | blocks 1 / 1 / 1 and residual 24 | block encoders on their labelled samples, then the residual encoder and the decoder on all training samples with the blocks frozen and standardised |
+| `two-stage` (default) | blocks 1 / 1 / 1 and residual 48 | block encoders on their labelled samples, then the residual encoder and the decoder on all training samples with the blocks frozen and standardised |
 | `one-pass` | the same blocks and residual | everything together in one loss: the heads' cross-entropy, the count likelihood, the KL term and the two alignment terms. The block encoders also receive the count and alignment gradients; the blocks are not standardised |
 | `unstructured` | one embedding without blocks | the encoder sees expression and covariates, the three heads read the whole embedding, all terms together |
 | `classifier-autoencoder` | blocks 6 / 12 / 4 and residual 24 (46 dimensions) | a comparison model of another design: one classifier per call on its labelled samples, whose last hidden layer is the call's block; then, with the blocks frozen and standardised, an autoencoder of the encoder input with a squared error and the two alignment terms. Its encoder input is the z-scored counts per million of the model's features (linear scale), and it has its own fixed sizes, learning rates and loss weights (`config.CLASSIFIER_AUTOENCODER`). No covariates, count likelihood, replicate penalty, missing-gene calls or GC cleaning: `evaluate` reports no count measures for it and `embed` gives no count products. `embed`, `axes`, `drivers`, `compare`, `neighbors` and `view` read its bundles like any other |
 
-`train --block-scale phase=3,lab_strain=2` gives a call more weight in distances between samples: a factor on the call's
-standardised block in the embedding (two-stage and one-pass fits). No columns are added and the calls do not change;
+`train --block-scale phase=3,lab_strain=2` sets the weight of a call in distances between samples: a factor on the call's
+standardised block in the embedding (two-stage and one-pass fits; default phase 3, medium 1.5, lab strain 2.5, since one
+column per call among 48 residual columns weighs too little for neighbours to agree on the call). No columns are added and the calls do not change;
 `embedding.tsv` is written with the factors, so neighbours, `compare`, `neighbors` and the viewer weigh the call accordingly,
 while analyses that rescale every column (`axes`) are not affected. The manifest records a factor as `scale` in `embedding_blocks`.
 
@@ -514,10 +515,11 @@ residual holds of such a value between them is technical; the input cleaning doe
   gives the two set sizes). Between replicates it follows the retention of short RNAs and the length dependence of
   the counts, which was the largest technical signal left in the residual block.
 
-The short-feature level has 0.3 of the weight (`config.PENALTY_WEIGHTS`; `--penalty-targets NAME:F` gives a target the
-factor F): it moves with growth phase within studies, and at the full weight the decoded within-study contrasts fall
-(treatment contrasts r 0.777 against 0.787 at 0.3 and 0.790 without it; 8 seeds), while 0.3 still takes it out of z
-between replicates. Both values are also covariates of the decoder. Other QC columns can be named (`full_<name>` or `<name>` of the QC table,
+Strand purity has 0.1 of the weight and the short-feature level 0.03 (`config.PENALTY_WEIGHTS`; `--penalty-targets NAME:F`
+gives a target the factor F). At these factors both values stay out of z between replicates (R2 0.04 and 0.04; 8 seeds),
+and the responses that only some conditions have are kept: with factors of 1 and 0.3 the order of glycerol against glucose
+cultures within held-out studies fell from 0.91 to 0.84, since the penalty also takes what moves with the two values within
+studies. Both values are also covariates of the decoder. Other QC columns can be named (`full_<name>` or `<name>` of the QC table,
 e.g. `background_share_gc`, the antisense depth of the typical gene); a column without values is left out, and the
 manifest lists what was used under `replicate_penalty`. On the atlas (8 seeds, same split, against the model before
 these changes, which penalised the DNA estimate alone): the short-feature level read from z 0.32 -> -0.02 within

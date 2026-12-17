@@ -271,7 +271,7 @@ One model, trained jointly.
 - **Encoder:** MLP of the masked, z-scored log input and `c_i`, giving `z_i` of about 32
   dimensions (Gaussian, small KL weight).
 - **Decoder:** `log rate_gi = a_g + f_g(z_i) + B_g · c_i`, count ~ NB(`s_i · rate_gi + d_i · L_g`,
-  dispersion per gene); the second term is the DNA background of section 5a. `f` is an MLP; `B` is a low-rank gene × covariate matrix. The biological and
+  one dispersion for all genes; `hparams.dispersion` "gene" gives every gene its own); the second term is the DNA background of section 5a. `f` is an MLP; `B` is a low-rank gene × covariate matrix. The biological and
   technical terms add in log space, which is what makes the correction in section 7 well defined.
 - **Heads on `z`:** two linear classifiers with class-weighted cross-entropy; samples without a
   label do not contribute.
