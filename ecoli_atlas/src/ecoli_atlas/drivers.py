@@ -69,7 +69,7 @@ def study_balanced_weights(gse: np.ndarray) -> np.ndarray:
 
 def axis_score(weights, mean, sd):
     """Score function of an `ecoli_atlas axes` axis: its weights apply to the embedding columns
-    standardised by the mean and SD of the axis's fitted samples (``read_axis``)."""
+    centred on the axis's fitted samples and divided by the SD `axes` used (``read_axis``)."""
     w = torch.as_tensor(np.asarray(weights, dtype=np.float32))
     m = torch.as_tensor(np.asarray(mean, dtype=np.float32))
     s = torch.as_tensor(np.asarray(sd, dtype=np.float32))
@@ -83,8 +83,9 @@ def axis_score(weights, mean, sd):
 def read_axis(summary_path, embedding: pd.DataFrame, method: str = "ordinal") -> dict:
     """An axis written by `ecoli_atlas axes` (``axis_<name>_summary.json`` beside its
     ``axis_<name>_scores.tsv``) for the bundle whose ``embedding.tsv`` is given: its name, fitted
-    categories in order, the category of every sample, and the score's weights with the mean and SD
-    of the fitted samples' embedding (``axes`` standardises the columns by these)."""
+    categories in order, the category of every sample, and the score's weights with the mean of the
+    fitted samples' embedding and the SD ``axes`` divided the columns by (the summary's ``scale``: over
+    the atlas samples of the run, or over the fitted samples; a summary without it used the latter)."""
     import json
     from pathlib import Path
     p = Path(summary_path)
@@ -109,7 +110,12 @@ def read_axis(summary_path, embedding: pd.DataFrame, method: str = "ordinal") ->
     fitted_gse = scores.loc[fitted, "gse"].astype(str).to_numpy()
     within = bool(summary.get("within_study", False))      # `axes --within-study` divides the columns by the same SD:
     equal = bool(summary.get("equal_studies", False))      # that of the fitted samples as they are
-    sd = Z.std(0)
+    scaled_on = None                                       # `axes --scale atlas`: the SD over the atlas samples of the run
+    if summary.get("scale", "fitted") == "atlas":
+        scaled_on = [s for s in scores.index[scores["role"] != "query"] if s in embedding.index]
+        sd = embedding.loc[scaled_on, cols].to_numpy(dtype=np.float64).std(0)
+    else:
+        sd = Z.std(0)
     sd[sd == 0] = 1.0
     full = np.zeros(embedding.shape[1])
     m_full, sd_full = np.zeros(embedding.shape[1]), np.ones(embedding.shape[1])
@@ -118,7 +124,7 @@ def read_axis(summary_path, embedding: pd.DataFrame, method: str = "ordinal") ->
     return {"name": p.name[len("axis_"):-len("_summary.json")], "column": summary.get("column", ""), "categories": categories,
             "category": scores["category"].astype(str), "weights": full, "mean": m_full, "sd": sd_full, "method": method,
             "columns": cols, "fitted": list(fitted), "fitted_rank": fitted_rank, "fitted_gse": fitted_gse,
-            "l2": float(summary.get("l2", 1.0)), "within_study": within, "equal_studies": equal}
+            "l2": float(summary.get("l2", 1.0)), "within_study": within, "equal_studies": equal, "scaled_on": scaled_on}
 
 
 def refit_axis(axis: dict, embedding: pd.DataFrame) -> dict:
@@ -139,8 +145,11 @@ def refit_axis(axis: dict, embedding: pd.DataFrame) -> dict:
     within = axis.get("within_study", False)
     weights_of = cell_weights if axis.get("equal_studies", False) else sample_weights
     Z_raw, scale = Z, None
+    if axis.get("scaled_on"):
+        scale = embedding.reindex(axis["scaled_on"])[axis["columns"]].to_numpy(dtype=np.float64).std(0)
+        scale[~(scale > 0)] = 1.0
     if within:
-        Z, scale = study_centred(Z, rank, study, unit_contrast=axis.get("equal_studies", False)), Z.std(0)
+        Z, scale = study_centred(Z, rank, study, unit_contrast=axis.get("equal_studies", False)), (Z.std(0) if scale is None else scale)
     if axis["method"] == "ordinal":
         model = OrdinalModel(axis["l2"]).fit(Z, rank, weights_of(rank, study), scale)
     else:
@@ -372,6 +381,42 @@ def study_bootstrap(per_study: np.ndarray, top: int, n_boot: int = 200, seed: in
         in_top[np.argpartition(-np.abs(boot[b]), top - 1)[:top]] += 1
     return {"study_sd": boot.std(0, ddof=1) if n_boot > 1 else np.zeros(n), "study_in_top": in_top / n_boot,
             "study_same_sign": (np.sign(boot) == np.sign(full)[None, :]).mean(0)}
+
+
+def joint_draws(n_seeds: int, n_studies: int, n_boot: int, seed: int = 0):
+    """The weights of ``n_boot`` joint draws: the seeds and the studies each drawn again with replacement, in one draw.
+    Yields (seed weights, study weights), each adding up to 1. They depend only on the three numbers and ``seed``, so
+    genes, units and modules of one contrast use the same draws."""
+    rng = np.random.default_rng(seed)
+    for _ in range(n_boot):
+        yield (np.bincount(rng.integers(0, n_seeds, n_seeds), minlength=n_seeds) / n_seeds,
+               np.bincount(rng.integers(0, n_studies, n_studies), minlength=n_studies) / n_studies)
+
+
+def joint_bootstrap(per_seed_study: np.ndarray, top: int, n_boot: int = 1000, seed: int = 0) -> dict:
+    """The uncertainty of the attributions from the seeds and the studies together. ``per_seed_study`` is seeds x
+    studies x rows (one seed: the studies alone are drawn). In every draw the seeds and the studies are both drawn
+    again with replacement and the mean is taken over the drawn seeds and studies, as the reported attribution is the
+    mean over all of them; a seed that reads one study unlike the others therefore counts, which neither the spread
+    over the seeds (studies fixed) nor ``study_bootstrap`` (mean over the seeds first) shows. Returns per row:
+    ``joint_sd``, the spread of the mean over the draws; ``joint_lo`` and ``joint_hi``, its 2.5% and 97.5% points;
+    ``joint_same_sign``, the share of draws with the sign of the full mean; ``joint_in_top``, the share of draws in
+    which the row is among the ``top`` rows by absolute attribution. As in ``study_bootstrap`` the baseline of a
+    contrast of two classes is held fixed."""
+    A = np.asarray(per_seed_study, dtype=np.float64)
+    if A.ndim != 3:
+        raise ValueError("joint_bootstrap takes seeds x studies x rows")
+    S, J, n = A.shape
+    full = A.mean((0, 1))
+    top = min(top, n)
+    boot = np.empty((n_boot, n))
+    in_top = np.zeros(n)
+    for b, (ws, wj) in enumerate(joint_draws(S, J, n_boot, seed)):
+        boot[b] = np.einsum("s,sjr,j->r", ws, A, wj)
+        in_top[np.argpartition(-np.abs(boot[b]), top - 1)[:top]] += 1
+    lo, hi = np.percentile(boot, [2.5, 97.5], axis=0)
+    return {"joint_sd": boot.std(0, ddof=1) if n_boot > 1 else np.zeros(n), "joint_lo": lo, "joint_hi": hi,
+            "joint_same_sign": (np.sign(boot) == np.sign(full)[None, :]).mean(0), "joint_in_top": in_top / n_boot}
 
 
 def unit_matrix(unit: np.ndarray) -> np.ndarray:

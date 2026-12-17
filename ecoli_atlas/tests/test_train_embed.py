@@ -305,7 +305,7 @@ def test_an_unknown_phase_head_is_refused():
 
 
 def test_drivers_attributions_add_up_and_find_the_phase_genes(trained, train_args, atlas_files, tmp_path):
-    from ecoli_atlas.drivers import (combine_seeds, default_contrasts, expression_units, spearman_columns, study_bootstrap,
+    from ecoli_atlas.drivers import (combine_seeds, default_contrasts, expression_units, joint_bootstrap, spearman_columns, study_bootstrap,
                                      unit_matrix, unit_name)
     assert default_contrasts(("a", "b")) == [("a", "b")] and default_contrasts(("a", "b", "c")) == [("a", "c"), ("a", "b"), ("b", "c")]
     rng = np.random.RandomState(0)
@@ -329,6 +329,18 @@ def test_drivers_attributions_add_up_and_find_the_phase_genes(trained, train_arg
     boot = study_bootstrap(P, top=1, n_boot=50)
     assert boot["study_in_top"].tolist() == [1.0, 0.0, 0.0] and boot["study_sd"][0] == pytest.approx(0, abs=1e-9) and boot["study_same_sign"][0] == 1
     assert 0.2 < boot["study_same_sign"][1] < 1.0
+    # joint draws of seeds and studies: a row every seed and study carries has no spread; one that a single seed
+    # reads its own way in a single study has spread that neither the seed means nor the study means alone show
+    A = np.zeros((4, 6, 3))
+    A[:, :, 0] = 5.0
+    A[0, 0, 1], A[1, 0, 1] = 6.0, -6.0                             # cancels in the mean over the seeds
+    A[:, :, 2] = np.tile([1.0, -1.0], 3)[None, :] + 0.01
+    jb = joint_bootstrap(A, top=1, n_boot=200)
+    assert jb["joint_sd"][0] == pytest.approx(0, abs=1e-9) and jb["joint_in_top"][0] == 1 and jb["joint_lo"][0] == pytest.approx(5.0)
+    assert jb["joint_sd"][1] > 0 and study_bootstrap(A.mean(0), top=1, n_boot=50)["study_sd"][1] == pytest.approx(0, abs=1e-9)
+    assert (jb["joint_lo"] <= jb["joint_hi"]).all() and 0.2 < jb["joint_same_sign"][2] < 1.0
+    one = joint_bootstrap(A[:1], top=1, n_boot=50)                 # one seed: the studies alone
+    assert one["joint_sd"][0] == pytest.approx(0, abs=1e-9) and one["joint_sd"][1] > 0
     assert unit_matrix(np.array([0, 0, 2, 3])).tolist() == [[1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]
     out = tmp_path / "drivers"
     assert main(["drivers", *train_args, "--models", str(trained), "--out", str(out), "--device", "cpu", "--formats", "png", "--top", "5"]) == 0
@@ -336,6 +348,7 @@ def test_drivers_attributions_add_up_and_find_the_phase_genes(trained, train_arg
     units = pd.read_csv(out / "units_phase_exponential_to_stationary.tsv", sep="\t")
     for t in (table, units):
         assert t[["study_in_top", "study_same_sign"]].stack().between(0, 1).all() and (t["study_sd"] >= 0).all()
+        assert t[["joint_in_top", "joint_same_sign"]].stack().between(0, 1).all() and (t["joint_lo"] <= t["joint_hi"]).all()
     summary = json.loads((out / "drivers_phase.json").read_text())["contrasts"][0]
     assert summary["sum_of_attributions"] == pytest.approx(summary["score_gap_high_minus_baseline"], rel=0.05)   # completeness
     assert table["share"].sum() == pytest.approx(1.0, abs=1e-3) and table["rank"].tolist() == list(range(1, len(table) + 1))

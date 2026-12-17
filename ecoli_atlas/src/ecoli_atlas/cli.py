@@ -355,7 +355,7 @@ def cmd_drivers(args) -> int:
     from .config import HEADS
     from .data import build_training
     from .drivers import (axis_score, by_study_columns, combine_seeds, contrast_drivers, default_contrasts, expression_units, gene_drivers,
-                          read_axis, refit_axis, study_bootstrap, unit_matrix, unit_table, within_study_drivers)
+                          joint_bootstrap, read_axis, refit_axis, study_bootstrap, unit_matrix, unit_table, within_study_drivers)
     from .features import read_feature_table
     from .figures.drivers import fig_drivers
     from .figures.plotting import apply_style
@@ -424,11 +424,14 @@ def cmd_drivers(args) -> int:
         logx = data.expression
         unit = expression_units(feat, data.fs.ids, logx[data.tr_rows], data.splits["gse"].to_numpy()[data.tr_rows], min_r=args.unit_r)
         if args.modules:                # curated modules: read once, matched to the model features by symbol or locus tag
-            from .modules import membership, read_module_table
+            from .modules import membership, read_module_table, whole_regulons
             f_sym = feat["Symbol"].reindex(data.fs.ids).fillna("").astype(str).to_numpy()
             f_lt = (feat["Locus_Tag"].reindex(data.fs.ids).fillna("").astype(str).to_numpy() if "Locus_Tag" in feat.columns
                     else np.array([""] * data.fs.n))
-            mod_table, mod_G = membership(read_module_table(args.modules), f_sym, f_lt, args.module_min, args.module_max)
+            mods = read_module_table(args.modules)
+            if not args.directed_regulons:       # an attribution has no direction of regulation: a regulator's targets as one set
+                mods = whole_regulons(mods)
+            mod_table, mod_G = membership(mods, f_sym, f_lt, args.module_min, args.module_max)
             if not len(mod_table):
                 raise ValueError(f"{args.modules}: no module has {args.module_min}-{args.module_max} genes of the model")
             _info(f"{len(mod_table)} modules of {args.modules} with {args.module_min}-{args.module_max} model features")
@@ -473,6 +476,13 @@ def cmd_drivers(args) -> int:
                                               (units, "unit_id", study_attr @ unit_matrix(unit), unit_ids, args.top_units)):
                     boot = study_bootstrap(P, top, n_boot=args.study_boot)
                     for col, v in boot.items():
+                        tbl[col] = pd.Series(v, index=ids).reindex(tbl[key]).to_numpy()
+            if args.joint_boot > 0:                                  # the seeds and the studies drawn again together
+                A = np.stack(per_study)                              # seeds x studies x features
+                unit_ids = [data.fs.ids[int(np.where(unit == u)[0][0])] for u in np.unique(unit)]
+                for tbl, key, P, ids, top in ((genes, "feature", A, data.fs.ids, args.top_genes),
+                                              (units, "unit_id", A @ unit_matrix(unit), unit_ids, args.top_units)):
+                    for col, v in joint_bootstrap(P, top, n_boot=args.joint_boot).items():
                         tbl[col] = pd.Series(v, index=ids).reindex(tbl[key]).to_numpy()
             by_study = None
             if args.by_study:               # what the studies share and what one has alone: the seed mean of every study's values
@@ -521,10 +531,12 @@ def cmd_drivers(args) -> int:
                 from .modules import score_modules, summary as module_summary
                 fc = genes.set_index("feature")["log2fc"].reindex(data.fs.ids).to_numpy()
                 mres = score_modules(np.stack(per_study), unit, mod_table, mod_G, f_sym, fc, n_null=args.module_null,
-                                     top_k=args.top_units // 4 or 1)
+                                     top_k=args.top_units // 4 or 1, n_joint=args.joint_boot,
+                                     study_names=per_summary[0].get("studies"))
                 mres.to_csv(out / f"modules_{name}.tsv", sep="\t", index=False, float_format="%.5g")
                 fig_modules(mres, f"Modules of the {label} drivers, {low} → {high}", high, low, out, f"fig_modules_{name}", formats)
-                summary["modules"] = {"table": str(args.modules), "null_draws": args.module_null, "namespaces": module_summary(mres)}
+                summary["modules"] = {"table": str(args.modules), "null_draws": args.module_null,
+                                      "regulons": "by direction" if args.directed_regulons else "whole", "namespaces": module_summary(mres)}
             for k in ("score_gap_high_minus_baseline", "sum_of_attributions"):
                 summary[k] = float(np.mean([s[k] for s in per_summary]))
             pos = units["attribution"] > 0
@@ -536,6 +548,8 @@ def cmd_drivers(args) -> int:
                         "top_units_up": list(units.loc[pos & robust & (units["direction"] == "up"), "unit"].head(args.top)),
                         "top_units_down": list(units.loc[pos & robust & (units["direction"] == "down"), "unit"].head(args.top)),
                         "top_units_against": list(units.loc[~pos & robust, "unit"].head(args.top))}
+            if args.joint_boot > 0:
+                summary["joint_bootstraps"] = args.joint_boot
             if args.study_boot > 0:
                 summary["study_bootstraps"] = args.study_boot
                 summary["units_in_top_of_three_quarters_of_study_bootstraps"] = int((units["study_in_top"] >= 0.75).sum())
@@ -566,6 +580,133 @@ def cmd_drivers(args) -> int:
         report["axis"] = {"summary": str(args.axis), "name": axis["name"], "column": axis["column"], "score": axis["method"]}
     _write_json(report, out / f"drivers_{label}.json")
     _info(f"wrote the driver tables and figures to {out}")
+    return 0
+
+
+def cmd_responses(args) -> int:
+    """`responses`: the genes' change in expression along an axis or between the classes of a head, within studies."""
+    from .artifacts import SPLITS_FILE, ModelBundle
+    from .config import HEADS
+    from .data import build_training
+    from .drivers import expression_units, read_axis
+    from .features import read_feature_table
+    from .figures.plotting import apply_style
+    from .figures.responses import fig_module_response_vs_attribution, fig_response_vs_attribution, fig_responses
+    from .responses import response_table, unit_responses, with_attribution, within_study_responses
+    if args.head not in HEADS:
+        _info(f"error: --head must be one of {list(HEADS)}")
+        return 2
+    root = Path(args.models)
+    bundle = ModelBundle.load(root, "cpu")              # for the feature set and the preprocessing of the counts: no model is run
+    cfg = bundle.config
+    args.splits = str(root / SPLITS_FILE)
+    tables, _, splits = _training_inputs(args, cfg)
+    data = build_training(tables, bundle.fs, cfg, splits)
+    try:
+        per = "class step"
+        if args.axis:
+            emb = pd.read_csv(root / "embedding.tsv", sep="\t", index_col=0)
+            emb.index = emb.index.astype(str)
+            axis = read_axis(args.axis, emb)
+            order = json.loads(Path(args.axis).read_text())["categories"]        # every category in its order, held-out ones included
+            category = axis["category"].reindex([str(i) for i in data.ids]).fillna("").to_numpy()
+            position = pd.Series(category).map({c: i for i, c in enumerate(order)}).to_numpy(dtype=float)
+            label, low, high = f"axis_{axis['name']}", order[0], order[-1]
+        else:
+            classes = data.fit_classes[args.head]
+            y = data.y_fit[args.head]
+            position = np.where(y >= 0, y, np.nan).astype(float)
+            label, low, high = args.head, classes[0], classes[-1]
+        if args.within_x:
+            if args.within_x not in data.meta.columns:
+                raise ValueError(f"--within-x: the metadata has no column {args.within_x!r}")
+            xv = pd.to_numeric(data.meta[args.within_x], errors="coerce").to_numpy(dtype=float)
+            position, per = np.where(np.isfinite(position), xv, np.nan), args.within_x
+        F, studies, n_used = within_study_responses(data, position, label)
+        feat = read_feature_table(args.features)
+        ids = list(data.fs.ids)
+        sym = feat["Symbol"].reindex(ids).fillna("").astype(str).to_numpy() if "Symbol" in feat.columns else np.array([""] * len(ids))
+        prod = feat["Product"].reindex(ids).fillna("").astype(str).to_numpy() if "Product" in feat.columns else None
+        genes = response_table(F, studies, ids, n_boot=args.boot)
+        genes.insert(1, "symbol", pd.Series(sym, index=ids).reindex(genes["feature"]).to_numpy())
+        for col, name in (("Type", "type"), ("Product", "product")):
+            if col in feat.columns:
+                genes[name] = feat[col].reindex(genes["feature"]).fillna("").to_numpy()
+        unit = expression_units(feat, ids, data.expression[data.tr_rows], data.splits["gse"].to_numpy()[data.tr_rows], min_r=args.unit_r)
+        Fu, uinfo = unit_responses(F, unit, ids, sym, prod)
+        units = response_table(Fu, studies, list(uinfo["unit_id"]), n_boot=args.boot, key="unit_id")
+        units = uinfo[["unit_id", "unit", "n_genes", "genes"]].merge(units, on="unit_id").merge(uinfo[["unit_id", "products"]], on="unit_id")
+        units = units.sort_values("rank").reset_index(drop=True)
+        units = units[["unit"] + [c for c in units.columns if c != "unit"]]
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        formats = tuple(f for f in args.formats.split(",") if f)
+        apply_style()
+        dd = Path(args.drivers) if args.drivers else None
+        stem = None
+        if dd:        # the tables of `drivers` for the same axis or head: within studies, or its contrast of the end classes
+            stem = next((n for n in (f"{label}_within_study", f"{label}_{low}_to_{high}") if (dd / f"drivers_{n}.tsv").exists()), None)
+            if stem is None:
+                raise ValueError(f"--drivers {dd}: no drivers_{label}_within_study.tsv or drivers_{label}_{low}_to_{high}.tsv")
+            genes = with_attribution(genes, pd.read_csv(dd / f"drivers_{stem}.tsv", sep="\t"), "feature")
+            units = with_attribution(units, pd.read_csv(dd / f"units_{stem}.tsv", sep="\t"), "unit_id")
+        genes.to_csv(out / f"responses_{label}.tsv", sep="\t", index=False, float_format="%.5g")
+        units.to_csv(out / f"response_units_{label}.tsv", sep="\t", index=False, float_format="%.5g")
+        head_title = f"Responses along {label}, {low} → {high}"
+        fig_responses(genes, f"{head_title}: genes", high, out, f"fig_responses_{label}", formats, top=args.top, per=per)
+        fig_responses(units, f"{head_title}: expression units", high, out, f"fig_response_units_{label}", formats, top=args.top,
+                      label="unit", per=per)
+        if dd:
+            fig_response_vs_attribution(genes, f"Response and attribution of every gene, {label} ({low} → {high})", high, low, out,
+                                        f"fig_response_vs_attribution_{label}", formats, per=per)
+        ok = (genes["response_lo"] > 0) | (genes["response_hi"] < 0)
+        summary = {"label": label, "low": low, "high": high, "per": per, "studies": studies, "n_samples": int(n_used),
+                   "study_draws": args.boot, "genes": int(len(genes)), "units": int(len(units)),
+                   "genes_with_a_range_that_excludes_0": {"up": int((ok & (genes["response"] > 0)).sum()),
+                                                          "down": int((ok & (genes["response"] < 0)).sum())},
+                   "top_units_up": list(units[units["response"] > 0]["unit"].head(args.top)),
+                   "top_units_down": list(units[units["response"] < 0]["unit"].head(args.top))}
+        if dd:
+            both = genes.dropna(subset=["attribution"])
+            g_ok = ok.reindex(both.index)
+            summary["drivers"] = str(dd / f"drivers_{stem}.tsv")
+            summary["responding_genes_by_reading"] = {f"{d}_{r}": int((g_ok & (both["direction"] == d) & (both["reading"] == r)).sum())
+                                                      for d in ("up", "down") for r in ("towards", "against")}
+            summary["rank_correlation_of_absolute_response_and_absolute_attribution"] = float(
+                both["response"].abs().corr(both["attribution"].abs(), method="spearman"))
+        if args.modules:   # modules with the direction of their members: repressed targets and negative-weight genes count -1
+            from .figures.modules import fig_modules
+            from .modules import read_module_table, score_signed_modules, signed_membership
+            f_lt = (feat["Locus_Tag"].reindex(ids).fillna("").astype(str).to_numpy() if "Locus_Tag" in feat.columns
+                    else np.array([""] * len(ids)))
+            raw = read_module_table(args.modules)
+            if "genes_negative" not in raw.columns:
+                _info(f"note: {args.modules} has no genes_negative column (built before 2026-12-16): every iModulon member counts +1; "
+                      "`ecoli_atlas download modules` builds it again with the gene weights' signs")
+            mod_table, S = signed_membership(raw, sym, f_lt, args.module_min, args.module_max)
+            if not len(mod_table):
+                raise ValueError(f"{args.modules}: no module has {args.module_min}-{args.module_max} genes of the model")
+            mres = score_signed_modules(F, unit, mod_table, S, sym, n_null=args.module_null, n_boot=args.boot, study_names=studies)
+            if dd and (dd / f"modules_{stem}.tsv").exists():
+                dm = pd.read_csv(dd / f"modules_{stem}.tsv", sep="\t").drop_duplicates("term").set_index("term")
+                mres = mres.join(dm[["z_net", "fdr_net"]].rename(columns={"fdr_net": "attribution_fdr"}), on="term")
+                fig_module_response_vs_attribution(mres, f"Response and attribution of every module, {label} ({low} → {high})", high, low,
+                                                   out, f"fig_response_vs_attribution_modules_{label}", formats)
+            mres.to_csv(out / f"response_modules_{label}.tsv", sep="\t", index=False, float_format="%.5g")
+            fig_modules(mres, f"Responses of the modules along {label}, {low} → {high}", high, low, out, f"fig_response_modules_{label}",
+                        formats, value="z", colours=f"red: more active in {high} (activated targets up, repressed down), blue: less",
+                        xlabel="z of the module's response", draws="study draws")
+            summary["modules"] = {"table": str(args.modules), "null_draws": args.module_null,
+                                  "passing_fdr_0.05": {sv: int(((mres["source"] == sv) & (mres["fdr"] < 0.05)).sum())
+                                                       for sv in sorted(mres["source"].unique())}}
+    except (ValueError, ImportError, OSError, KeyError) as e:
+        _info(f"error: {e}")
+        return 2
+    _write_json(summary, out / f"responses_{label}.json")
+    n_ok = summary["genes_with_a_range_that_excludes_0"]
+    _info(f"{label}: {n_used} samples in {len(studies)} studies with two or more positions ({per}); {n_ok['up']} genes go up and "
+          f"{n_ok['down']} down with a range over the study draws that excludes 0")
+    _info(f"wrote the response tables and figures to {out}")
     return 0
 
 
@@ -1048,11 +1189,17 @@ def cmd_axes(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     apply_style()
     done = {}
+
+    def atlas_sd(Z):                             # --scale atlas: the SD of every column over the atlas samples (never the query's)
+        if args.scale != "atlas":
+            return None
+        sd = Z[:len(atlas_ids)].std(0)
+        return np.where(sd > 0, sd, 1.0)
     for spec in specs:
         try:
             frame = category_frame(meta, splits, spec, where)
             res = axis_scores(emb.to_numpy(dtype=np.float64), frame, spec, n_folds=args.folds, seed=args.seed, l2=args.l2,
-                              within_study=args.within_study, equal_studies=args.equal_studies)
+                              within_study=args.within_study, equal_studies=args.equal_studies, column_sd=atlas_sd(emb.to_numpy(dtype=np.float64)))
         except ValueError as e:
             _info(f"error: {e}")
             return 1
@@ -1064,7 +1211,7 @@ def cmd_axes(args) -> int:
             from .seeds import spread
             try:
                 per = {n: axis_scores(Z, frame, spec, n_folds=args.folds, seed=args.seed, l2=args.l2, within_study=args.within_study,
-                                          equal_studies=args.equal_studies)["scores"]
+                                          equal_studies=args.equal_studies, column_sd=atlas_sd(Z))["scores"]
                        for n, Z in seed_Z.items()}
             except ValueError as e:
                 _info(f"error: --seeds: {e}")
@@ -1084,7 +1231,7 @@ def cmd_axes(args) -> int:
         scores.to_csv(out / f"axis_{spec.name}_scores.tsv", sep="\t", float_format="%.5g")
         summary = summarize(scores, spec) | {"column": spec.column, "blocks": args.blocks, "where": where, "l2": args.l2, "folds": args.folds,
                                              "within_study": bool(args.within_study), "equal_studies": bool(args.equal_studies),
-                                             "thresholds": res["thresholds"],
+                                             "scale": args.scale, "thresholds": res["thresholds"],
                                              "weights": res["weights"], "embedding_columns": list(emb.columns)}
         if spec.members:
             summary["members"] = {c: list(spec.values_of(c)) for c in spec.categories}
@@ -1293,6 +1440,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--steps", type=int, default=32, help="points along the path of the integrated gradients")
     sp.add_argument("--study-boot", type=int, default=200, metavar="N",
                     help="draws of the high-class studies for the study_sd / study_in_top / study_same_sign columns (0: none)")
+    sp.add_argument("--joint-boot", type=int, default=1000, metavar="N",
+                    help="draws of the seeds and the studies together, each with replacement, for the joint_sd / joint_lo / "
+                    "joint_hi / joint_same_sign / joint_in_top columns and the lines of the figures (1000; 0: none)")
     sp.add_argument("--axis", metavar="SUMMARY_JSON", help="attribute an `axes` dimension instead of a head: the "
                     "axis_<name>_summary.json that `axes` wrote for this bundle (classes = the axis's fitted categories); with "
                     "the seed_<n> bundles of a sweep, the axis is fitted again on each seed's embedding and the seeds are averaged")
@@ -1314,8 +1464,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--gsea", action="store_true", help="also the GO-term enrichment of the genes ranked by attribution "
                     "(gsea_<contrast>.tsv, fig_gsea_<contrast>; needs gseapy)")
     sp.add_argument("--modules", metavar="TSV", help="also score curated gene modules (modules_<contrast>.tsv, "
-                    "fig_modules_<contrast>): a module table from `ecoli_atlas download modules` (regulons, iModulons, KEGG) "
+                    "fig_modules_<contrast>_<source>): a module table from `ecoli_atlas download modules` (regulons, iModulons, KEGG) "
                     "or any table with term, namespace, name, genes")
+    sp.add_argument("--directed-regulons", action="store_true", help="with --modules: keep a regulator's activated and "
+                    "repressed targets as two sets, as the module table has them (default: one set of all its targets)")
     sp.add_argument("--module-null", type=int, default=10000, metavar="N", help="null draws of the module scores (10000)")
     sp.add_argument("--module-min", type=int, default=3, help="smallest module scored, in model genes (3)")
     sp.add_argument("--module-max", type=int, default=500, help="largest module scored, in model genes (500)")
@@ -1324,6 +1476,35 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--formats", default="pdf,png")
     add_device(sp)
     sp.set_defaults(func=cmd_drivers)
+
+    sp = sub.add_parser("responses", help="how the genes' expression changes along an axis or between the classes of a head, "
+                        "within studies (the data alone, no attribution)",
+                        description="The response of every gene: the slope of its log2 expression on the samples' position (the rank of "
+                        "their class or category, or --within-x) inside every study with two or more positions, and the mean of the "
+                        "studies. Writes responses_<label>.tsv (genes), response_units_<label>.tsv and their figures, with the 2.5% to "
+                        "97.5% range over draws of the studies. No model is run: --models gives the feature set and the preprocessing.")
+    add_tables(sp)
+    sp.add_argument("--models", required=True, help="model bundle (for the feature set and the preprocessing of the counts)")
+    sp.add_argument("--head", default="phase", help="phase (default), medium or lab_strain: the classes of the head as positions")
+    sp.add_argument("--axis", metavar="SUMMARY_JSON", help="the categories of an `axes` dimension as positions instead of a head: the "
+                    "axis_<name>_summary.json that `axes` wrote for this bundle (held-out categories included, in their order)")
+    sp.add_argument("--within-x", metavar="COLUMN", help="a numeric metadata column as the position instead of the rank of the class "
+                    "(e.g. growth_temperature), for the samples that have a class or category")
+    sp.add_argument("--drivers", metavar="DIR", help="the output directory of `ecoli_atlas drivers` for the same axis or head: adds "
+                    "`attribution` and `reading` to the tables and draws the response against the attribution "
+                    "(fig_response_vs_attribution_<label>, and for --modules fig_response_vs_attribution_modules_<label>)")
+    sp.add_argument("--modules", metavar="TSV", help="also score curated gene modules by their response (response_modules_<label>.tsv, "
+                    "fig_response_modules_<label>_<source>): a regulator's repressed targets and an iModulon's negative-weight genes "
+                    "count with the opposite sign, so that a positive value is a more active regulator or iModulon")
+    sp.add_argument("--module-null", type=int, default=10000, metavar="N", help="null draws of the module scores (10000)")
+    sp.add_argument("--module-min", type=int, default=3, help="smallest module scored, in model genes (3)")
+    sp.add_argument("--module-max", type=int, default=500, help="largest module scored, in model genes (500)")
+    sp.add_argument("--boot", type=int, default=1000, metavar="N", help="draws of the studies for the ranges (1000)")
+    sp.add_argument("--top", type=int, default=25, help="rows per direction in the figures and the summary")
+    sp.add_argument("--unit-r", type=float, default=0.6, help="within-study correlation at which neighbouring genes are joined into a unit")
+    sp.add_argument("--out", required=True)
+    sp.add_argument("--formats", default="pdf,png")
+    sp.set_defaults(func=cmd_responses)
 
     sp = sub.add_parser("embed", help="embed new samples with a trained bundle",
                         description="Embed new samples. With an inGEST run: `ecoli_atlas embed --ingest-results RUN_DIR --models BUNDLE "
@@ -1493,6 +1674,11 @@ def build_parser() -> argparse.ArgumentParser:
                          "number of samples (its centred samples are divided by the typical distance of its category means from its "
                          "centre, and every category of every study has the same total weight), so that the direction is what the "
                          "studies' contrasts have in common, not that of the study with the largest contrast")
+    sp.add_argument("--scale", choices=("atlas", "fitted"), default="atlas",
+                    help="the SD every embedding column is divided by before the penalised fits: that of all atlas samples "
+                         "(default), or that of the fitted samples. With 'fitted', a dimension that is nearly constant among "
+                         "the fitted samples (all laboratory strains, all in minimal medium) is blown up, and the scores of "
+                         "samples elsewhere in the atlas follow it")
     sp.add_argument("--seed", type=int, default=0)
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")

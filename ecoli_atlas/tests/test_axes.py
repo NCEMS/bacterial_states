@@ -249,3 +249,35 @@ def test_equal_studies_do_not_depend_on_the_size_of_a_study_contrast():
     assert equal > 0.98 and equal > plain
     with pytest.raises(ValueError, match="within_study"):
         axis_scores(Z, frame, spec, equal_studies=True)
+
+
+def test_atlas_scale_gives_no_weight_to_a_column_the_fitted_samples_hardly_vary_in():
+    """Fitted samples that all lie at one end of a column (all laboratory strains) while the atlas spans it: divided by
+    the fitted samples' SD its noise takes weight and the other samples are scored by it; divided by the atlas SD
+    (``column_sd``) it takes next to none."""
+    rng = np.random.RandomState(3)
+    rows, Z = [], []
+    for s in range(6):
+        offset = rng.normal(scale=0.5, size=5)
+        for cat, k in (("lo", 0.0), ("hi", 1.0)):
+            for j in range(4):
+                z = offset + rng.normal(scale=0.3, size=5)
+                z[0] += 2 * k
+                z[4] = 3.0 + rng.normal(scale=0.01) + 0.01 * k           # nearly constant, with a trace of the contrast
+                Z.append(z)
+                rows.append({"sample": f"S{s}_{cat}_{j}", "gse": f"G{s}", "split": 1, "category": cat})
+    for j in range(200):                                                 # the rest of the atlas spans the last column
+        Z.append(np.r_[rng.normal(size=4), rng.normal(scale=3.0)])
+        rows.append({"sample": f"A{j}", "gse": f"A{j // 4}", "split": 1, "category": ""})
+    frame, Z = pd.DataFrame(rows).set_index("sample"), np.array(Z)
+    spec = AxisSpec.parse("m:c:lo,hi")
+    other = (frame["category"] == "").to_numpy()
+
+    def follows(**kw):                                                   # how far the other samples' scores follow the column
+        s = axis_scores(Z, frame, spec, n_folds=3, **kw)["scores"]["ordinal"].to_numpy()
+        return abs(np.corrcoef(s[other], Z[other, 4])[0, 1]), s
+    fitted, s_fit = follows()
+    atlas, s_atlas = follows(column_sd=Z.std(0))
+    assert fitted > 0.9 and atlas < 0.3
+    hi, lo = (frame["category"] == "hi").to_numpy(), (frame["category"] == "lo").to_numpy()
+    assert s_atlas[hi].mean() - s_atlas[lo].mean() > 0.7                 # the contrast itself is kept

@@ -816,6 +816,12 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
   values inside a category can be compared along the axis.
 - `--where COLUMN=VALUE` restricts which samples get a category; `--blocks` restricts the embedding
   to named blocks (`phase`, `medium`, `lab_strain`, `residual`).
+- `--scale` is the SD every embedding column is divided by before the fits. The fits are penalised, so this unit
+  decides how much of a column they use. `atlas` (default): the SD over all atlas samples. `fitted`: the SD of the
+  fitted samples; a dimension that is nearly constant among them (the lab-strain dimension when all are laboratory
+  strains, the medium dimension when all grew in minimal medium) is then blown up, its noise takes weight, and the
+  scores of samples elsewhere in the atlas follow that dimension. Where the fitted samples span the atlas the two
+  give the same axis. The summary records the choice (`scale`) and `drivers --axis` reads it.
 - `--series` is a table `sample, series, x[, x_label]` of ordered series (time courses), drawn as
   trajectories of the ordinal score, or `PATH:SERIES_COLUMN:X_COLUMN` for any sample table (CSV or TSV,
   first column the sample id), e.g. `samples.csv:replicate:time_h`; a fourth field names a panel column
@@ -883,6 +889,13 @@ ecoli_atlas drivers $T --models outputs/models --head medium --gsea --out exampl
   again with replacement, on the mean over the seeds, and gives `study_in_top`, `study_same_sign`
   and `study_sd`. The low-class baseline is held fixed, so the study uncertainty is if anything
   underestimated. A unit with a `study_in_top` near 1 does not hang on a few studies.
+- **Seeds and studies together:** the two checks above are made apart (the spread over the seeds with the studies
+  fixed; the study draws on the mean over the seeds). `--joint-boot N` (1000) draws the seeds and the studies again
+  in one draw, each with replacement, and takes the mean over what was drawn, as the reported attribution is the mean
+  over all seeds and studies: `joint_sd`, `joint_lo` and `joint_hi` (the 2.5% and 97.5% points), `joint_same_sign`
+  and `joint_in_top`. This is the uncertainty of the reported value from both sources, and the line drawn on the bars
+  of `fig_drivers_*` and `fig_units_*`; a bar whose range holds 0 is drawn pale. Nothing is left out of a table or a
+  figure by these columns.
 
 `units_<head>_<low>_to_<high>.tsv` (one row per unit) and `drivers_<head>_<low>_to_<high>.tsv` (one
 row per model feature), strongest first:
@@ -896,6 +909,7 @@ row per model feature), strongest first:
 | `direction`, `log2fc` | whether the gene is higher (`up`) or lower (`down`) in the high class in the data, and by how much (mean of the members for a unit) |
 | `n_seeds`, `seeds_same_sign`, `seeds_in_top`, `attribution_sd` | with several seeds, see above |
 | `study_in_top`, `study_same_sign`, `study_sd` | share of the study draws in which the row is among the top rows (`--top-genes`, `--top-units`), share with the sign of `attribution`, spread of `attribution` over the draws |
+| `joint_sd`, `joint_lo`, `joint_hi`, `joint_same_sign`, `joint_in_top` | the seeds and the studies drawn again together: spread of `attribution` over the draws, its 2.5% and 97.5% points, share of draws with its sign, share in which the row is among the top rows |
 | `same_sign` | genes only: share of the high-class samples (studies weighted equally) in which the attribution has that sign |
 | `score_spearman` | genes only: rank correlation of the gene's expression with the score over the samples of both classes |
 
@@ -907,13 +921,12 @@ A negative attribution is a gene whose change pulls the score back towards the l
 attribution is, the split between units that are up and down, the rank correlation of the unit
 attributions between seeds, the top units of each kind that hold in at least three of four
 seeds, and the number of units among the top rows in at least three of four seeds and in at least
-three quarters of the study draws. `fig_units_*` and `fig_drivers_*` show the top `--top` rows of each direction; with several
-seeds a row that does not hold in three of four seeds is drawn pale.
+three quarters of the study draws. `fig_units_*` and `fig_drivers_*` show the top `--top` rows of each direction with the
+2.5% to 97.5% range of the seed and study draws as a line; a row whose range holds 0 is drawn pale.
 
 **Drivers of an axis** (`--axis axis_<name>_summary.json`): the same for a dimension made by
 `axes` on this bundle. The score is the axis's score (`--axis-score ordinal`, default, or `anchor`),
-its weights applied to the embedding columns standardised over the axis's fitted samples, as `axes`
-fits them; the classes are the axis's fitted categories (default contrast: first against last, and
+its weights applied to the embedding columns standardised as `axes` standardised them for the fit (its `--scale`); the classes are the axis's fitted categories (default contrast: first against last, and
 every neighbouring pair). With the `seed_<n>` bundles of a sweep the axis is fitted again on each
 seed's embedding (the same fitted samples, model and 0-1 scaling as `axes`, so the seeds' scores are
 on one scale) and the seeds are averaged as for a head; `--one-model` uses the axis as fitted on the
@@ -1001,14 +1014,20 @@ comma-separated symbols), e.g. the module table of `download modules` below.
 ### Curated gene modules
 
 `drivers --modules TSV` scores curated gene modules (regulons, iModulons, pathways) with the drivers' attributions,
-for a head or an axis: `modules_<contrast>.tsv`, `fig_modules_<contrast>` and the top modules per source in the JSON
+for a head or an axis: `modules_<contrast>.tsv`, one figure per source with its 20 first modules (`fig_modules_<contrast>_<source>`) and the top modules per source in the JSON
 (`modules`). A module's `net` is the sum of its members' attributions, averaged over the seeds and the high-class
 studies: its part of the score gap (positive = it moves the score towards the high class). It is compared with random
 modules of the same size drawn as whole expression units, so co-transcribed genes are not counted as independent
 (`--module-null`, 10,000 draws): `z_net`, `p_net`, and `fdr_net` (Benjamini-Hochberg within a source). The null is a
 little anti-conservative and heavy-tailed (a few genes carry large attributions), so read `z_net` together with
 `boot_in_top` (the share of study draws in which the module stays among the top modules of its source) and
-`seeds_same_sign`, rather than `fdr_net` alone. `mean_log2fc` and `frac_same_dir` give the members' change in the data;
+`seeds_same_sign`, rather than `fdr_net` alone. `joint_lo`, `joint_hi`, `joint_same_sign` and `joint_in_top` are the
+same for `net` with the seeds and the studies drawn again together (`--joint-boot`); `top_study_share` is the largest
+study's part of the summed absolute net values of the studies (`top_study` its name, within studies), recorded to show
+a module that one study carries and not used to leave any out. `z_lo` and `z_hi` are `joint_lo` and `joint_hi` on
+the scale of `z_net`, the line on the bars of the figures (a bar whose line holds 0 is drawn pale). A RegulonDB regulator's activated and repressed targets
+are scored as one regulon, since an attribution has no direction of regulation; `--directed-regulons` keeps the two
+sets of the module table apart. `mean_log2fc` and `frac_same_dir` give the members' change in the data;
 `lead_genes` the members with the largest attributions. Modules of 3 to 500 model genes are scored
 (`--module-min`, `--module-max`).
 
@@ -1029,6 +1048,42 @@ Members are mapped to the counting annotation by locus tag (b-number), else by s
 annotation under `resources/`). EcoCyc is not fetched (it needs a licence): an EcoCyc export, or any list of gene sets,
 can be given as a table with the same columns (`term`, `namespace`, `name`, `genes` as comma-separated symbols or locus
 tags; the part of `namespace` before its first `_` is the source). The same table works as `--gene-sets` for `--gsea`.
+
+### `responses`: how the genes change along an axis
+
+`axes` says where a sample lies and `drivers` which genes the model uses to place it there. `responses` is the third
+part: how the expression of every gene changes along the axis or between the classes of a head, from the data alone.
+No model is run (`--models` gives the feature set and the preprocessing of the counts), so a gene can be seen to
+respond without driving, or to respond and count against the score.
+
+```bash
+ecoli_atlas responses $T --models outputs/models --axis axes/acid/axis_acid_summary.json \
+    --drivers drivers --modules atlas_data/modules/modules.tsv --out responses
+ecoli_atlas responses $T --models outputs/models --head phase --out work/responses_phase
+```
+
+The response of a gene is made within studies, as the fold changes of `drivers --within-study` are: in every study
+with samples at two or more positions (the rank of the class or category, or `--within-x COLUMN`), the slope of its
+log2 expression on the position, and then the mean of the studies, each once. The studies are drawn again with
+replacement for the range (`--boot`, 1000 draws).
+
+| File | Content |
+|---|---|
+| `responses_<label>.tsv` | one row per gene, largest absolute response first: `response`, `response_lo` / `response_hi` (2.5% and 97.5% points over the study draws), `response_sd`, `boot_same_sign`, `direction`, `studies_same_sign`, `top_study` / `top_study_share` (the largest study's part, recorded and never a filter), `response_<study>` |
+| `response_units_<label>.tsv` | the same per expression unit: the mean response of its genes |
+| `fig_responses_<label>`, `fig_response_units_<label>` | the largest responses up and down with their ranges; a bar whose range holds 0 is pale |
+| `response_modules_<label>.tsv`, `fig_response_modules_<label>_<source>` | with `--modules`: the modules by their response, with the direction of their members |
+| `fig_response_vs_attribution_<label>`, `fig_response_vs_attribution_modules_<label>` | with `--drivers DIR` (the output of `drivers` for the same axis or head): every gene, and every module, at its response and its attribution; the tables then have `attribution` and `reading` (towards or against the high class) |
+| `responses_<label>.json` | studies, numbers of genes with a range that excludes 0, and with `--drivers` how the responding genes are read |
+
+For a response the direction of regulation matters, unlike for an attribution, so the modules are scored with signs
+(`modules.signed_membership`): a regulator's activated targets count +1 and its repressed targets -1, one regulon per
+regulator; an iModulon's members with a negative gene weight count -1 (the `genes_negative` column of the module
+table, written by `download modules` since 2026-12-16; without it every member counts +1); pathways have no
+direction. `response` is the mean of sign x change over the members, positive for a more active regulator or
+iModulon, and `response_plus` / `response_minus` the plain mean change of the two kinds of members. `z`, `p` and `fdr`
+compare it with random sets of the same numbers of +1 and -1 members drawn as whole expression units; `z_lo` /
+`z_hi` are the range over the study draws.
 
 ## On a SLURM cluster
 

@@ -29,6 +29,13 @@ samples: its centred samples are divided by the typical distance of its category
 centre, and every category of every study has the same total weight. The direction is then what
 the studies' contrasts have in common, not that of the study with the largest contrast.
 
+The fits are penalised, so the unit of a column decides how much of it they use. `axes` divides every
+column by its SD over all atlas samples (``column_sd``; `--scale atlas`, the default). Divided by the
+SD of the fitted samples instead (``column_sd`` not given; `--scale fitted`), a column that is nearly
+constant among them (the lab-strain dimension when every fitted sample is a laboratory strain, the
+medium dimension when all grew in minimal medium) is blown up: its noise can take weight, and
+samples elsewhere in the atlas, many such SDs away, are scored by it.
+
 Only the embedding itself is taken as given. It was trained with the samples of the training pool,
 so every table also reports the samples the embedding has never fitted (TEST and projected).
 """
@@ -231,8 +238,11 @@ def study_folds(study: np.ndarray, n_folds: int, seed: int) -> np.ndarray:
 
 
 def axis_scores(Z: np.ndarray, frame: pd.DataFrame, spec: AxisSpec, n_folds: int = 5, seed: int = 0, l2: float = 1.0,
-                within_study: bool = False, equal_studies: bool = False) -> dict:
+                within_study: bool = False, equal_studies: bool = False, column_sd: np.ndarray | None = None) -> dict:
     """Scores of every sample on one axis.
+
+    ``column_sd``: the SD every column is divided by before the fits (`axes` gives the SD over all atlas
+    samples); without it, the SD of the fitted samples.
 
     Z: samples x embedding columns. frame: per sample ``gse``, ``split`` and the category (column
     ``category``, '' when the sample has none of the axis' categories or is filtered out).
@@ -268,13 +278,13 @@ def axis_scores(Z: np.ndarray, frame: pd.DataFrame, spec: AxisSpec, n_folds: int
     fold[fit_rows] = study_folds(study[fit_rows], k, seed)
 
     def fit_pair(rows):
-        X, scale = Z, None
+        X, scale = Z, column_sd
         if within_study:
             X = Z.copy()
             X[rows] = study_centred(Z[rows], rank[rows], study[rows], unit_contrast=equal_studies)
             # the columns keep the SD of the samples as they are: divided by the SD left within studies, a column
             # that hardly varies inside a study (the lab-strain dimension) would get a large weight at no cost
-            scale = Z[rows].std(0)
+            scale = Z[rows].std(0) if column_sd is None else column_sd
         w = weights_of(rank[rows], study[rows])
         ordinal = OrdinalModel(l2).fit(X[rows], rank[rows], w, scale)
         ends = rows[np.isin(rank[rows], (lo, hi))]

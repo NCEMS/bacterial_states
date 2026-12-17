@@ -16,8 +16,8 @@ def _sources(d):
                   "gene_id": ["b0432", "b0721", "b0972", "b0004", "b4376", "b0812"], "effect": ["-", "-", "+", "?", "+", "+"],
                   "evidence": [1, 1, 0, 1, 1, 1],
                   "source": ["RegulonDB_TF"] * 4 + ["RegulonDB_sigma"] * 2}).to_csv(p / "TRN.csv", index=False)
-    pd.DataFrame({"Fur-1": [3.0, -0.1, 2.5, 0.05], "Empty": [0.1, 0.2, 0.3, 0.4]}, index=["b0001", "b0002", "b0003", "b0004"]).to_csv(p / "M.csv")
-    pd.DataFrame({"imodulon_size": [2, 0], "system_category": ["Metabolism", "Unknown"]}, index=["Fur-1", "Empty"]).to_csv(p / "imodulon_table.csv")
+    pd.DataFrame({"Fur-1": [3.0, -0.1, 2.5, 0.05], "Neg": [0.1, 2.0, 0.0, -3.0], "Empty": [0.1, 0.2, 0.3, 0.4]}, index=["b0001", "b0002", "b0003", "b0004"]).to_csv(p / "M.csv")
+    pd.DataFrame({"imodulon_size": [2, 2, 0], "system_category": ["Metabolism", "Metabolism", "Unknown"]}, index=["Fur-1", "Neg", "Empty"]).to_csv(p / "imodulon_table.csv")
     k = d / "kegg"
     k.mkdir()
     (k / "list_pathway_eco.txt").write_text("eco00010\tGlycolysis - Escherichia coli K-12 MG1655\neco01100\tMetabolic pathways - Escherichia coli K-12 MG1655\n")
@@ -45,13 +45,16 @@ def test_build_module_table_from_the_sources(tmp_path):
     assert rows.loc["regulondb:RpoS+", "category"] == "sigma factor"
     assert rows.loc["kegg:eco00010", "category"] == "Carbohydrate metabolism" == rows.loc["kegg:eco_M00001", "category"]
     assert rows.loc["imodulon:Fur-1", "genes"] == "thrL,thrB" and "imodulon:Empty" not in rows.index
+    assert rows.loc["imodulon:Fur-1", "genes_negative"] == "" and rows.loc["regulondb:ArcA+", "genes_negative"] == ""
+    # the members of an iModulon with a negative gene weight are marked: they go down when its activity goes up
+    assert rows.loc["imodulon:Neg", "genes"] == "thrC,thrA" and rows.loc["imodulon:Neg", "genes_negative"] == "thrC"
     assert rows.loc["kegg:eco00010", "name"] == "Glycolysis" and "kegg:eco01100" not in rows.index      # overview map dropped
     assert rows.loc["kegg:eco_M00001", "genes"] == "thrB" and stats["kegg"]["members_matched"] < stats["kegg"]["members_listed"]
     write_module_table(t, tmp_path / "m.tsv", ["test header"])
     back = read_module_table(tmp_path / "m.tsv")
     assert len(back) == len(t) and (tmp_path / "m.tsv").read_text().startswith("# test header")
     kept, G = membership(back, feat["Symbol"], feat["Locus_Tag"], min_size=2, max_size=3)
-    assert set(kept["term"]) == {"regulondb:ArcA-", "regulondb:RpoS+", "imodulon:Fur-1", "kegg:eco00010"}
+    assert set(kept["term"]) == {"regulondb:ArcA-", "regulondb:RpoS+", "imodulon:Fur-1", "imodulon:Neg", "kegg:eco00010"}
     assert G.shape == (len(feat), len(kept)) and G.sum() == sum(kept["genes"].str.count(",") + 1)
 
 
@@ -68,6 +71,15 @@ def test_score_modules_finds_the_module_that_carries_the_score():
     res = score_modules(attr, unit, mods, G, [f"g{i}" for i in range(F)], log2fc=np.ones(F), n_null=500).set_index("term")
     assert res.loc["hit", "z_net"] > 5 and abs(res.loc["noise", "z_net"]) < 3 and res.loc["hit", "boot_in_top"] == 1
     assert res.loc["hit", "seeds_same_sign"] == 2 and res.loc["hit", "source"] == "test" and res.loc["hit", "p_net"] <= 2 / 501
+    # the seeds and the studies drawn together; the largest study's part is recorded
+    assert res.loc["hit", "joint_same_sign"] == 1 and res.loc["hit", "joint_in_top"] == 1
+    assert res.loc["hit", "joint_lo"] <= res.loc["hit", "net"] <= res.loc["hit", "joint_hi"] and res.loc["hit", "joint_lo"] > 0
+    assert 1 / J <= res.loc["hit", "top_study_share"] < 0.3 and res.loc["hit", "top_study"] == ""
+    attr[:, 2, 20:25] += 1.0                                       # one study alone carries the second module
+    named = score_modules(attr, unit, mods, G, [f"g{i}" for i in range(F)], n_null=200, n_joint=100,
+                          study_names=[f"S{j}" for j in range(J)]).set_index("term")
+    assert named.loc["noise", "top_study"] == "S2" and named.loc["noise", "top_study_share"] > 0.8
+    assert named.loc["noise", "joint_same_sign"] < 1 or named.loc["noise", "joint_lo"] < named.loc["noise", "net"]
 
 
 def test_drivers_with_modules(trained, train_args, atlas_files, tmp_path):
@@ -81,7 +93,7 @@ def test_drivers_with_modules(trained, train_args, atlas_files, tmp_path):
     assert main(args) == 0
     res = pd.read_csv(out / "modules_phase_exponential_to_stationary.tsv", sep="\t").set_index("term")
     assert res.loc["t:phase", "z_net"] > 3 and abs(res.loc["t:phase", "z_net"]) > abs(res.loc["t:other", "z_net"])
-    assert (out / "fig_modules_phase_exponential_to_stationary.png").stat().st_size > 3000
+    assert (out / "fig_modules_phase_exponential_to_stationary_test.png").stat().st_size > 3000
     summary = json.loads((out / "drivers_phase.json").read_text())["contrasts"][0]["modules"]
     assert summary["namespaces"]["test"]["modules"] == 2
     assert main(args[:-6] + ["--modules", str(tmp_path / "m.tsv"), "--module-min", "50"]) == 2      # no module that large
