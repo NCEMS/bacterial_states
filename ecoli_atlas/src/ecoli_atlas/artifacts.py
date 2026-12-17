@@ -49,7 +49,8 @@ def embedding_blocks(hp: HParams, fit: str) -> list:
         return [{"block": "z", "start": 0, "end": hp.z_dim}]
     out, start = [], 0
     for name, dim in [(h, hp.block_dims[h]) for h in HEADS] + [("residual", hp.res_dim)]:
-        out.append({"block": name, "start": start, "end": start + dim})
+        out.append({"block": name, "start": start, "end": start + dim}
+                   | ({"scale": float(hp.block_scale[name])} if name in hp.block_scale else {}))       # its weight in distances, when not 1
         start += dim
     return out
 
@@ -107,7 +108,7 @@ class ModelBundle:
         pre = torch.load(path / PREPROCESSING_FILE, map_location="cpu", weights_only=True)
         fs = FeatureSet.from_dict(manifest["features"])
         cov = manifest["covariates"]
-        hp = HParams(**manifest["config"]["hparams"])
+        hp = HParams.from_manifest(manifest["config"]["hparams"])
         model = build_model(manifest["config"].get("fit", "two_stage"), fs.n, len(cov["names"]), hp,
                             phase_head=manifest["config"].get("phase_head", "binary"), dna=bool(manifest["config"].get("dna_decoder", False)),
                             gc=bool(manifest["config"].get("gc_offset", False)),

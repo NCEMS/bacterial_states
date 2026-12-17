@@ -224,6 +224,11 @@ ecoli_atlas view --models outputs/models --metadata atlas_data/metadata_v2.tsv \
 | `one-pass` | the same blocks and residual | everything together in one loss: the heads' cross-entropy, the count likelihood, the KL term and the two alignment terms. The block encoders also receive the count and alignment gradients; the blocks are not standardised |
 | `unstructured` | one embedding without blocks | the encoder sees expression and covariates, the three heads read the whole embedding, all terms together |
 
+`train --block-scale phase=3,lab_strain=2` gives a call more weight in distances between samples: a factor on the call's
+standardised block in the embedding (two-stage and one-pass fits). No columns are added and the calls do not change;
+`embedding.tsv` is written with the factors, so neighbours, `compare`, `neighbors` and the viewer weigh the call accordingly,
+while analyses that rescale every column (`axes`) are not affected. The manifest records a factor as `scale` in `embedding_blocks`.
+
 The tables, labels, split, cross-validation and evaluation are the same for all three, so runs on
 one `splits.csv` can be compared directly. The manifest records `fit` and `embedding_blocks`.
 

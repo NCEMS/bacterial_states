@@ -16,7 +16,8 @@
 Both:
 
     decoder          log rate_g = a_g + f_g(z) + (B c)_g      B has low rank
-    counts           negative binomial with mean s * rate_g + k * d_g and a dispersion per feature;
+    counts           negative binomial with mean s * rate_g + k * d_g and a dispersion per feature
+                     (``hp.dispersion`` "shared": one dispersion for all features);
                      d_g are the genomic DNA reads expected on the feature from the sample's QC
                      (``data.dna_density``) and k one learned factor (``count_log_mean``)
 
@@ -166,6 +167,9 @@ class AtlasModel(nn.Module):
         d_block = sum(hp.block_dims[h] for h in HEADS)
         self.register_buffer("block_mu", torch.zeros(d_block))
         self.register_buffer("block_sd", torch.ones(d_block))
+        # the calls' weights in distances (hp.block_scale): a factor on the standardised blocks; made from the
+        # hyper-parameters, not stored with the weights
+        self.register_buffer("block_scale", torch.tensor(hp.block_scale_vector(), dtype=torch.float32), persistent=False)
         self.encoder = mlp(n_features + (n_cov if enc_cov else 0), hp.enc_width, hp.enc_depth, hp.dropout)
         self.to_mu = nn.Linear(hp.enc_width, hp.res_dim)
         self.to_logvar = nn.Linear(hp.enc_width, hp.res_dim)
@@ -173,7 +177,9 @@ class AtlasModel(nn.Module):
         self.cov_in = nn.Linear(n_cov, hp.cov_rank, bias=False)
         self.cov_out = nn.Linear(hp.cov_rank, n_features, bias=False)
         self.gene_bias = nn.Parameter(torch.zeros(n_features) if log_mean is None else log_mean.clone().float())
-        self.log_theta = nn.Parameter(torch.zeros(n_features))
+        if hp.dispersion not in ("gene", "shared"):
+            raise ValueError(f"dispersion must be gene or shared, not {hp.dispersion!r}")
+        self.log_theta = nn.Parameter(torch.zeros(n_features if hp.dispersion == "gene" else 1))     # shared: broadcast over the features
         nn.init.zeros_(self.decoder[-1].weight)
         nn.init.zeros_(self.decoder[-1].bias)
         nn.init.zeros_(self.cov_out.weight)
@@ -198,7 +204,7 @@ class AtlasModel(nn.Module):
         self.blocks.eval()
         outs = {h: self.blocks[h](x) for h in HEADS}
         self.blocks.train(was_training)
-        b = (torch.cat([outs[h][0] for h in HEADS], dim=1) - self.block_mu) / self.block_sd
+        b = (torch.cat([outs[h][0] for h in HEADS], dim=1) - self.block_mu) / self.block_sd * self.block_scale
         return b, {h: outs[h][1] for h in HEADS}
 
     def encode(self, x: torch.Tensor, c: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -216,7 +222,7 @@ class AtlasModel(nn.Module):
         graph (one-pass fit); otherwise no gradient reaches them and they run in eval mode."""
         if train_blocks:
             outs = {h: self.blocks[h](x) for h in HEADS}
-            b = (torch.cat([outs[h][0] for h in HEADS], dim=1) - self.block_mu) / self.block_sd
+            b = (torch.cat([outs[h][0] for h in HEADS], dim=1) - self.block_mu) / self.block_sd * self.block_scale
             raw = {h: outs[h][1] for h in HEADS}
         else:
             b, raw = self.block_part(x)
@@ -244,7 +250,9 @@ class UnstructuredModel(nn.Module):
         self.cov_in = nn.Linear(n_cov, hp.cov_rank, bias=False)
         self.cov_out = nn.Linear(hp.cov_rank, n_features, bias=False)
         self.gene_bias = nn.Parameter(torch.zeros(n_features) if log_mean is None else log_mean.clone().float())
-        self.log_theta = nn.Parameter(torch.zeros(n_features))
+        if hp.dispersion not in ("gene", "shared"):
+            raise ValueError(f"dispersion must be gene or shared, not {hp.dispersion!r}")
+        self.log_theta = nn.Parameter(torch.zeros(n_features if hp.dispersion == "gene" else 1))     # shared: broadcast over the features
         self.heads = nn.ModuleDict({h: make_head(hp.z_dim, h == "phase" and phase_head == "ordinal") for h in HEADS})
         nn.init.zeros_(self.decoder[-1].weight)
         nn.init.zeros_(self.decoder[-1].bias)

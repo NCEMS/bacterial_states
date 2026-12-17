@@ -247,6 +247,14 @@ def _train_config(args):
         except ValueError as err:
             raise SystemExit(str(err)) from None
         _info("embedding blocks: " + ", ".join(f"{h} {d}" for h, d in cfg.hparams.block_dims.items()) + f", residual {cfg.hparams.res_dim}")
+    if getattr(args, "block_scale", None):
+        try:
+            cfg.hparams = cfg.hparams.with_block_scale(args.block_scale)
+        except ValueError as err:
+            raise SystemExit(str(err)) from None
+        if cfg.fit == "unstructured":
+            raise SystemExit(f"--block-scale: the fit {args.fit} has no blocks to weigh this way")
+        _info("weights of the calls in distances (factors on their blocks): " + ", ".join(f"{h} {v:g}" for h, v in cfg.hparams.block_scale.items()))
     return cfg
 
 
@@ -1378,6 +1386,9 @@ def build_parser() -> argparse.ArgumentParser:
                         "(phase levels) or a culture series (--time-series)")
         sp.add_argument("--block-dims", help="sizes of embedding blocks, e.g. phase=6,medium=12,lab_strain=4 or residual=16 (default: 1 per call, "
                         "residual 24; blocks not named keep their size). The bundle records the sizes")
+        sp.add_argument("--block-scale", help="weights of the calls in distances between samples, e.g. phase=3,lab_strain=2: a factor on "
+                        "the call's standardised block in the embedding (default 1). No columns are added and the calls do not change; "
+                        "the bundle records the factors")
         sp.add_argument("--no-pool", action="store_true", help="do not pool the missing-gene calls over a study's samples of one strain")
         sp.add_argument("--no-mask-missing", action="store_true", help="treat genes a strain does not have as measured zeros "
                         "(default: they are called from the counts and left out of the fit)")

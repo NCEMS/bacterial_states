@@ -26,6 +26,9 @@ def fit_classes(head: str, phase_head: str = "binary") -> tuple:
 #   one_pass      the same blocks and residual, all fitted together in one loss
 #   unstructured  one embedding without blocks, heads on the whole of it, all fitted together
 FITS = ("two_stage", "one_pass", "unstructured")
+# Hyper-parameters of trials that are no longer in the code, with the value that meant "off". A bundle that records one
+# at this value loads as before; with another value it needs the code it was trained with
+RETIRED_HPARAMS = {"contrast_w": 0.0, "count_loss": "nb", "block_penalty": 0.0, "block_penalty_factors": {}}
 
 # The covariates the model takes (TrainConfig.covariates; data.covariate_frame computes these and
 # more). Technical values of the library and the sequencing run only (user decision 2026-11-21).
@@ -90,6 +93,9 @@ class HParams:
     dec_depth: int = 1
     dropout: float = 0.1
     cov_rank: int = 8            # rank of the decoder's covariate term
+    # dispersion of the count likelihood: "gene" = one per feature (default); "shared" = one for all features, so that a
+    # feature with rare, large changes cannot be given a noise level of its own and left unexplained (2026-12-16)
+    dispersion: str = "gene"
     lr: float = 1e-3
     weight_decay: float = 1e-5
     kl_w: float = 1e-3           # weight of the KL term (per dimension of the residual block, or of the unstructured embedding)
@@ -97,10 +103,51 @@ class HParams:
     push_w: float = 0.5          # within-study push
     ctrl_w: float = 1.0          # cross-study control pull
     push_margin: float = 0.5
+    # the weight of a call in distances between samples: a factor on its standardised block in the embedding, {call: factor}
+    # (a call not named: 1). The embedding of a bundle is written with it, so every distance on `embedding.tsv` (neighbours,
+    # `compare`, `neighbors`, the viewer, the alignment terms of the fit) weighs the call accordingly without more columns;
+    # the calls themselves and analyses that rescale every column (`axes`) do not change
+    block_scale: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_manifest(cls, d: dict) -> "HParams":
+        """The hyper-parameters a bundle records. Retired ones (``RETIRED_HPARAMS``) are dropped when they were off."""
+        d = dict(d)
+        for name, off in RETIRED_HPARAMS.items():
+            if name in d and d.pop(name) != off:
+                raise ValueError(f"the bundle was trained with {name}, which this version does not have "
+                                 "(it needs the code it was trained with)")
+        return cls(**d)
 
     @property
     def z_dim(self) -> int:
         return sum(self.block_dims[h] for h in HEADS) + self.res_dim
+
+    def block_scale_vector(self) -> list:
+        """The factor of every column of the call blocks, in the order of the embedding."""
+        unknown = sorted(set(self.block_scale) - set(HEADS))
+        if unknown:
+            raise ValueError(f"block_scale: unknown call {unknown[0]!r} (calls: {', '.join(HEADS)})")
+        if any(not float(v) > 0 for v in self.block_scale.values()):
+            raise ValueError("block_scale: the factors have to be above 0")
+        return [float(self.block_scale.get(h, 1.0)) for h in HEADS for _ in range(self.block_dims[h])]
+
+    def with_block_scale(self, text: str) -> "HParams":
+        """A copy with the factors of some call blocks changed: ``text`` is ``name=factor[,name=factor...]``."""
+        from dataclasses import replace
+        scale = dict(self.block_scale)
+        for part in filter(None, (p.strip() for p in text.split(","))):
+            name, _, value = part.partition("=")
+            try:
+                scale[name.strip()] = float(value)
+            except ValueError:
+                raise ValueError(f"--block-scale: {part!r} is not name=factor") from None
+        out = replace(self, block_scale=scale)
+        try:
+            out.block_scale_vector()
+        except ValueError as err:
+            raise ValueError(str(err).replace("block_scale:", "--block-scale:")) from None
+        return out
 
     def with_block_dims(self, text: str) -> "HParams":
         """A copy with some block sizes changed: ``text`` is ``name=size[,name=size...]`` over the
