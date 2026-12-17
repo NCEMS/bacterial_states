@@ -39,7 +39,7 @@ Never `git add` any of these (all in `.gitignore`): `resources/`, `old_resources
 | `outputs/v1_originals/` | the v1 originals, moved there on 2026-11-22 (user decision) to free their paths: `models/`, `atlas/` (Colab-trained bundle and its atlas; published as `ecoli_atlas_models_v1.tar.gz` in the `resources-v1` release), `figures/` (Colab reference figures, mixed sessions), `predictions/` (`final_embedding.csv`, 3342 samples), `factor_gene_correlations.txt` (GSEA list) | **never overwrite or commit**; not readable by the current code |
 | `outputs/v1_originals/{models_repro,models_repro_sweep,atlas_repro,figures_repro,predictions_paper1}/` | v1 refits and reproductions made on `main`, moved there with the originals (2026-11-22) | kept for comparison |
 | `work/neighbors_*/` | `ecoli_atlas neighbors` runs (oxygen studies, withheld GSE224463) | scratch |
-| `examples/<name>/` | one folder per example (`examples/README.md` is the index): read-based ones (`GSE147611_*`, `GSE67402_*`, `GSE271069_*`: `config.yaml`, `samples.csv`, `run.sh ingest|atlas`) and atlas-only ones (`atlas_model_figures` (with the drivers of the three calls), `atlas_lab_strain_exponential_LB_variation`, `atlas_axes` (oxygen, carbon source, glycerol, temperature; no growth-phase axis: user decision 2026-12-06, an axis through the whole embedding confuses the head's clear result, since the residual block offsets the phase dimension on the ribosomal operons, `work/axis_check/NOTES.md`), `GSE128997_uti`, `GSE224463_rpoS_stress_time_courses`, `atlas_lab_strain_exponential_LB_variation_genotype_followup`, `atlas_vs_single_study` (needs the axes of `atlas_axes`, and R with DESeq2 from the inGEST environment for `run.sh deseq`), `csrA_knockout` (csrA mutant against wild type in three training studies, GSE107833 / GSE102381 / GSE103415: `axes --within-study --equal-studies`, `drivers --within-study --by-study`, `run.sh deseq` (R, inGEST environment) and `scripts/shared_drivers.py` for what the studies share against what one has alone, neighbours, `atlas_view.html` with `scripts/presets.json`; 2026-12-14: the mutants lie on the mutant side in every study and nearly every seed, but the direction is not specific to csrA (`scripts/other_contrasts.py`: other mutants are as aligned with it), and the known CsrA targets come out of each study's DESeq2, not of the drivers: the genes that change in all three studies carry 5% of the attribution), `atlas_acid_axis` (acid against untreated in the eight studies with both, `scripts/acid_levels.py`; the axis fitted between studies and within studies and the within-study drivers of each, `scripts/compare_fits.py`; 2026-12-14: both fits order 7 of 8 studies, agree (cosine 0.69) and are led by the EvgA circuit, not by the gad genes)); only `README.md`, `run.sh`, `config.yaml`, `samples.csv` are tracked (plus `scripts/` and the input tables listed in `.gitignore` for an example with its own analysis: `atlas_lab_strain_exponential_LB_variation_genotype_followup` tracks `reads.tsv` and `sample_states.tsv`), everything a run writes there is ignored | each `run.sh` runs from its folder against `../../outputs/models` (`MODELS=` for another bundle). Paper figures, case studies, axes and drivers are made by the examples, not written to `outputs/` |
+| `examples/<name>/` | one folder per example (`examples/README.md` is the index): read-based ones (`GSE147611_*`, `GSE67402_*`, `GSE271069_*`: `config.yaml`, `samples.csv`, `run.sh ingest|atlas`) and atlas-only ones (`atlas_model_figures` (with the drivers of the three calls), `atlas_lab_strain_exponential_LB_variation`, `atlas_axes` (oxygen, carbon source, glycerol, temperature; no growth-phase axis: user decision 2026-12-06, an axis through the whole embedding confuses the head's clear result, since the residual block offsets the phase dimension on the ribosomal operons, `work/axis_check/NOTES.md`), `GSE128997_uti`, `GSE224463_rpoS_stress_time_courses`, `atlas_lab_strain_exponential_LB_variation_genotype_followup`, `atlas_vs_single_study` (needs the axes of `atlas_axes`, and R with DESeq2 from the inGEST environment for `run.sh deseq`), `csrA_knockout` (csrA mutant against wild type in three training studies, GSE107833 / GSE102381 / GSE103415: `axes --within-study --equal-studies`, `drivers --within-study --by-study`, `run.sh deseq` (R, inGEST environment) and `scripts/shared_drivers.py` for what the studies share against what one has alone, neighbours, `atlas_view.html` with `scripts/presets.json`; 2026-12-14, rerun 2026-12-15: the mutants lie on the mutant side in every study and every seed, but the direction is not specific to csrA (`scripts/other_contrasts.py`: other mutants are as aligned with it), and the known CsrA targets come out of each study's DESeq2, not of the drivers: the genes that change in all three studies carry 5% of the attribution), `atlas_acid_axis` (acid against neutral in six matched pairs of five studies, listed by hand in `scripts/acid_levels.py`: a strain's acid samples and its own neutral samples, no mutant strains at all (the HU mutants of GSE134667 and the *olsFC* strain of GSE233657 were matched and are out too; DGF-298 and the empty-vector strain stay), no unmatched media, no citric-acid studies sampled after the acid was taken away (GSE225782, GSE226409), GSE221155 pH 5 against the glucose cultures, without `W3110_glc__1`, a glycerol culture by its expression; user decisions 2026-12-15; all fitted samples are exponential cultures of lab strains: the case that led to `axes --scale atlas`; the axis fitted between studies and within studies and the within-study drivers of each, `scripts/compare_fits.py`; overview pictures of the pairs on the axis with their pH and of score against pH (column `acid_pH`; rank correlation about -0.7, no order among the acid pH values), `scripts/overview.py` (no atlas UMAP of the pairs, user decision 2026-12-15: single replicates jump on a one-seed map); GSE111094 out since 2026-12-16, user decision: its acid and its neutral wild type are of two deposits, and the two sides of a pair have to be of one; the example's table and overview picture give medians, as the score is scaled on medians (user decision 2026-12-16); 2026-12-16: both fits order all five studies and all six pairs, agree (cosine 0.92, drivers rank r 0.99) and are led by the weak-acid response (marRAB), the maltose regulon falling and the capsule, not by the gad genes or the EvgA circuit, which led the first version with eight studies and every untreated sample as neutral)); only `README.md`, `run.sh`, `config.yaml`, `samples.csv` are tracked (plus `scripts/` and the input tables listed in `.gitignore` for an example with its own analysis: `atlas_lab_strain_exponential_LB_variation_genotype_followup` tracks `reads.tsv` and `sample_states.tsv`), everything a run writes there is ignored | each `run.sh` runs from its folder against `../../outputs/models` (`MODELS=` for another bundle). Paper figures, case studies, axes and drivers are made by the examples, not written to `outputs/` |
 | `work/experiment3/` | the tutorial run (4 samples) used for verification | a run directory; results in `experiment3_results/` |
 | `notebooks/` | the two original Colab notebooks | read-only reference; never edit or commit |
 | `raw_data/` | original Drive dump incl. unused files and the Contreras paper data | `Contreras Paper/Paper1_all_samples_counts.tsv` is the inference test case |
@@ -208,8 +208,123 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   with it: every study's centred samples divided by the size of its contrast and every study-category cell the same weight. The within-study fit divides the
   columns by the SD of the fitted samples as they are, not by the SD left within studies (fixed 2026-12-14: with the latter the
   lab-strain dimension, which hardly varies inside a study, took most of the weight and the score followed p(lab) at r 0.98).
+  `axes --scale atlas` (default since 2026-12-15, user decision; `fitted` = the earlier behaviour; `axis_scores(column_sd=)`; the summary's `scale`, read by
+  `drivers.read_axis` / `refit_axis`, a summary without it is `fitted`): the columns are divided by their SD over all atlas samples, not over the fitted
+  samples. With the fitted SD a dimension nearly constant among the fitted samples is blown up and scores of samples elsewhere follow it (acid axis: p(lab)
+  r 0.98; carbon axis of `atlas_axes`, minimal medium only: p(minimal) r -0.95). Axes fitted on samples from all over the atlas (oxygen, temperature, phase,
+  medium, their held-out levels included) do not change, and the drivers hardly change anywhere (unit rank r 0.99-1.00); the csrA axis moved most (cosine 0.78).
+  `atlas_axes`, `csrA_knockout` and `atlas_acid_axis` were rerun with it on 2026-12-15; the read-based examples' phase and medium axes and
+  `atlas_vs_single_study` were not (same scores to 0.003).
   `drivers --within-study --by-study` (2026-12-14): every study's values divided by its own step of the score, per-study columns,
   `shared` (smallest value when all studies agree in sign) and `top_study_share` (`drivers.by_study_columns`).
+  `ecoli_atlas responses` (2026-12-16; `responses.py`, `figures/responses.py`; user decisions: the name, its own command, module figures and no GO, modules
+  with the direction of their members, a picture of response against attribution): axis = where a sample lies, drivers = which genes the model uses
+  (attribution), responses = how every gene's expression changes along it (the data alone, no model run). Response = the within-study slope of log2
+  expression on the position, mean of the studies (the `log2fc` of `drivers --within-study`), range over study draws (`--boot`). `--modules` scores
+  signed sets (`modules.signed_membership`, `score_signed_modules`): activated targets +1, repressed -1, one regulon per regulator; iModulon members with a
+  negative gene weight -1 (`genes_negative`, a column `build_module_table` writes since 2026-12-16; `atlas_data/modules/modules.tsv` was rebuilt from its
+  saved sources with it, the other columns unchanged). `--drivers DIR` adds `attribution` / `reading` and the two response-against-attribution pictures.
+  `examples/atlas_acid_axis` is the example: the between-study axis is its result, the within-study fit an agreement check only (user decision 2026-12-16:
+  the two agree, cosine 0.92, and only the plain fit scores every sample on one scale), `run.sh axes | overview | drivers | responses | compare`.
+  `examples/atlas_heat_shock` (2026-12-16; pairs in `scripts/heat_levels.py`, user decisions: short heat exposures only, no cultures grown or adapted at high
+  temperature, GSE195509 out (its short exposure is in a degP deletion strain), of GSE211824 the early-log pair alone (its stationary-phase cultures taken out again the same day), GSE64021 in (48 C in MOPS,
+  15 min to 2 h against the MOPS cultures), the control of GSE48151 taken from the data (the two MOPS-P 0h samples: the heated samples are minimal-medium
+  cultures by the model's call and nearest to them)): four studies, four pairs. The responses are the RpoH response in all four studies; the axis is weak
+  (steps 0.1 to 1.9, follows the minutes of exposure and the phase call, untreated cultures spread as widely), not to be used to call heat shock elsewhere. The growth-temperature
+  axis cannot be split at 37 C: one study holds two temperatures at or above 37 C (`work/temperature_halves/`).
+  Representation benchmark (2026-12-16, `work/representation_benchmark/`, job 23040188): the six axes fitted the same way (ordinal model, whole studies
+  held out) on the encoder's inputs (4,670 z-scored genes), on 27 / 50 PCs of them and on the embedding (8 seeds). The embedding does NOT improve the transfer
+  of an axis to held-out studies: pairs in order genes 1.00 / 0.91 / 0.96 / 1.00 / 1.00 / 0.90 against embedding 0.98 / 0.80 / 0.71 / 0.93 / 0.98 / 0.83 (oxygen,
+  carbon, glycerol, temperature, acid, heat), and the genes need no more studies (learning curves). The embedding is ahead in what it was built for: the
+  technical covariates leak least into its scores between replicates (R2 0.01-0.03 against 0.03-0.17), its scores vary least between studies among untreated
+  samples, and the held-out 15 C level (0.96 against 0.88-0.92; PCs 0.56-0.67). Calls on TEST are 0.99-1.00 on every representation (no test). A direct fit on
+  the genes uses the canonical responders (acid: ydgU, asr, malT, the EvgA circuit; heat: htpG, groSL, clpB, dnaKJ), so the marRAB-led drivers are the
+  encoder's own. Do not claim that the embedding improves axis inference or classification over the expression itself.
+  Follow-up the same day (`work/embedding_variants/`, sweeps `outputs/sweeps/models_res48|res96|res192|lin24|lin96`, 8 seeds, no folds; jobs 23043939, 23043940):
+  a wider residual block (48 / 96 / 192) does not close the gap (pairs in order glycerol 0.69-0.72, carbon 0.83-0.84; held-out 15 C worse at 96 and 192), although
+  as many PCs do (195 PCs: 0.96 glycerol, 0.92 carbon): the residual block holds 90% of its variance in 12 directions at 24 columns and in about 21 at 192, so the
+  added columns are not new directions. A linear decoder (`dec_depth` 0 in `--hparams`, new in `models.py`) transfers the axes no better and decodes the genes'
+  responses worse (r 0.75 against 0.83; the glycerol regulon not at all). The current model is kept; neither is a way to make the embedding competitive for axes.
+  Dispersion (same day; jobs 23049708, 23049709; `outputs/sweeps/models_shared24|shared96|shared192`): with a dispersion per gene the model gives the
+  condition-specific operons (lac, ara, glp, cus, zinT, asr, cadB, trp) the largest noise level and leaves them unexplained (log theta against the gene's atlas SD:
+  rank r -0.84; the embedding holds 26% of the within-study variance of a gene without a co-varying partner, 58% with more than 20). `hparams.dispersion`
+  "shared" (one dispersion for all genes; new in `config.HParams` / `models.py`, set through `--hparams`) gives part of it back at the same width: glycerol pairs in
+  order 0.71 -> 0.82, carbon AUROC 0.78 -> 0.88, decoded glpD +0.8 -> +2.0 of +5.6 and asr +5.0 -> +5.9 of +8.9, technical leakage and the held-out 15 C level
+  unchanged, TEST NLL worse (6.29 -> 6.66) as the likelihood is less free. Still below the genes and below 195 PCs. Not adopted: the user has not decided.
+  Trials running (same day; jobs 23058329, 23058330; `work/embedding_variants/train_directions.sbatch`, `stage3.py`): what limits the directions (abl_*), a
+  within-study contrast term (`hparams.contrast_w`, `losses.within_study_contrast`; con1 / con5 / con20) and a third stage on the decoder's residuals.
+  FOLLOW-UP (user question 2026-12-16, to propose with those results if the contrast term helps; not written, not run): weight every sample-and-gene entry
+  of the contrast term by its read count, e.g. count / (count + k) with k a few tens of reads, so that changes of well-counted genes weigh more and noise in
+  low-count genes fades. Not a weight per gene by typical expression (it down-weights the inducible operons, low in most samples) and not the linear scale
+  (the most abundant genes dominate).
+  RESULTS (jobs 23058329, 23058330; `work/embedding_variants/evaluate_directions_23058330.log`, `stage3/`): (1) the replicate penalty is what holds the
+  specific directions back: without it (abl_pen0) pairs in order glycerol 0.82 -> 0.93, carbon 0.84 -> 0.90, with everything off (abl_all0) 0.94 / 0.91,
+  level with the genes, but the technical values come back between replicates (R2 0.004-0.017 -> 0.02-0.06, all off 0.02-0.12) and the held-out 15 C level
+  stays lost (0.82-0.86); the KL term does nothing, dropout and the alignment terms little, three times the epochs overfit (TEST NLL 6.80). (2) 24 columns
+  fitted on the shipped model's residuals (PCA or autoencoder alike; not in the package): glycerol 0.71 -> 0.94, decoded glpD +0.7 -> +4.2 of +5.4, held-out
+  15 C kept (0.97), carbon unchanged (0.80), temperature 0.93 -> 0.90, technical leakage up (0.03-0.09: the new columns have no penalty). (3) the contrast
+  term: small (glycerol 0.71 -> 0.79 at weight 5, heat 0.83 -> 0.90 at 20, heat-shock genes decoded better, TEST NLL unchanged, 15 C 0.88). Nothing adopted.
+  Penalty weights and squared error (same day; jobs 23062491, 23062492; `evaluate_penalty_23062492.log`; sweeps `models_pen01|pen03|pen_strand|pen_short|mse_log|mse_z`):
+  on the 96-column shared-dispersion model a replicate penalty of weight 0.1 gives nearly all of what turning it off gives (pairs in order glycerol 0.92, carbon
+  0.90; 0.3: 0.89 / 0.89) and keeps the technical values out between replicates (R2 0.01-0.03; off 0.02-0.06). Of the two targets strand purity is the one that
+  costs the glycerol response (short-feature level alone, `pen_short`: glycerol 0.92; strand purity alone, `pen_strand`: 0.83; carbon 0.88-0.90 with either).
+  The held-out temperatures stay poor at 96 columns whatever the penalty (15 C 0.73-0.86). `hparams.count_loss` (new; "nb" default, "mse_log", "mse_z": a squared
+  error on the encoder's input scale in place of the count likelihood) on the shipped settings: log2 units give glycerol 0.83, carbon 0.84, 15 C 0.95, leakage
+  as shipped, about what the shared dispersion gives at 24 columns, but decode the responses smaller (asr +3.6 against +5.0); z-scores (every gene the same
+  weight) are worse than the shipped model (glycerol 0.65, carbon 0.78, oxygen 0.91). Nothing adopted.
+  Penalty grid at 24 columns (same day; jobs 23063877, 23063878; `evaluate_grid_23063878.log`; sweeps `models_g24_s<strand weight>_f<short-feature weight>`, shared
+  dispersion): the two targets stay out of the embedding between replicates at a tenth of the shipped weights (R2 from the whole embedding 0.03 / 0.02 at
+  0.1 / 0.03, as at 1 / 0.3; a dropped target comes back: strand purity 0.18-0.22, short-feature level 0.27-0.31). At this width the penalty matters little:
+  glycerol pairs in order 0.82 -> 0.86-0.89 with strand purity at 0.3 or less, carbon 0.80-0.83 whatever the weights (the carbon gain of the 96-column runs
+  comes with the width, which costs the held-out temperatures); the short-feature level at full weight is worse (glycerol 0.80). Nothing adopted.
+  48 columns (same day; jobs 23065163, 23065164; `evaluate_g48_23065164.log`; sweeps `models_g48_s01_f003`, `models_g48_s1_f03`): residual 48, shared dispersion and
+  the penalty at a tenth (`--penalty-targets strand_purity:0.1,short_feature_level:0.03`) is the best compromise found: pairs in order 0.98 / 0.90 / 0.91 / 0.98 /
+  1.00 / 0.90 (genes 1.00 / 0.91 / 0.96 / 1.00 / 1.00 / 0.90), held-out 15 C 0.90 and 44 C 0.82 (shipped 0.96 / 0.90, genes 0.88 / 0.96), the targets out of the
+  embedding between replicates (0.04 / 0.04; scores 0.01-0.03), decoded glpD +3.5 of +5.6, 19 directions, TEST NLL 6.55 (shipped 6.29). With the shipped weights
+  at 48 columns: carbon 0.83, glycerol 0.84. A CANDIDATE only: chosen on these six axes, not yet evaluated on calls, neighbours, replicates or out of fold;
+  the user has not decided.
+  Full evaluation of the candidates, the v1 model fitted on the current atlas, and the unpaired tests (2026-12-17; jobs 23079689, 23080439, 23079844,
+  23080227, 23080415, 23080446, 23080835, 23080730, 23079862, 23079961; sweeps `outputs/sweeps/models_cv_g24|g36|g48_s01_f003` (8 seeds, `--cv`),
+  `models_g48_s01_f003_shrink0`; scratch `work/v1_retrain/` (code of release v1.0.0 on the current samples, genes, labels and split), `work/driver_check/`,
+  `work/unpaired_benchmark/` (plan `~/.claude/plans/linear-beaming-bentley-of-849dd003-...md`), `work/embedding_variants/evaluate_full_23080439.log`).
+  (1) Candidates (shared dispersion, penalty at a tenth): the calls are those of the shipped model (same block encoders); 48 columns keeps the axis and decoded
+  gains (carbon / glycerol pairs in order 0.90 / 0.91, decoded glpD +3.5, phase fold changes on TEST r 0.80 against 0.77), 36 columns is no better and unstable
+  for heat and 44 C. COST found: neighbours agree less on phase and lab strain (kNN 0.84 -> 0.71, 0.90 -> 0.73; already at 24 columns), the short-feature level
+  comes back between studies (R2 over all samples 0.18 -> 0.44; not within replicates), out-of-fold NLL 6.33 -> 6.55. The neighbour loss is the weak penalty
+  (96-column ablations: penalty off 0.94 -> 0.70, push and pull off no loss) and is a matter of weight: the three call columns multiplied by 3 in the distance
+  give 0.91-0.99 for every model, with the untrained labels and the same-study rate unchanged within 0.02 (`column_weight.py`). (2) v1 retrained: behind the
+  shipped model on the axes (pairs in order 0.93 / 0.77 / 0.64 / 0.69 / 0.78 / 0.84), the calls (TEST balanced accuracy 0.88 / 0.95 / 0.92), technical leakage
+  between replicates (0.34 / 0.29) and replicate SD; ahead only at 44 C and in thinning stability. (3) Not the cause of the small decoded responses: the input
+  shrinkage (`--input-shrink 0`: same decoded values) and the decoder's covariate term (at most 0.15 log2 units of a signature gene's change; 11% of the decoded
+  top responders for heat, 2-3% elsewhere). (4) Driver check (do the genes an axis is read from match the genes that respond): the candidates read asr and ydgU
+  first for acid (shipped: ranks 821 and 296, led by malT and marA), three times the attribution on the glp operon, ibpB / htpG first for heat at 48 columns;
+  the gad genes and evgA stay far down in every model; growth temperature unchanged. (5) Unpaired tests: the embedding beats the genes clearly only for acid
+  (axis fitted with one category per study: pooled AUROC 0.96 against 0.73, range of the difference +0.09 to +0.33); on oxygen, carbon, glycerol and temperature
+  the genes are level or ahead, the genes with the covariates regressed out linearly do as well as the embeddings at a fixed threshold, the embeddings do not
+  retrieve untrained labels better than the genes, and a training set confounded with a technical property misleads the embeddings less than the genes but
+  about as much as the genes with the covariates out (fragment size the worst for all). Thinning to 250,000 reads moves the embeddings' scores by about one
+  replicate SD and the thinned library is its original's nearest neighbour in 59-61% (genes 99%); DNA-spiked twins (6 pairs) move the embeddings more than the
+  genes on most axes. The same-study rate (0.34-0.36 against 0.56 for the genes) is the within-study push and control pull (off: 0.55), not better retrieval.
+  Later the same day (jobs 23081584, 23081312, 23081313; `confounded_clean.tsv`, `evaluate_blocks_23081313.log`, sweeps `models_g48_b<columns per call>_f<short weight>`):
+  the damage first put down to fragment size is library layout (single-end libraries have no fragment size and sat on one side): single-end against paired-end
+  studies misleads every representation (loss of pooled AUROC 0.2-0.55), while fragment size among paired-end libraries misleads the embeddings far less than the
+  genes or the genes with the covariates out (48 columns -0.07 / -0.05 / -0.11 for oxygen / carbon / glycerol, genes -0.10 / -0.29 / -0.38). Wider call blocks on
+  the 48-column candidate (`--block-dims`, 4 or 9 per call) bring the neighbour agreement back (kNN phase / medium / lab strain 0.85 / 0.94 / 0.95 at 9 with the
+  short-feature weight 0.3; shipped 0.84 / 0.88 / 0.90) but the added block columns carry the technical values between replicates (strand purity / short-feature
+  level R2 from the whole embedding 0.04 / 0.04 at 1 column, 0.14 / 0.15 at 4, 0.24 / 0.29 at 9: the block encoders have no penalty), carbon pairs in order
+  0.90 -> 0.86. The short-feature weight 0.3 against 0.03 at 1 column: kNN phase 0.71 -> 0.74, lab strain 0.73 -> 0.78, between-study leak 0.44 -> 0.36, but
+  carbon 0.90 -> 0.82, held-out 15 C 0.90 -> 0.81, decoded glpD +3.5 -> +2.9. A weight on the single call columns in the distance stays the cleaner fix.
+  Do not claim the embedding beats the expression itself for unpaired comparisons in general. Nothing adopted; the user has not decided.
+  `examples/atlas_axes` has a `responses` step for its four axes (`run.sh axes | drivers | responses`; temperature per degree with `--within-x`), without
+  `--drivers` (user, 2026-12-16).
+  `drivers --joint-boot N` (default 1000; 2026-12-16): the seeds and the studies drawn again in one draw (`drivers.joint_bootstrap`;
+  `joint_sd`, `joint_lo`, `joint_hi`, `joint_same_sign`, `joint_in_top` in the gene, unit and module tables; the line on the bars of the
+  drivers figures, in place of the seed SD). The seed columns and `--study-boot` stay as they are: each holds the other source fixed. Modules
+  also get `top_study` / `top_study_share` and `z_lo` / `z_hi` (the joint range on the scale of `z_net`, the line on the module bars); `drivers --modules`
+  scores a RegulonDB regulator's activated and repressed targets as one regulon (`modules.whole_regulons`; `--directed-regulons` for the two sets) and
+  draws one figure per source with 20 modules (`fig_modules_<contrast>_<source>`); in the gene, unit and module figures a bar is pale when its 2.5% to 97.5%
+  joint range holds 0, the only stability mark drawn (user decision 2026-12-16, in place of the seed and study-draw paling); the acid example runs without `--gsea` (user decisions 2026-12-16). User decisions 2026-12-16: no stability filter on genes or modules, the single-study share is
+  recorded and never a filter, no all-studies tier, genes are read as well as units.
   `train --fit` also offers `one-pass` (same blocks, one loss) and `unstructured` (no blocks) for
   comparison on the same `splits.csv`; `two-stage` is the default. `train --phase-head ordinal` fits
   the phase head on exponential < transition < stationary (proportional odds) instead of the two
@@ -219,7 +334,7 @@ Temporary files go in the session scratchpad or under `work/`, never in the pack
   It averages over the `seed_<n>` bundles of a sweep and adds the attributions up over expression
   units (neighbouring same-strand genes correlated within studies); the unit table is the one to read. `drivers --axis
   axis_<name>_summary.json` attributes an `axes` dimension instead of a head (its saved weights apply to the embedding
-  columns standardised over the axis's fitted samples, not to the raw `embedding.tsv`); with a sweep it refits the
+  columns standardised as `axes` did for the fit, not to the raw `embedding.tsv`); with a sweep it refits the
   axis on every seed's embedding (`refit_axis`, identical to running `axes` on that seed) and averages the seeds. Gene-set enrichment (`gsea.py`,
   preranked: one-sided `prerank_one_sided` (numpy, = fgsea scoreType pos, gseaParam 0; default of the `figures` panel) or
   two-sided gseapy (default of `drivers` and the case studies), `--gsea-sides`; GO sets in `reference/go_gene_sets_ecocyc.tsv.gz` built by `scripts/go_gene_sets.py` from
@@ -315,6 +430,81 @@ study|atlas`, user decision 2026-11-22, recorded in `gc_filled`) (done
 2026-11-21: `embed --ingest-results RUN_DIR` reads counts, antisense counts and the QC records in one step; `qc_record.py`,
 `data.check_qc`). Covariates are technical only (`config.COVARIATES`, 11 since the instrument flags were dropped;
 `work/qc_blocks/`); the block encoders never see them.
+
+Comparison across models (user, 2026-12-17): after this round every example is to be generated with three bundles: the v1 model fitted on the current
+atlas, the shipped model and the new best model. For the first the package has the fit `classifier_autoencoder` (`train --fit classifier-autoencoder`;
+`models.ClassifierAutoencoder`, `train.fit_classifier_autoencoder`, `config.CLASSIFIER_AUTOENCODER` = the tuned sizes, learning rates and loss weights of the v1
+bundle's manifest, 40 / 60 epochs; encoder input `input_scale: cpm` = z-scored linear counts per million over the training pool; current labels, split and
+alignment identities; tests in `tests/test_classifier_autoencoder.py`). Package files describe it by its design and do not name v1. `evaluate` gives it no count
+measures. The bundle is to go to `outputs/sweeps/models_classifier_autoencoder` (`work/v1_retrain/bundle_check.sbatch`: train, acid axis and drivers, benchmark
+beside the embeddings of the release's own code in `work/embedding_variants/stage3/v1_retrain`; `work/v1_retrain/to_bundle.py` converts the release-code networks
+instead and is not needed once the native fit is checked).
+Block penalty (jobs 23083286, 23083287; `evaluate_blockpen_23083287.log`): with `hparams.block_penalty` the wider call blocks keep their neighbour agreement and
+lose most of the technical leak between replicates (4 columns per call: strand purity / short-feature level R2 0.14 / 0.15 -> 0.05 / 0.09 at penalty 10; 9 columns:
+0.24 / 0.29 -> 0.10 / 0.15); 4 columns with penalty 10 (`models_g48_b4_p10`): pairs in order 0.96 / 0.88 / 0.92 / 0.98 / 1.00 / 0.85, kNN 0.75 / 0.92 / 0.88
+(shipped 0.84 / 0.88 / 0.90), short-feature level between studies 0.28 (candidate 0.44, shipped 0.18), decoded glpD +3.4, phase call on TEST 0.955 balanced
+accuracy (0.928). Nothing adopted.
+
+Weights of the calls in distances (2026-12-17, scaffolding only, no model trained with it yet): `hparams.block_scale` / `train --block-scale phase=3,...` =
+a factor on a call's standardised block inside the embedding (`AtlasModel.block_scale`, made from the hyper-parameters, not in the state dict, so earlier
+bundles load unchanged; `embedding_blocks[..]["scale"]` in the manifest; tests in `tests/test_block_scale.py`). The user prefers the weight in the embedding to
+a weighted distance in `neighbors` / the viewer. Per-call block sizes with the block penalty are being tried (jobs 23084480, 23084481, `models_g48_c<phase>_<medium>_<lab>[_bf03]`,
+`hparams.block_penalty_factors` = the blocks' own target factors).
+
+Per-call block sizes (jobs 23084480, 23084481; `evaluate_percall_23084481.log`, `block_leak_percall.tsv`; block penalty 10, 8 seeds): what counts is a call's
+share of the columns, not its own width: phase 9 / medium 1 / lab strain 4 (`models_g48_c9_1_4`) gives kNN phase / medium / lab strain 0.86 / 0.88 / 0.88 (shipped
+0.84 / 0.88 / 0.90; 9 / 9 / 9 gave phase 0.77, 9 / 1 / 9 phase 0.78 and lab strain 0.98, 16 / 1 / 4 phase 0.88), pairs in order 0.98 / 0.87 / 0.90 / 0.98 / 1.00 / 0.81,
+decoded glpD +3.3, leak from the whole embedding 0.06 / 0.09. Every block alone holds little of the targets between replicates (R2 0.00-0.03 up to 9 columns,
+0.04-0.06 at 16; residual 0.02 / 0.03), so per-call penalty factors are not needed; the blocks' own short-feature factor at 0.3 (`_bf03`) lowered nothing and
+cost phase agreement (0.81). Next to try: the scale factors (`--block-scale`) on blocks of one column, which add weight without columns.
+
+Scale factors on one-column call blocks (jobs 23085672, 23085673; `evaluate_scale_23085673.log`; `models_g48_sp<phase factor>_sl<lab strain factor>`, 8 seeds): the
+weight works without columns and without leak (strand purity / short-feature level between replicates 0.04 / 0.04, as the candidate). kNN phase / medium / lab
+strain: factors 2 / 1 / 2 0.78 / 0.86 / 0.93; 3 / 1 / 2 0.90 / 0.85 / 0.88; 4 / 1 / 2 0.92 / 0.84 / 0.85; 3 / 1 / 1 0.91 / 0.85 / 0.67 (shipped 0.84 / 0.88 / 0.90):
+the calls compete, a larger phase factor takes from lab strain. With 3 / 1 / 2: pairs in order 0.95 / 0.85 / 0.92 / 0.98 / 0.99 / 0.89 (candidate 0.98 / 0.90 /
+0.91 / 0.98 / 1.00 / 0.90), decoded glpD +3.3, calls unchanged. The neighbour table of `benchmark.py` rescales the columns and does not show the factors; read
+`knn_agreement` of `evaluation.json`. Nothing adopted; no out-of-fold evaluation of a scaled model yet.
+
+Weighted candidates with the study folds (jobs 23088097, 23088098; `evaluate_scale_cv_23088098.log`; `outputs/sweeps/models_cv_g48_sp3_sl2`,
+`models_cv_g48_sp3_sm15_sl25`): factors phase 3 / medium 1.5 / lab strain 2.5 on the 48-column candidate is the best found: kNN 0.85 / 0.87 / 0.94 (shipped
+0.84 / 0.88 / 0.90), pairs in order 0.96 / 0.88 / 0.94 / 0.98 / 1.00 / 0.91 (shipped 0.98 / 0.80 / 0.71 / 0.93 / 0.98 / 0.83), held-out 15 C 0.84 and 44 C 0.90
+(shipped 0.96 / 0.90), leak between replicates 0.04 / 0.04, decoded glpD +3.3, phase fold changes on TEST r 0.80 (0.77), calls on TEST and out of fold those of
+the shipped model (same block encoders). Its costs against the shipped model: the short-feature level between studies (R2 over all samples 0.41 against 0.18),
+out-of-fold NLL 6.57 against 6.33, held-out 15 C. The folds score the calls and the count fit only; neighbours, axes and leakage are not out of fold.
+PROPOSED as the "new best model" of the three-way comparison of the examples; the user has not decided.
+
+Three-way runs of the examples (2026-12-17/18; jobs 23090823, 23092395; `work/three_way/run_model.sh`, `three_way.sbatch`, `compare_models.py`): every example
+for the shipped model, the proposed best model (`models_cv_g48_sp3_sm15_sl25`) and the comparison model (`models_classifier_autoencoder`), in copies under
+`work/three_way/<model>/examples/` (the folders of `examples/` untouched; links to the inputs, `MODELS=` the bundle), status in `work/three_way/<model>/status.tsv`,
+side-by-side tables and `report.txt` in `work/three_way/comparison/`. Shipped and best: all 17 steps ran. Comparison model: all but what needs a count decoder
+(`atlas_vs_single_study`, the study-leakage panel of `atlas_model_figures`); the `--strict` check of the LB figures fails for it on rounding (embedding
+re-computed to 0.0005). `embed` from inGEST results works for it. Its expression values for units and responses come from counts without GC cleaning, so its
+unit table has 3,009 units against 3,184 and its "data alone" tables differ a little from the other two.
+
+Shipping the weighted 48-column model (user decision 2026-12-17: `models_cv_g48_sp3_sm15_sl25` becomes the atlas model). Committed on `main` that day, not
+pushed: b1b910c (axes --scale, drivers --joint-boot, responses), 94f9724 (examples), fb599da (shared dispersion, --block-scale), 5bdf8e4 (classifier-autoencoder).
+Taken out of the package before those commits as one-off trials (user decision): `hparams.contrast_w` with `losses.within_study_contrast`, `hparams.count_loss`
+(the squared errors), the linear decoder (`dec_depth` 0) and `hparams.block_penalty` / `block_penalty_factors`; the code is
+`work/embedding_variants/removed_trials/trial_options.patch`. A bundle that records one of them as off still loads (`config.RETIRED_HPARAMS`,
+`HParams.from_manifest`); the sweep bundles trained with one (`models_g48_b*_p*`, `models_g48_c*`, `models_mse_*`, `models_lin*`, the contrast runs) need that patch.
+Every mention of these options in the notes above is history.
+The new settings are the package defaults since acf8b97 (`config.PENALTY_WEIGHTS`, `BLOCK_SCALE`, `HParams.res_dim` 48, `dispersion` "shared"; a bundle
+without those keys loads with `LEGACY_HPARAMS`). Release training (user decision: retrain anew from the committed defaults, not a copy of the sweep bundle):
+job 23104489 (log `work/embedding_variants/train_release_23104489.log`) reproduced `models_cv_g48_sp3_sm15_sl25` exactly (embedding identical) and IS `outputs/models`
+since 2026-12-17 (selected seed 1); the bundle before it is `outputs/archive/models_2026-12-17`. The folders of `examples/` still hold runs on the earlier bundle:
+the user reorganises the examples first, no rerun before that. The models asset is rebuilt (`work/release_v2/ecoli_atlas_models_v2.tar.gz`, SHA-256 a15963c7..., 320 MB; the earlier one beside it as
+`ecoli_atlas_models_v2.before_2026-12-17.tar.gz`) and pinned in `download.py` (uncommitted until the user says; NOT yet uploaded: until the upload the pinned
+checksum rejects the asset that is online). The training-data asset is unchanged (same split and missing-gene table). STILL TO DO: rerun every example and
+update the READMEs' numbers; the asset REPLACES the models asset of
+`resources-v2` (user decision 2026-12-17; the user uploads; checkouts with the earlier pinned checksum will reject the new file).
+
+Future items named by the user on 2026-12-17 (not started): (a) the number of columns of each call block chosen separately (phase, medium, lab strain),
+once the replicate penalty on the blocks is settled (`hparams.block_penalty`, trial of that day: the penalty of the residual block in the fit of every block
+encoder, weight x the targets' factors; sweeps `outputs/sweeps/models_g48_b<columns>_p<block penalty>[_f03]`); (b) training on data resampled so that the
+technical variation changes (augmentation). For (b) recall what is closed: thinning augmentation was tried and not adopted (2026-12-05: kNN lower, 8x training
+time), technical twins beyond the DNA variants and an invariance loss on twin pairs were declined (2026-12-05). New on 2026-12-17: library layout misleads every
+representation, and a library thinned to 250,000 reads is its original's nearest neighbour in only 59-61% for the embeddings; a proposal has to say what is
+different from the closed trials (e.g. another sample's GC offset or DNA layer applied to the counts; read-1-only recounts as layout twins need new inGEST runs).
 
 Batch-corrected counts (planned 2026-11-21, after the block-encoder work; exploration in `work/batch_correction/`).
 Corrected counts = a sample's OBSERVED log counts with the technical part swapped for that of a reference library:

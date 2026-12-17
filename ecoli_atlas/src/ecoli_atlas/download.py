@@ -52,8 +52,8 @@ BUNDLES = {
     },
     "models": {
         "url": f"{RELEASE_URL}/ecoli_atlas_models_{ATLAS_DATA_VERSION}.tar.gz",
-        "sha256": "c1c3258568c9ed3a48ef2e8c4fe87925cc2d4bb0b88e529e7b395f456b8378dd",
-        "size": "312 MB download, 378 MB unpacked",
+        "sha256": "a15963c73c2afa043f3907e77a58c3e5e1eb40c6893f6afe3a3ee6f9dd1d1895",
+        "size": "320 MB download, 394 MB unpacked",
         "contents": ["models/ (the selected bundle: model.pt, preprocessing.pt, manifest.json, splits.csv, the atlas's "
                      "embedding.tsv, predictions.tsv, missing_genes.tsv, evaluation.json)",
                      "models/seed_1 ... seed_8 (every seed of the sweep, for drivers and seed spreads)"],
