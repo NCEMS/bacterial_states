@@ -307,6 +307,80 @@ def configure_gc_term(model, data: TrainingData) -> None:
                             (names.index("gc_slope"), names.index("gc_curv")), data.scaler.mu[k], data.scaler.sd[k], prof.P, GC_BINS)
 
 
+def fit_classifier_autoencoder(data: TrainingData, cfg: TrainConfig, device, rows: np.ndarray, seed: int, epochs: int, log=None) -> tuple:
+    """The fit ``classifier_autoencoder`` on ``rows`` (sizes, learning rates and loss weights: ``config.CLASSIFIER_AUTOENCODER``).
+    First one classifier per call on the labelled samples (``data.y``; cross-entropy with class weights, every sample the
+    same weight, no study caps); its last hidden layer is the call's block. Then, with the blocks frozen and standardised
+    over ``rows``, an autoencoder of the encoder input: squared error divided by the variance of the batch, plus the
+    within-study push and the control pull on the embedding (whole studies per batch, no cap). Returns the model (eval
+    mode) and one history row per epoch of every stage."""
+    from .config import CLASSIFIER_AUTOENCODER as A
+    hp = cfg.hparams
+    arch = {"blocks": {h: dict(A["blocks"][h]) for h in HEADS}, "residual": dict(A["residual"])}
+    set_seed(seed)
+    model = build_model(cfg.fit, data.fs.n, 0, hp, arch=arch).to(device)
+    history, B = [], cfg.block_batch
+    for h in HEADS:
+        set_seed(seed)
+        y = data.y[h]
+        r = rows[y[rows] >= 0]
+        if len(np.unique(y[r])) < 2:
+            raise ValueError(f"{h}: the samples to fit on do not have both classes")
+        block = model.blocks[h]
+        opt = torch.optim.Adam(block.parameters(), lr=arch["blocks"][h]["lr"], weight_decay=A["weight_decay"])
+        cw = torch.tensor(class_weights(y[r], 2), dtype=torch.float32, device=device)
+        yt, rng = torch.tensor(y, dtype=torch.long), np.random.RandomState(seed)
+        block.train()
+        for ep in range(cfg.block_epochs):
+            order, total, n = rng.permutation(r), 0.0, 0
+            for i in range(0, len(order), B):
+                rt = torch.as_tensor(order[i:i + B])
+                if len(order) > B and len(rt) < B:              # the last, short batch is left out
+                    break
+                loss = F.cross_entropy(block(data.X[rt].to(device))[1], yt[rt].to(device), weight=cw)
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+                total, n = total + float(loss.detach()), n + 1
+            history.append({"stage": h, "epoch": ep, "ce": total / max(n, 1)})
+        block.eval()
+        if log:
+            log(f"  block {h}: {len(r)} labelled samples, loss {history[-cfg.block_epochs]['ce']:.4f} -> {history[-1]['ce']:.4f}")
+    with torch.no_grad():                                       # the blocks' statistics over the samples fitted on
+        rt = torch.as_tensor(rows)
+        raw = torch.cat([torch.cat([model.blocks[h](data.X[rt[i:i + 2048]].to(device))[0] for h in HEADS], dim=1) for i in range(0, len(rt), 2048)])
+        sd = raw.std(dim=0, unbiased=False)
+        model.block_mu.copy_(raw.mean(dim=0))
+        model.block_sd.copy_(torch.where(sd == 0, torch.ones_like(sd), sd))
+    set_seed(seed)
+    res = arch["residual"]
+    opt = torch.optim.Adam(list(model.encoder.parameters()) + list(model.decoder.parameters()), lr=res["lr"])
+    ident = {k: torch.as_tensor(np.array(v)) for k, v in data.identity.items()}
+    gse = torch.as_tensor(np.asarray(data.gse_codes), dtype=torch.long)
+    model.train()
+    model.blocks.eval()
+    for ep in range(epochs):
+        sums, n = {"recon": 0.0, "push": 0.0, "pull": 0.0}, 0
+        for ridx in study_blocked_batches(rows, data.gse_codes, cfg.batch, seed + ep, cap=10 ** 9):
+            rt = torch.as_tensor(ridx)
+            x = data.X[rt].to(device)
+            out = model(x)
+            terms = {"recon": ((out["recon"] - x) ** 2).mean() / x.var(unbiased=False).detach().clamp_min(1e-8)}
+            d = cos_dist(out["z"])
+            terms["push"] = within_study_push(d, gse[rt].to(device), ident["cond_id"][rt].to(device), ident["is_annot"][rt].to(device), A["push_margin"])
+            terms["pull"] = cross_study_control_pull(d, gse[rt].to(device), ident["ctrl_cond"][rt].to(device), ident["is_ctrl"][rt].to(device))
+            loss = terms["recon"] + res["push_w"] * terms["push"] + res["ctrl_w"] * terms["pull"]
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            sums, n = {k: sums[k] + float(v.detach()) for k, v in terms.items()}, n + 1
+        history.append({"stage": "residual", "epoch": ep, **{k: v / max(n, 1) for k, v in sums.items()}})
+        if log and (ep % 10 == 0 or ep == epochs - 1):
+            log(f"  epoch {ep:3d}  " + "  ".join(f"{k}={v:.4f}" for k, v in history[-1].items() if k not in ("epoch", "stage")))
+    model.eval()
+    return model, history
+
+
 def fit(data: TrainingData, cfg: TrainConfig, device, rows: np.ndarray | None = None, seed: int | None = None,
         epochs: int | None = None, log=None) -> tuple:
     """Train on ``rows`` (default: the training pool) in the way ``cfg.fit`` names. Returns the model
@@ -315,6 +389,8 @@ def fit(data: TrainingData, cfg: TrainConfig, device, rows: np.ndarray | None = 
     seed = cfg.seed if seed is None else seed
     epochs = cfg.epochs if epochs is None else epochs
     rows = data.tr_rows if rows is None else np.asarray(rows)
+    if cfg.fit == "classifier_autoencoder":
+        return fit_classifier_autoencoder(data, cfg, device, rows, seed, epochs, log)
     set_seed(seed)
     model = build_model(cfg.fit, data.fs.n, data.C.shape[1], cfg.hparams, torch.tensor(data.log_mean), cfg.phase_head,
                         dna=data.dna_rho is not None, gc=cfg.gc_offset, enc_cov=cfg.encoder_covariates,
@@ -399,7 +475,7 @@ def cross_validate(tables: AtlasTables, fs: FeatureSet, cfg: TrainConfig, splits
         for h in HEADS:
             held_probs[h][held] = enc["probs"][h][held]
         phase_score[held] = enc["scores"]["phase"][held]
-        if len(held):
+        if len(held) and hasattr(model, "decode"):
             a, b = count_fit_values(model, data, held, device)
             nll.append(a), cors.append(b)
             per_fold[str(k)] = {"n": int(len(held)), "nll_per_feature": float(a.mean()),

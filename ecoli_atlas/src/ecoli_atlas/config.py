@@ -25,7 +25,21 @@ def fit_classes(head: str, phase_head: str = "binary") -> tuple:
 #   two_stage     block encoders on their labelled samples, then the residual encoder and the decoder with the blocks frozen
 #   one_pass      the same blocks and residual, all fitted together in one loss
 #   unstructured  one embedding without blocks, heads on the whole of it, all fitted together
-FITS = ("two_stage", "one_pass", "unstructured")
+FITS = ("two_stage", "one_pass", "unstructured", "classifier_autoencoder")
+# classifier_autoencoder: a comparison model of another design (models.ClassifierAutoencoder, train.fit_classifier_autoencoder):
+# one classifier per call whose last hidden layer is the call's block, then an autoencoder of the encoder input (z-scored
+# counts per million) with a squared error. Its sizes, learning rates and loss weights are fixed here; a bundle records them
+# as `architecture`. No covariates, count likelihood, replicate penalty, missing-gene calls or GC cleaning go with it, and
+# `evaluate` gives it no count measures
+CLASSIFIER_AUTOENCODER = {
+    "blocks": {"phase": {"dim": 6, "width": 128, "depth": 3, "dropout": 0.2, "lr": 0.0015576497067936565},
+               "medium": {"dim": 12, "width": 256, "depth": 3, "dropout": 0.2, "lr": 0.0009468284940778559},
+               "lab_strain": {"dim": 4, "width": 256, "depth": 2, "dropout": 0.2, "lr": 0.0028853307617796725}},
+    "residual": {"dim": 24, "width": 128, "depth": 2, "dropout": 0.1, "lr": 0.0005457342672348946,
+                 "push_w": 0.1530192567234976, "ctrl_w": 1.2575272303194935},
+    "epochs": 60, "weight_decay": 1e-5, "push_margin": 0.5,
+}
+INPUT_SCALES = ("log", "cpm")
 # Hyper-parameters of trials that are no longer in the code, with the value that meant "off". A bundle that records one
 # at this value loads as before; with another value it needs the code it was trained with
 RETIRED_HPARAMS = {"contrast_w": 0.0, "count_loss": "nb", "block_penalty": 0.0, "block_penalty_factors": {}}
@@ -230,6 +244,10 @@ class TrainConfig:
     # medium calls; with c = 0.03, about 131,000 mRNA reads added to every library in the genes' typical proportions,
     # 2.5% and 4%; work/depth_trial, user decision 2026-12-05). Bundles made before have c = 0
     input_shrink: float = 0.03
+    # what the encoders are given: "log" = the z-scored log2 expression (size factors, the options above); "cpm" = the
+    # z-scored counts per million of the model's features on the linear scale, statistics over the whole training pool
+    # (the input of a classifier_autoencoder bundle; no GC cleaning, shrinkage or missing-gene calls go with it)
+    input_scale: str = "log"
     gene_gc_inputs: bool = False     # the between-gene GC trend (GENE_GC_NAMES) is taken off the encoder inputs
     dna_decoder: bool = False        # the count mean is size factor x RNA rate + expected DNA reads
     dna_inputs: bool = False         # the encoder inputs and size factors are made from the counts minus the expected DNA reads
@@ -279,11 +297,31 @@ class TrainConfig:
     def __post_init__(self):
         if self.fit not in FITS:
             raise ValueError(f"fit must be one of {FITS}, not {self.fit!r}")
+        if self.input_scale not in INPUT_SCALES:
+            raise ValueError(f"input_scale must be one of {INPUT_SCALES}, not {self.input_scale!r}")
         if self.phase_head not in PHASE_HEADS:
             raise ValueError(f"phase_head must be one of {PHASE_HEADS}, not {self.phase_head!r}")
         if self.gc_scale not in GC_SCALES:
             raise ValueError(f"gc_scale must be one of {GC_SCALES}, not {self.gc_scale!r}")
         self.apply_qc_module()
+        self.apply_fit()
+
+    def apply_fit(self) -> None:
+        """What goes with the fit ``classifier_autoencoder``: its encoder input and none of the other model's options; its
+        block sizes and number of epochs where these are still at the other model's defaults."""
+        if self.fit != "classifier_autoencoder":
+            return
+        if self.phase_head != "binary":
+            raise ValueError("the fit classifier_autoencoder has binary calls only")
+        self.input_scale, self.input_shrink = "cpm", 0.0
+        self.mask_missing = self.mask_pool = self.clean_inputs = self.encoder_covariates = self.gene_gc_inputs = False
+        self.dna_inputs = self.dna_decoder = self.gc_offset = self.qc_module = False
+        self.replicate_penalty_w, self.phase_order_weight = 0.0, 0.0
+        if all(d == 1 for d in self.hparams.block_dims.values()):
+            self.hparams.block_dims = {h: CLASSIFIER_AUTOENCODER["blocks"][h]["dim"] for h in HEADS}
+            self.hparams.res_dim = CLASSIFIER_AUTOENCODER["residual"]["dim"]
+        if self.epochs == 150:
+            self.epochs = CLASSIFIER_AUTOENCODER["epochs"]
 
     def apply_qc_module(self) -> None:
         """With ``qc_module``: the decoder's GC term at fixed scale, its genomic-DNA term, GC-cleaned encoder

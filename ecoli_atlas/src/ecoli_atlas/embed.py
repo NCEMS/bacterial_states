@@ -9,7 +9,7 @@ from .artifacts import ModelBundle
 from .config import HEADS
 from .data import _qc_value, gene_gc_values, check_qc, check_stranded, qc_covariates, covariate_frame, dna_density, dna_reads, gc_cleaned_counts
 from .config import GENE_GC_NAMES, SHORT_FEATURE_LEVEL
-from .preprocess import gene_gc_trend, input_log, short_feature_level
+from .preprocess import gene_gc_trend, input_cpm, input_log, short_feature_level
 from .preprocess import align_counts, call_groups, group_calls, log_expression, missing_genes, size_factors
 from .technical import GCProfile, feature_gc_for, load_feature_gc, technical_counts
 from .train import encode
@@ -147,7 +147,7 @@ def embed_counts(bundle: ModelBundle, counts: pd.DataFrame, qc: pd.DataFrame, de
             cov[name] = gcoef[:, k]
         if cfg.gene_gc_inputs:
             Xin = Xin * np.exp(-goff)
-    X = torch.tensor(bundle.zscore.apply(input_log(Xin, s, bundle.input_mean, cfg.input_shrink), miss))
+    X = torch.tensor(bundle.zscore.apply(input_cpm(Y) if cfg.input_scale == "cpm" else input_log(Xin, s, bundle.input_mean, cfg.input_shrink), miss))
     if SHORT_FEATURE_LEVEL in bundle.scaler.names:          # the decoder's count-derived covariate, with the bundle's feature sets
         if bundle.short_sets is None:
             raise ValueError("the bundle takes the short-feature level as a covariate but does not hold its feature sets")

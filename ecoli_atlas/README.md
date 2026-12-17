@@ -223,13 +223,15 @@ ecoli_atlas view --models outputs/models --metadata atlas_data/metadata_v2.tsv \
 | `two-stage` (default) | blocks 1 / 1 / 1 and residual 24 | block encoders on their labelled samples, then the residual encoder and the decoder on all training samples with the blocks frozen and standardised |
 | `one-pass` | the same blocks and residual | everything together in one loss: the heads' cross-entropy, the count likelihood, the KL term and the two alignment terms. The block encoders also receive the count and alignment gradients; the blocks are not standardised |
 | `unstructured` | one embedding without blocks | the encoder sees expression and covariates, the three heads read the whole embedding, all terms together |
+| `classifier-autoencoder` | blocks 6 / 12 / 4 and residual 24 (46 dimensions) | a comparison model of another design: one classifier per call on its labelled samples, whose last hidden layer is the call's block; then, with the blocks frozen and standardised, an autoencoder of the encoder input with a squared error and the two alignment terms. Its encoder input is the z-scored counts per million of the model's features (linear scale), and it has its own fixed sizes, learning rates and loss weights (`config.CLASSIFIER_AUTOENCODER`). No covariates, count likelihood, replicate penalty, missing-gene calls or GC cleaning: `evaluate` reports no count measures for it and `embed` gives no count products. `embed`, `axes`, `drivers`, `compare`, `neighbors` and `view` read its bundles like any other |
 
 `train --block-scale phase=3,lab_strain=2` gives a call more weight in distances between samples: a factor on the call's
 standardised block in the embedding (two-stage and one-pass fits). No columns are added and the calls do not change;
 `embedding.tsv` is written with the factors, so neighbours, `compare`, `neighbors` and the viewer weigh the call accordingly,
 while analyses that rescale every column (`axes`) are not affected. The manifest records a factor as `scale` in `embedding_blocks`.
 
-The tables, labels, split, cross-validation and evaluation are the same for all three, so runs on
+The tables, labels, split, cross-validation and evaluation are the same for all of them (the count measures
+left out for `classifier-autoencoder`), so runs on
 one `splits.csv` can be compared directly. The manifest records `fit` and `embedding_blocks`.
 
 ```bash

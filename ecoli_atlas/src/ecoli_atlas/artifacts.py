@@ -113,7 +113,8 @@ class ModelBundle:
                             phase_head=manifest["config"].get("phase_head", "binary"), dna=bool(manifest["config"].get("dna_decoder", False)),
                             gc=bool(manifest["config"].get("gc_offset", False)),
                             enc_cov=bool(manifest["config"].get("encoder_covariates", True)),
-                            gc_bins=len(GC_BINS) if (manifest.get("gc_term") or {}).get("profile") == "window300" else 0)
+                            gc_bins=len(GC_BINS) if (manifest.get("gc_term") or {}).get("profile") == "window300" else 0,
+                            arch=manifest.get("architecture"))
         model.load_state_dict(torch.load(path / MODEL_FILE, map_location="cpu", weights_only=True))
         model.to(device).eval()
         return cls(model, fs, ZScore(pre["z_mu"].numpy(), pre["z_sd"].numpy()),
@@ -181,7 +182,7 @@ def save_bundle(path: str | Path, model, data: TrainingData, cfg: TrainConfig, d
         "test_metrics": metrics or {},
         "environment": environment(device),
         "files": [MODEL_FILE, PREPROCESSING_FILE, SPLITS_FILE],
-    } | (extra or {})
+    } | ({"architecture": model.arch} if hasattr(model, "arch") else {}) | (extra or {})
     with open(path / MANIFEST_FILE, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, indent=2, default=str)
     return manifest

@@ -74,6 +74,13 @@ def log_expression(Y: np.ndarray, s: np.ndarray) -> np.ndarray:
     return np.log2(Y / s[:, None] + 1.0)
 
 
+def input_cpm(X: np.ndarray) -> np.ndarray:
+    """Counts per million of every sample over the features given (linear scale; a sample without reads stays 0)."""
+    X = np.asarray(X, dtype=np.float64)
+    total = X.sum(axis=1, keepdims=True)
+    return X / np.where(total > 0, total, 1.0) * 1e6
+
+
 def input_log(X: np.ndarray, s: np.ndarray, gene_mean: np.ndarray | None = None, shrink: float = 0.0) -> np.ndarray:
     """The encoders' log expression: log2 of the normalised count + 1. With ``shrink`` c > 0 the count is first drawn
     towards the gene's typical normalised count m_g (``gene_mean``): (count + c m_g) / (s + c), a weighted mean of

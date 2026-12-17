@@ -181,8 +181,9 @@ def evaluate(model, data: TrainingData, cfg: TrainConfig, device) -> dict:
         report["same_study_rate"] = {"n": int(len(rate)), "mean": float(rate.mean()) if len(rate) else None}
     report["covariate_r2"] = covariate_r2(data, z) if len(te) > 1 else {}
     report["replicate_leakage"] = replicate_leakage(data, z, cfg)
-    report["counts"] = {"test": count_fit(model, data, te, device) if len(te) else {}, "training_pool": count_fit(model, data, tr, device)}
-    lfc = phase_fold_changes(model, data, z, device)
+    counts = hasattr(model, "decode")                 # a model without a count decoder (classifier_autoencoder): no count measures
+    report["counts"] = {"test": count_fit(model, data, te, device) if len(te) else {}, "training_pool": count_fit(model, data, tr, device)} if counts else {}
+    lfc = phase_fold_changes(model, data, z, device) if counts else pd.DataFrame(columns=["gse", "split", "pearson"])
     report["phase_lfc"] = {name: {"n_studies": int(len(sub)), "median_pearson": float(sub["pearson"].median()) if len(sub) else None}
                            for name, sub in (("test", lfc[lfc["split"] == 3]), ("training_pool", lfc[lfc["split"] == 1]))}
     check = phase_check_group(data.meta)

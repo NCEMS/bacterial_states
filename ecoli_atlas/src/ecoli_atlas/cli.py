@@ -252,9 +252,10 @@ def _train_config(args):
             cfg.hparams = cfg.hparams.with_block_scale(args.block_scale)
         except ValueError as err:
             raise SystemExit(str(err)) from None
-        if cfg.fit == "unstructured":
+        if cfg.fit in ("unstructured", "classifier_autoencoder"):
             raise SystemExit(f"--block-scale: the fit {args.fit} has no blocks to weigh this way")
         _info("weights of the calls in distances (factors on their blocks): " + ", ".join(f"{h} {v:g}" for h, v in cfg.hparams.block_scale.items()))
+    cfg.apply_fit()
     return cfg
 
 
@@ -1332,9 +1333,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     def add_train_config(sp):
         """The flags that make the TrainConfig (`_train_config`), shared by `train` and `tune`."""
-        sp.add_argument("--fit", default="two-stage", choices=["two-stage", "one-pass", "unstructured"],
+        sp.add_argument("--fit", default="two-stage", choices=["two-stage", "one-pass", "unstructured", "classifier-autoencoder"],
                         help="two-stage: block encoders first, then residual and decoder with the blocks frozen (default); "
-                             "one-pass: the same blocks, all fitted together; unstructured: one embedding without blocks")
+                             "one-pass: the same blocks, all fitted together; unstructured: one embedding without blocks; "
+                             "classifier-autoencoder: a comparison model of another design (a classifier per call, then an autoencoder of "
+                             "z-scored counts per million with a squared error; its own sizes and input, none of the options below the calls)")
         sp.add_argument("--phase-head", default="binary", choices=["binary", "ordinal"],
                         help="binary: exponential against stationary (default); ordinal: one score over "
                              "exponential < transition < stationary, the call being stationary against the rest")

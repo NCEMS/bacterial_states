@@ -273,11 +273,68 @@ class UnstructuredModel(nn.Module):
         return {"mu": mu, "kl_mu": mu, "kl_logvar": logvar, "z": z, "log_rate": self.decode(z, c), "logits": logits, "cum": cum}
 
 
+def plain_mlp(d_in: int, width: int, depth: int, dropout: float, d_out: int) -> nn.Sequential:
+    """``depth`` hidden layers (linear, ReLU, dropout) and a linear output."""
+    layers, d = [], d_in
+    for _ in range(depth):
+        layers += [nn.Linear(d, width), nn.ReLU(), nn.Dropout(dropout)]
+        d = width
+    return nn.Sequential(*layers, nn.Linear(d, d_out))
+
+
+class ClassifierBlock(nn.Module):
+    def __init__(self, n_features: int, dim: int, width: int, depth: int, dropout: float):
+        super().__init__()
+        self.encoder = plain_mlp(n_features, width, depth, dropout, dim)
+        self.head = nn.Linear(dim, 2)
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        b = self.encoder(x)
+        return b, self.head(b)
+
+
+class ClassifierAutoencoder(nn.Module):
+    """A comparison model of another design (fit ``classifier_autoencoder``): one classifier per call whose last hidden
+    layer is the call's block (several columns), and an autoencoder of the encoder input whose encoder gives the
+    residual block and whose decoder reads the standardised blocks and the residual. No covariates, no count
+    likelihood, nothing sampled. ``arch``: {"blocks": {call: {"width", "depth", "dropout"}}, "residual": {"width",
+    "depth", "dropout"}} (``config.CLASSIFIER_AUTOENCODER``); the sizes of the blocks are ``hp.block_dims`` and ``hp.res_dim``;
+    it is fitted by ``train.fit_classifier_autoencoder``. ``forward`` returns what the embedding and the calls
+    need (``mu``, ``z``, ``logits``) and the reconstruction of the input (``recon``); it has no ``decode`` of counts."""
+
+    def __init__(self, n_features: int, hp: HParams, arch: dict):
+        super().__init__()
+        self.n_features, self.hp, self.arch = n_features, hp, arch
+        self.blocks = nn.ModuleDict({h: ClassifierBlock(n_features, hp.block_dims[h], **{k: arch["blocks"][h][k] for k in ("width", "depth", "dropout")})
+                                     for h in HEADS})
+        d_block = sum(hp.block_dims[h] for h in HEADS)
+        self.register_buffer("block_mu", torch.zeros(d_block))
+        self.register_buffer("block_sd", torch.ones(d_block))
+        r = arch["residual"]
+        self.encoder = plain_mlp(n_features, r["width"], r["depth"], r["dropout"], hp.res_dim)
+        self.decoder = plain_mlp(d_block + hp.res_dim, r["width"], r["depth"], r["dropout"], n_features)
+
+    def forward(self, x: torch.Tensor, c: torch.Tensor | None = None, sample: bool = False, train_blocks: bool = False) -> dict:
+        """``c`` and ``sample`` are taken for the common signature and not used. Without ``train_blocks`` no gradient
+        reaches the classifiers."""
+        with torch.set_grad_enabled(train_blocks and torch.is_grad_enabled()):
+            outs = {h: self.blocks[h](x) for h in HEADS}
+            b = (torch.cat([outs[h][0] for h in HEADS], dim=1) - self.block_mu) / self.block_sd
+            logits = {h: outs[h][1] for h in HEADS}
+        z = torch.cat([b, self.encoder(x)], dim=1)
+        return {"mu": z, "z": z, "logits": logits, "cum": {}, "recon": self.decoder(z)}
+
+
 def build_model(fit: str, n_features: int, n_cov: int, hp: HParams, log_mean: torch.Tensor | None = None,
-                phase_head: str = "binary", dna: bool = False, gc: bool = False, enc_cov: bool = True, gc_bins: int = 0) -> nn.Module:
+                phase_head: str = "binary", dna: bool = False, gc: bool = False, enc_cov: bool = True, gc_bins: int = 0,
+                arch: dict | None = None) -> nn.Module:
     """The model of a fit (``config.FITS``) with a phase head (``config.PHASE_HEADS``); ``dna``: with
     the learned scale of the DNA term (``count_log_mean``); ``gc``: with the GC term (``GCTerm``); ``enc_cov``:
     the residual (or unstructured) encoder sees the covariates; ``gc_bins``: GC bins of the GC term's window profile (0: none)."""
+    if fit == "classifier_autoencoder":                 # ``arch``: the bundle's record of the networks' sizes
+        if arch is None:
+            raise ValueError("a classifier_autoencoder model needs its architecture (config.CLASSIFIER_AUTOENCODER, or a bundle's record)")
+        return ClassifierAutoencoder(n_features, hp, arch)
     return (UnstructuredModel if fit == "unstructured" else AtlasModel)(n_features, n_cov, hp, log_mean, phase_head, dna, gc, enc_cov,
                                                                         gc_bins)
 

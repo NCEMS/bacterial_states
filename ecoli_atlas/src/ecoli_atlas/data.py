@@ -16,7 +16,7 @@ from .config import GENE_GC_DEPTH, GENE_GC_MIN_EXPECTED, GENE_GC_NAMES, HEADS, L
 from .features import COMPOSITION, FeatureSet
 from .io import read_counts
 from .labels import condition_identity, fit_codes, head_labels, label_codes, order_levels, order_series_ok, phase_levels, scored_labels
-from .preprocess import gene_gc_set, gene_gc_trend, input_log, short_feature_level, short_feature_sets, typical_counts
+from .preprocess import gene_gc_set, gene_gc_trend, input_cpm, input_log, short_feature_level, short_feature_sets, typical_counts
 from .preprocess import (ZScore, align_counts, call_groups, composition_covariates, group_calls, log_expression,
                          low_expression_profile, missing_genes, pooled_low_profile, reference_profile, size_factors, weighted_stats)
 
@@ -539,13 +539,19 @@ def build_training(tables: AtlasTables, fs: FeatureSet, cfg: TrainConfig, splits
     short_in = Xin                                               # the short-feature level is made before the trend comes off
     if cfg.gene_gc_inputs:
         Xin = Xin * np.exp(-goff)
-    logx = input_log(Xin, s, gene_mean, cfg.input_shrink)
-    zscore = ZScore.fit(logx[rows], weights[rows], cfg.sd_floor, miss[rows])
+    if cfg.input_scale == "cpm":                 # counts per million on the linear scale, statistics over the whole training pool
+        if cfg.mask_missing or cfg.clean_inputs or cfg.input_shrink > 0 or cfg.gene_gc_inputs or cfg.dna_inputs:
+            raise ValueError("input_scale cpm goes without missing-gene calls, GC cleaning, shrinkage and DNA correction of the inputs")
+        logx = input_cpm(Y)
+        zscore = ZScore.fit(logx[fit_rows])
+    else:
+        logx = input_log(Xin, s, gene_mean, cfg.input_shrink)
+        zscore = ZScore.fit(logx[rows], weights[rows], cfg.sd_floor, miss[rows])
     # the expression values for analyses (figures, fold changes, drivers' units): log2(count / s + 1) of the GC-cleaned
     # counts, never the encoder input, which is shrunk towards the genes' typical counts; a missing gene has the mean of
     # the samples that have it. Without shrinkage the two are the same and the input is used
     expression = None
-    if cfg.input_shrink > 0 or cfg.gene_gc_inputs:
+    if cfg.input_shrink > 0 or cfg.gene_gc_inputs or cfg.input_scale == "cpm":
         plain = log_expression(short_in, s)
         expression = np.where(miss, ZScore.fit(plain[rows], weights[rows], 0.0, miss[rows]).mu[None, :], plain).astype(np.float32)
     # replicate-penalty targets: QC columns, and the short-feature level from the (GC-cleaned) counts
