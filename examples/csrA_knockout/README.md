@@ -28,7 +28,8 @@ bash run.sh neighbors        # about 1 minute
 bash run.sh view             # about 5 minutes (two UMAP layouts)
 ```
 
-The numbers below are from the run of 2026-12-14 with the current model (`outputs/models`).
+The numbers below are from the run of 2026-12-15 with the current model (`outputs/models`); sections 3 and 4 from
+that of 2026-12-14.
 
 ## 1. A csrA dimension of the embedding, fitted within studies (`axes/`)
 
@@ -47,13 +48,14 @@ studies and three folds, every study is scored by the axis fitted on the other t
 
 | Study scored (axis from the other two) | *csrA* mutant minus wild type | Seeds with the mutant higher | Over the seeds: median (range) |
 |---|---|---|---|
-| GSE107833 | 0.80 | 8 of 8 | 0.75 (0.42 to 3.19) |
-| GSE102381 | 0.49 | 8 of 8 | 0.64 (0.33 to 1.21) |
-| GSE103415 | 0.54 | 7 of 8 | 0.34 (0.00 to 0.58) |
+| GSE107833 | 1.66 | 8 of 8 | 1.35 (0.34 to 1.95) |
+| GSE102381 | 0.47 | 8 of 8 | 0.55 (0.35 to 1.17) |
+| GSE103415 | 0.45 | 8 of 8 | 0.42 (0.09 to 0.72) |
 
-The mutant lies on the mutant side of its wild type in every study, in all seeds but one of GSE103415
-(`axis_csrA_within_study.tsv`), at half to four fifths of the *csrA* effect of the other two studies. Without
-`--equal-studies` the steps are 0.82, 0.40 and 0.35: the study with the largest effect did not set the direction.
+The mutant lies on the mutant side of its wild type in every study and in every seed
+(`axis_csrA_within_study.tsv`), at about half of the *csrA* effect of the other two studies in GSE102381 and
+GSE103415 and at one and a half times in GSE107833. Without `--equal-studies` the steps are 1.62, 0.43 and 0.36: the
+study with the largest effect did not set the direction.
 
 The other samples of the studies were only scored (`axis_csrA_groups.tsv`, `fig_axis_csrA_groups`). The table gives
 them in the units above (`ordinal_*`) and on the study's own scale (`own_scale_*`: the score divided by that of the
@@ -64,25 +66,25 @@ test of the axis is the table above, not this scale.
 | GSE107833 | Score | On the study's own scale |
 |---|---|---|
 | wild type | 0 | 0 |
-| *csrA* | 0.80 | 1 |
-| *csrB csrC* | −1.77 | −2.20 |
-| *csrD* | 0.24 | 0.30 |
-| *csrA csrD* | 2.28 | 2.84 |
-| *csrA csrD* + plasmid *csrA* | 1.16 | 1.44 |
-| *csrA csrD* + plasmid *csrD* | 1.26 | 1.57 |
-| *csrB csrC csrD* | 0.18 | 0.22 |
-| *csrB csrC csrD* + plasmid *csrB* | 1.54 | 1.92 |
-| *csrB csrC csrD* + plasmid *csrD* | 0.18 | 0.23 |
+| *csrA* | 1.66 | 1 |
+| *csrB csrC* | −0.97 | −0.58 |
+| *csrD* | 0.49 | 0.29 |
+| *csrA csrD* | 2.21 | 1.33 |
+| *csrA csrD* + plasmid *csrA* | 1.38 | 0.83 |
+| *csrA csrD* + plasmid *csrD* | 1.78 | 1.07 |
+| *csrB csrC csrD* | 0.71 | 0.42 |
+| *csrB csrC csrD* + plasmid *csrB* | 1.25 | 0.75 |
+| *csrB csrC csrD* + plasmid *csrD* | 0.48 | 0.29 |
 
 - **GSE107833.** The *csrB csrC* mutant, which lacks the two small RNAs that sequester CsrA, lies on the opposite
-  side of the wild type, twice as far from it as the *csrA* mutant; the *csrA csrD* double mutant lies almost three
-  times as far as the *csrA* mutant on its side. Either plasmid brings the double mutant about half of the way back
-  (1.44 with *csrA*, 1.57 with *csrD*). The replicates are wide apart: the three wild types spread from −0.71 to 1.27
-  on this scale and the three *csrA* mutants from −0.19 to 2.66, so the two groups overlap and the step of this study
-  rests on their means.
-- **GSE102381.** Rifampicin moves the wild type twice as far as the mutation does (2.1 on the study's own scale after
-  2.5 and 5 min), the mutant goes to the same place (2.0), and both are still there at 10 to 15 min (1.7, and 1.8 and
-  1.4): the axis also reads the arrest of transcription, more strongly than it reads *csrA*.
+  side of the wild type, a little over half as far from it as the *csrA* mutant; the *csrA csrD* double mutant lies
+  a third further than the *csrA* mutant on its side. The *csrA* plasmid brings the double mutant part of the way
+  back (0.83), the *csrD* plasmid less (1.07). The replicates are wide apart: the three wild types spread from −0.39
+  to 0.58 on this scale and the three *csrA* mutants from 0.75 to 1.35, so the two groups do not overlap, but are
+  not far from it.
+- **GSE102381.** Rifampicin moves the wild type twice as far as the mutation does (2.0 and 2.1 on the study's own
+  scale after 2.5 and 5 min), the mutant goes to the same place (1.9), and both are still there at 10 to 15 min (1.9,
+  and 1.9 and 1.6): the axis also reads the arrest of transcription, more strongly than it reads *csrA*.
 
 ### Is the direction specific to csrA? (`axes/axis_csrA_other_contrasts.tsv`)
 
@@ -95,15 +97,15 @@ No. Every other mutant of the atlas with untreated reference samples of its own 
 
 | *csrA* study (axis fitted without it) | Shift along the axis | Cosine with the axis | Other mutants with at least this cosine | Other mutants with at least this shift |
 |---|---|---|---|---|
-| GSE107833 | 0.80 | 0.37 | 37% | 26% |
-| GSE102381 | 0.49 | 0.78 | 9% | 35% |
-| GSE103415 | 0.54 | 0.61 | 25% | 34% |
+| GSE107833 | 1.66 | 0.76 | 22% | 12% |
+| GSE102381 | 0.47 | 0.87 | 8% | 35% |
+| GSE103415 | 0.45 | 0.81 | 16% | 35% |
 
-A third of all other mutants (34%) have a cosine beyond ±0.6 with the *csrA* axis fitted on all three studies, and
-a quarter to a third of them shift as far along it as a held-out *csrA* mutant does. Strains that express a foreign
-protein (*bla*, phage gene IV) and deletions of *fumA*, *dam* and *fur* are better aligned with it (cosine 0.87 to
-0.95) than any *csrA* study. The direction the *csrA* mutants share is one that many perturbations move along. The
-embedding places these mutants consistently, but it does not single out CsrA.
+Four in ten of all other mutants (42%) have a cosine beyond ±0.6 with the *csrA* axis fitted on all three studies,
+and an eighth to a third of them shift as far along it as a held-out *csrA* mutant does. Strains that express a
+foreign protein (*bla*, phage gene IV) and deletions of *fur*, *dam* and *fumA* are better aligned with it (cosine
+0.93 to 0.96) than any *csrA* study. The direction the *csrA* mutants share is one that many perturbations move
+along. The embedding places these mutants consistently, but it does not single out CsrA.
 
 ## 2. The genes that move the axis, shared and study by study (`drivers/`)
 
@@ -115,13 +117,13 @@ python3 scripts/shared_drivers.py drivers deseq
 
 Each study starts from its own mean profile and the attributions are regressed on wild type (0) against mutant (1),
 over the 8 seeds; `$T` is the set of atlas tables as in `run.sh`. `--by-study` divides every study's values by its
-own step on the axis (0.84, 0.88 and 1.59 for GSE102381, GSE103415 and GSE107833 on the axis fitted on all three), so
+own step on the axis (0.84, 0.83 and 1.74 for GSE102381, GSE103415 and GSE107833 on the axis fitted on all three), so
 that the three count the same, and adds every study's values to the tables with `shared`: the smallest of the three
 when all have the same sign, else 0. A unit ranks high by `shared` only if every study supports it.
 
-Of the 3,184 expression units, 866 have the same sign in every study and 771 have 80% or more of their size from one
-study. Among the 100 leading units by mean attribution, 60 are shared in sign and 40 are one study's alone (36 of
-them GSE107833's). The seeds agree on the ranking (rank correlation 0.72).
+Of the 3,184 expression units, 870 have the same sign in every study and 700 have 80% or more of their size from one
+study. Among the 100 leading units by mean attribution, 61 are shared in sign and 34 are one study's alone (29 of
+them GSE107833's). The seeds agree on the ranking (rank correlation 0.71).
 
 **Shared** (`units_shared.tsv`; log2 change of the mutant in GSE107833 / GSE102381 / GSE103415):
 
@@ -129,33 +131,34 @@ them GSE107833's). The seeds agree on the ranking (rank correlation 0.72).
 |---|---|---|---|---|
 | 1 | *moaABCDE* (molybdenum cofactor) | +1.4 / +0.7 / +1.0 | up | 3 |
 | 2 | *yieEF* | +1.9 / +1.7 / +1.7 | up | 5 |
-| 3 | *yhhJ-rbbA-yhiI* | +1.7 / +1.3 / +1.4 | down | 4 |
-| 4 | *ybjT-ltaE-poxB* | +1.6 / +1.4 / +1.0 | up | 12 |
-| 5 | *seqA-pgm* | +1.1 / +0.8 / +1.1 | up | 22 |
-| 7 | *leuO* | +2.7 / +2.1 / +2.2 | up | 25 |
+| 3 | *ybjT-ltaE-poxB* | +1.6 / +1.4 / +1.0 | up | 9 |
+| 4 | *yhhJ-rbbA-yhiI* | +1.7 / +1.3 / +1.4 | down | 4 |
+| 5 | *seqA-pgm* | +1.1 / +0.8 / +1.1 | up | 17 |
+| 6 | *malGFEH* | +1.5 / +2.6 / +1.5 | down | 16 |
+| 8 | *leuO* | +2.7 / +2.1 / +2.2 | up | 23 |
 | 9 | *ybaQ* | −3.7 / −4.1 / −1.7 | up | 14 |
-| 12 | *modABC* (molybdate uptake) | −4.1 / −1.9 / −0.3 | up | 2 |
+| 17 | *modABC* (molybdate uptake) | −4.1 / −1.9 / −0.3 | up | 2 |
 
 **One study's alone** (`units_one_study.tsv`):
 
 | Unit | Rank by mean attribution | Study | Its part | Change there, and in the other two |
 |---|---|---|---|---|
-| colanic acid operon (16 genes) | 1 | GSE103415 | 82% | +4.7; +0.1 and −0.3 |
-| *sdhCDAB-sucABCD* | 7 | GSE107833 | 87% | +3.3; +0.4 and +1.2 |
-| *nikABCDER* (nickel uptake) | 8 | GSE107833 | 93% | −3.3; −0.1 and 0.0 |
-| *yjiA-yjiX-btsT* | 9 | GSE107833 | 99% | −2.9; 0.0 and −0.1 |
-| *ynfEFGH* | 10 | GSE107833 | 94% | −2.5; −0.2 and +0.1 |
-| *cadAB* | 17 | GSE107833 | 91% | −3.3; 0.0 and −0.9 |
+| colanic acid operon (16 genes) | 1 | GSE103415 | 84% | +4.7; +0.1 and −0.3 |
+| *sdhCDAB-sucABCD* | 7 | GSE107833 | 86% | +3.3; +0.4 and +1.2 |
+| *nikABCDER* (nickel uptake) | 8 | GSE107833 | 92% | −3.3; −0.1 and 0.0 |
+| *yjiA-yjiX-btsT* | 10 | GSE107833 | 99% | −2.9; 0.0 and −0.1 |
+| *ynfEFGH* | 11 | GSE107833 | 93% | −2.5; −0.2 and +0.1 |
+| *cadAB* | 15 | GSE107833 | 89% | −3.3; 0.0 and −0.9 |
 
 The capsule (colanic acid) signal that leads the mean ranking, and the Capsule iModulon with it, is the EPEC
 study's: the operon does not change in either MG1655 study.
 
 - **Modules** (`modules_axis_csrA_within_study.tsv`, 606 scored): two pass a false discovery rate of 0.05, both
-  iModulons: Molybdenum and Capsule (0.018 each). FliA (flagella, lower in the mutants) follows at 0.13. No
-  RegulonDB regulon or KEGG module passes 0.05.
+  iModulons: Molybdenum and Capsule (0.018 each). FliA (flagella, lower in the mutants) follows at 0.19. No
+  RegulonDB regulon or KEGG module passes 0.05 (the nearest: ModE-repressed, 0.06).
 - **GO terms** (`gsea_axis_csrA_within_study_up.tsv`, `_down.tsv`): among the genes higher in the mutants, colanic
-  acid and polysaccharide synthesis, the response to acidic pH and to antibiotics; among the genes lower, de novo
-  IMP synthesis (FDR 0.014).
+  acid and polysaccharide synthesis, enterobactin synthesis, the response to acidic pH and to antibiotics; among the
+  genes lower, de novo IMP synthesis (FDR 0.035).
 
 ### The same split in the counts (`deseq/`, `drivers/genes_deseq.tsv`, `drivers_by_deseq.tsv`)
 
@@ -173,25 +176,25 @@ three. 36 genes are up and 12 down in all three.
 
 | A gene changes in | Genes | Share of all attribution | Of the top 100 by mean attribution | Of the top 100 by `shared` |
 |---|---|---|---|---|
-| all three studies | 48 | 5% | 15 | 17 |
-| two studies | 214 | 12% | 21 | 20 |
-| one study | 1,144 | 37% | 51 | 35 |
-| no study | 3,163 | 44% | 8 | 28 |
-| opposite directions | 101 | 3% | 5 | 0 |
+| all three studies | 48 | 5% | 14 | 15 |
+| two studies | 214 | 12% | 23 | 20 |
+| one study | 1,144 | 37% | 51 | 36 |
+| no study | 3,163 | 44% | 8 | 29 |
+| opposite directions | 101 | 3% | 4 | 0 |
 
-Ranking by `shared` takes the genes that change in one study only from 51 to 35 of the top 100, but the genes that
-change in all three studies stay a small part of what moves the axis. Of those 48, 85% have the same sign of
+Ranking by `shared` takes the genes that change in one study only from 51 to 36 of the top 100, but the genes that
+change in all three studies stay a small part of what moves the axis. Of those 48, 79% have the same sign of
 attribution in every study and only 56% move the score towards the mutant. Known parts of the Csr system:
 
 | Gene | Change in the mutants (log2, mean) | Rank by mean attribution | By `shared` | Moves the score |
 |---|---|---|---|---|
 | *leuO* | +2.3 | 8 | 6 | up |
-| *dgcZ*, *nhaR* | +2.5, +1.5 | 32, 95 | 239, 281 (little attribution in EPEC) | up |
-| *pgaA* | +3.8 | 85 | not shared (no reads in EPEC) | up |
-| *csrC*, *csrB* | −4.4, −3.8 | 209, 124 | 45, 120 | up |
-| *pfkA* | −1.3 | 162 | 100 | down |
-| *glgB*, *glgC* | +1.5, +2.3 | 220, 192 | 77, 98 | down |
-| *flhC* | −1.5 | 689 | 127 | up |
+| *dgcZ*, *nhaR* | +2.5, +1.5 | 35, 101 | 237, not shared (little attribution in EPEC) | up |
+| *pgaA* | +3.8 | 73 | not shared (no reads in EPEC) | up |
+| *csrC*, *csrB* | −4.4, −3.8 | 158, 113 | 38, 117 | up |
+| *pfkA* | −1.3 | 153 | 108 | down |
+| *glgB*, *glgC* | +1.5, +2.3 | 232, 180 | 129, 80 | down |
+| *flhC* | −1.5 | 761 | 198 | up |
 
 The glycogen genes rise in the mutants of all three studies, yet the axis counts that rise against the mutant side
 in all three. The dimension is a direction of the embedding that the mutants share, not a readout of CsrA's
