@@ -53,7 +53,7 @@
     "gse": ["GSE224463"],
     "layout": "pca_all",
     "color_by": "condition",
-    "caption": "179 samples of wild type and an rpoS deletion. This study was withheld from training and only projected into the atlas. It shows how a large new study lands among the training samples (examples/GSE224463_rpoS_stress_time_courses)."
+    "caption": "179 samples of wild type and an rpoS deletion. This study was withheld from training and only projected into the atlas. It shows how a large new study lands among the training samples (examples/atlas_GSE224463_rpoS_stress_time_courses)."
   },
   {
     "id": "case_upec",
@@ -61,7 +61,7 @@
     "gse": ["GSE128997"],
     "layout": "block_lab_strain",
     "color_by": "strain_name",
-    "caption": "Clinical uropathogenic isolates, a case study and TEST study (examples/GSE128997_uti)."
+    "caption": "Clinical uropathogenic isolates, a case study and TEST study (examples/atlas_GSE128997_uti)."
   },
   {
     "id": "case_oxygen",
@@ -85,6 +85,6 @@
     "gse": ["GSE147611"],
     "layout": "pca_all",
     "color_by": "condition",
-    "caption": "The smallest read-based example in examples/ of the repository (examples/GSE147611_greAB_deletion): three wild-type and three deletion libraries in LB at mid-exponential phase. The wild-type samples are TEST samples, the deletion samples are projected only. All six are called exponential, rich medium and lab strain."
+    "caption": "The smallest read-based example in examples/ of the repository (examples/ingest_atlas_GSE147611_greAB_deletion): three wild-type and three deletion libraries in LB at mid-exponential phase. The wild-type samples are TEST samples, the deletion samples are projected only. All six are called exponential, rich medium and lab strain."
   }
 ]

@@ -1,4 +1,4 @@
-"""samples.tsv: the LB, mid-exponential, untreated wild-type lab-strain samples of the atlas (the selection of the
+"""atlas/genotype_samples.tsv: the LB, mid-exponential, untreated wild-type lab-strain samples of the atlas (the selection of the
 fig_batch_tracking panel of the atlas_lab_strain_exponential_LB_variation example, `figures.pca.lab_subsets`), with each sample's
 mean log2 expression of the ribosomal proteins and of the RegulonDB regulons of common.SETS (whole regulons: activated
 and repressed targets), and a few single genes. Needs the atlas tables and the module table (`ecoli_atlas download
@@ -37,6 +37,7 @@ def main():
                          "ribosome": ctx.logx[i, rib].mean(),
                          **{s: ctx.logx[i, c].mean() for s, c in groups.items()},
                          **{g: ctx.logx[i, sym.get_loc(g)] for g in GENES if g in sym}})
+    SAMPLES.parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(rows).to_csv(SAMPLES, sep="\t", index=False, float_format="%.4f")
     print(f"{SAMPLES.name}: {len(rows)} samples")
 

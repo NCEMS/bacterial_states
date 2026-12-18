@@ -1,13 +1,13 @@
-"""Overview pictures of the heat-shock axis (the fit between studies, axes/between). Written to the output directory:
+"""Overview pictures of the heat-shock axis (the fit over the four studies, axis_heat_* in the same folder). Written to the output directory:
 
-  fig_heat_axis_by_study   one row per matched pair (`heat_pair` of scripts/heat_levels.py) with its temperatures: every
+  overview_fig_heat_axis_by_study   one row per matched pair (`heat_pair` of scripts/heat_levels.py) with its temperatures: every
                            control and heated sample at its score (scored by a fit without its study), the two medians
                            joined by an arrow. The scores are on one scale for all studies (0 and 1: the medians of the
                            control and the heated samples).
-  fig_heat_score_by_time   the heated samples of the studies that state the length of the exposure: score against minutes
-  heat_scores.tsv          the samples of the pictures: study, pair, level, temperature, minutes, score
+  overview_fig_heat_score_by_time   the heated samples of the studies that state the length of the exposure: score against minutes
+  overview_heat_scores.tsv  the samples of the pictures: study, pair, level, temperature, minutes, score
 
-    python scripts/overview.py AXES_DIR OUT_DIR METADATA_HEAT_TSV"""
+    python scripts/overview.py ATLAS_DIR OUT_DIR METADATA_HEAT_TSV"""
 import sys
 from pathlib import Path
 
@@ -33,12 +33,12 @@ if __name__ == "__main__":
     from ecoli_atlas.figures.plotting import BLUE, RED, apply_style, savefig
     apply_style()
     out.mkdir(parents=True, exist_ok=True)
-    s = pd.read_csv(axes / "between" / "axis_heat_scores.tsv", sep="\t", index_col=0, keep_default_na=False, dtype={0: str})
+    s = pd.read_csv(axes / "axis_heat_scores.tsv", sep="\t", index_col=0, keep_default_na=False, dtype={0: str})
     s["ordinal"] = pd.to_numeric(s["ordinal"], errors="coerce")
     t = s.loc[s["category"] != "", ["gse", "category"]].rename(columns={"category": "level"})
     t["pair"], t["temperature"], t["minutes"] = (meta[c].reindex(t.index) for c in ("heat_pair", "heat_temperature", "heat_minutes"))
     t["score"] = s["ordinal"].reindex(t.index)
-    t.rename_axis("sample").to_csv(out / "heat_scores.tsv", sep="\t", float_format="%.4g")
+    t.rename_axis("sample").to_csv(out / "overview_heat_scores.tsv", sep="\t", float_format="%.4g")
     colour = dict(zip(LEVELS, (BLUE, RED)))
     step = t.groupby(["gse", "pair", "level"])["score"].median().unstack()
     step = (step["heat"] - step["control"]).rename("step").reset_index()
@@ -68,7 +68,7 @@ if __name__ == "__main__":
     ax.legend(fontsize=10, loc="lower right", frameon=False, markerscale=1.4, handletextpad=0.2)
     fig.suptitle("Heat-shock axis: every matched pair, scored by a fit without its study\n(short bars and arrow: the medians; ?: not given in the record)", fontsize=12)
     fig.tight_layout()
-    savefig(fig, out, "fig_heat_axis_by_study", ("pdf", "png"))
+    savefig(fig, out, "overview_fig_heat_axis_by_study", ("pdf", "png"))
     # score against the length of the exposure, where the record states it (the controls of a pair at 0 minutes)
     h = t.copy()
     h["min"] = pd.to_numeric(h["minutes"], errors="coerce")
@@ -89,7 +89,7 @@ if __name__ == "__main__":
         ax.legend(fontsize=9, frameon=False)
         ax.set_title("Score against the length of the exposure (line: medians)", fontsize=12)
         fig.tight_layout()
-        savefig(fig, out, "fig_heat_score_by_time", ("pdf", "png"))
+        savefig(fig, out, "overview_fig_heat_score_by_time", ("pdf", "png"))
         r = h[(h["level"] == "heat") & h["min"].notna()]
         print(f"rank correlation of the score with the minutes of exposure over {len(r)} heated samples: {r['score'].corr(r['min'], method='spearman'):.2f}", file=sys.stderr)
     print(f"{out}/fig_heat_axis_by_study, fig_heat_score_by_time (pdf, png); heat_scores.tsv", file=sys.stderr)

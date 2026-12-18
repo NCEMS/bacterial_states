@@ -1,8 +1,8 @@
-"""figures/fig_atlas_vs_single_study: the tables of scripts/compare.py as one figure. A column per condition, a row per
+"""atlas/figures_fig_atlas_vs_single_study: the tables of scripts/compare.py as one figure. A column per condition, a row per
 measure; one point per held-out study (for a single-study source: the mean over the other studies), the line is the
 mean over the held-out studies, written above the panel. Every panel has the same axis, 0 to 1.
 
-    python scripts/fig_value_added.py [--tables tables] [--out figures]"""
+    python scripts/fig_value_added.py [--tables atlas] [--out atlas]"""
 import argparse
 import sys
 from pathlib import Path
@@ -16,7 +16,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import conditions as cn
 
-ap = argparse.ArgumentParser(); ap.add_argument("--tables", default="tables"); ap.add_argument("--out", default="figures")
+ap = argparse.ArgumentParser(); ap.add_argument("--tables", default="atlas"); ap.add_argument("--out", default="atlas")
 a = ap.parse_args()
 T, OUT = Path(a.tables), Path(a.out)
 OUT.mkdir(parents=True, exist_ok=True)
@@ -32,9 +32,9 @@ ROWS = [("r", "A. Genes: correlation with the held-out\nstudy's own fold changes
 
 
 def tidy(name):
-    g = pd.read_csv(T / f"{name}_genes.tsv", sep="\t", keep_default_na=False)
-    s = pd.read_csv(T / f"{name}_samples.tsv", sep="\t", keep_default_na=False)
-    sp = pd.read_csv(T / f"{name}_specificity.tsv", sep="\t", keep_default_na=False)
+    g = pd.read_csv(T / f"tables_{name}_genes.tsv", sep="\t", keep_default_na=False)
+    s = pd.read_csv(T / f"tables_{name}_samples.tsv", sep="\t", keep_default_na=False)
+    sp = pd.read_csv(T / f"tables_{name}_specificity.tsv", sep="\t", keep_default_na=False)
     for c in ("r", "direction_on_strong_genes"):
         g[c] = pd.to_numeric(g[c], errors="coerce")
     acols = [c for c in s.columns if c.startswith("auroc_") and c != "auroc_within_study"]
@@ -49,7 +49,7 @@ def tidy(name):
     return A, B, C, g.gse.nunique() if "gse" in g else g.held_out.nunique()
 
 
-names = [n for n in cn.CONDITIONS if (T / f"{n}_genes.tsv").exists()]
+names = [n for n in cn.CONDITIONS if (T / f"tables_{n}_genes.tsv").exists()]
 fig, axes = plt.subplots(len(ROWS), len(names), figsize=(3.75 * len(names) + 0.6, 14), sharey="row", squeeze=False)
 rng = np.random.default_rng(0)
 med = []
@@ -77,6 +77,6 @@ fig.suptitle("Each study held out in turn as the new study; everything that pred
              "(atlas: the model's decoder for genes; its call or axis for samples and specificity)", fontsize=10.5)
 fig.subplots_adjust(left=0.10 if len(names) < 4 else 0.075, right=0.985, top=0.895, bottom=0.065, hspace=0.24, wspace=0.07)
 for ext in ("png", "pdf"):
-    fig.savefig(OUT / f"fig_atlas_vs_single_study.{ext}", dpi=160)
-pd.DataFrame(med).to_csv(OUT / "fig_atlas_vs_single_study.tsv", sep="\t", index=False, float_format="%.3f")
+    fig.savefig(OUT / f"figures_fig_atlas_vs_single_study.{ext}", dpi=160)
+pd.DataFrame(med).to_csv(OUT / "figures_fig_atlas_vs_single_study.tsv", sep="\t", index=False, float_format="%.3f")
 print(pd.DataFrame(med).pivot_table(index=["measure", "source"], columns="condition", values="mean")[names].round(2).to_string())

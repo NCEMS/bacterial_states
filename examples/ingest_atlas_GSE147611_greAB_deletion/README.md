@@ -1,5 +1,11 @@
 # Example: wild type against a greA greB deletion (GSE147611)
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout: everything inGEST writes is in
+> `ingest/` (its `results/`, the reads in `sra/`, logs), everything the atlas commands write is in `atlas/`, every file
+> named after its step (`INGEST_OUT=`, `ATLAS_OUT=` and `MODELS=` pick other folders or another bundle). The inGEST
+> results do not depend on the model; the atlas numbers are from runs on the model bundle before 2026-12-17 and are
+> replaced when the example is rerun on the current one.
+
 The smallest read-based example: six libraries, three replicates of each of two conditions, from GEO accessions to
 counts, a DESeq2 contrast and the atlas calls, with every command and what came out of it.
 
@@ -10,7 +16,7 @@ regulated by Gre factors in bacteria"; the series also holds nascent-RNA librari
 TEST study of the atlas model: the model was not fitted on it.
 
 **Files here.** `config.yaml` (the inGEST run configuration) and `samples.csv` (condition and replicate per sample) are
-tracked. Everything the commands below write (`sra/`, `results/`, `checkpoints/`, `benchmarks/`, `atlas/`, logs) stays
+tracked. Everything the commands below write (`ingest/sra/`, `ingest/results/`, `ingest/checkpoints/`, `ingest/benchmarks/`, `atlas/`, logs) stays
 in this folder and is ignored by git. `run.sh ingest` and `run.sh atlas` run the commands of sections 1 to 3.
 
 The numbers below are from the inGEST run of 2026-11-23 and the atlas step of 2026-12-06 with the current model
@@ -19,25 +25,25 @@ The numbers below are from the inGEST run of 2026-11-23 and the atlas step of 20
 ## 1. inGEST: reads to counts
 
 ```bash
-cd examples/GSE147611_greAB_deletion
+cd examples/ingest_atlas_GSE147611_greAB_deletion
 conda activate ecoli_ingest
 ecoli_ingest check                 # tools, resources, accessions -> 6 runs, 2.6 GB to download
 ecoli_ingest run --cores 8
 ```
 
-The workflow resolves the GSM accessions to SRA runs, fetches the reads into `sra/`, and goes through fastp,
+The workflow resolves the GSM accessions to SRA runs, fetches the reads into `ingest/sra/`, and goes through fastp,
 `vg giraffe`, the strandedness call, featureCounts, the QC record, DESeq2 and MultiQC. Centrifuge is off
 (`centrifuge: false`) to keep the run short; set it to `true` to screen the reads. The run took 51 minutes on 8 cores
 of a node shared with another inGEST run; alignment (`vg giraffe`, about 4 minutes per library) was the longest step.
 
 | Look at | What it tells you |
 |---|---|
-| `results/multiqc_report.html` | all QC in one report |
-| `checkpoints/qc_failures.json` | samples stopped by a QC gate: none |
-| `results/strandedness.tsv` | every library is reverse-stranded (0.98-0.99 of reads on the antisense strand) and counted |
-| `results/all_samples_raw_counts.txt` | feature x sample counts: 1.9-2.5 million read pairs on features per library |
-| `results/<sample>/qc/<sample>.qc.json` | the QC record of a sample |
-| `results/deseq2/wt_vs_greAB_deseq_results.tsv`, `pca_plot.png` | the contrast (log2 fold change = ΔgreAB against wild type) and the PCA |
+| `ingest/results/multiqc_report.html` | all QC in one report |
+| `ingest/checkpoints/qc_failures.json` | samples stopped by a QC gate: none |
+| `ingest/results/strandedness.tsv` | every library is reverse-stranded (0.98-0.99 of reads on the antisense strand) and counted |
+| `ingest/results/all_samples_raw_counts.txt` | feature x sample counts: 1.9-2.5 million read pairs on features per library |
+| `ingest/results/<sample>/qc/<sample>.qc.json` | the QC record of a sample |
+| `ingest/results/deseq2/wt_vs_greAB_deseq_results.tsv`, `pca_plot.png` | the contrast (log2 fold change = ΔgreAB against wild type) and the PCA |
 
 **DESeq2.** 691 genes differ at padj < 0.05 and at least two-fold, 324 higher and 367 lower in the mutant. The
 strongest: `tnaA` (80-fold lower), `ppsA` (11-fold higher), `nanM` and `nanC` (21- and 41-fold lower), `gatBC`,
@@ -48,14 +54,14 @@ strongest: `tnaA` (80-fold lower), `ppsA` (11-fold higher), `nanM` and `nanC` (2
 ```bash
 conda activate ecoli_atlas
 M=../../outputs/models
-ecoli_atlas embed --ingest-results . --models $M --out atlas/embedded
-ecoli_atlas compare --embeddings atlas/embedded --models $M --atlas-metadata ../../atlas_data/metadata_v2.tsv \
-    --metadata samples.csv --group-by condition --exclude-study GSE147611 --out atlas/compared
+ecoli_atlas embed --ingest-results ingest --models $M --out atlas --prefix embed_
+ecoli_atlas compare --embeddings atlas --models $M --atlas-metadata ../../atlas_data/metadata_v2.tsv \
+    --metadata samples.csv --group-by condition --exclude-study GSE147611 --out atlas --prefix compare_
 ```
 
-`embed` writes the embedding, the three calls (`atlas/embedded/predictions.tsv`) and the sample table; it printed no
+`embed` writes the embedding, the three calls (`atlas/embed_predictions.tsv`) and the sample table; it printed no
 warnings (1.8-2.5 million reads on CDS features per library, no genomic DNA, every GC fit present). `compare` finds
-each sample's 15 nearest atlas samples and summarises them per sample (`atlas/compared/summary.tsv`, `neighbors.tsv`)
+each sample's 15 nearest atlas samples and summarises them per sample (`atlas/compare_summary.tsv`, `compare_neighbors.tsv`)
 and per condition (`group_summary.tsv`, `group_neighbors.tsv`, `fig_head_by_group`, `fig_neighbor_labels`,
 `fig_query_distances`).
 
@@ -107,8 +113,8 @@ without Gre factors, but it rests on 15 neighbours per sample; read it as a lead
 D=../../atlas_data
 ecoli_atlas view --models $M --metadata $D/metadata_v2.tsv --counts $D/atlas_v2_counts.tsv --qc $D/sample_qc.tsv \
     --studies $D/metadata_v2_studies.tsv --sample-text $D/metadata_v2_sample_text.tsv --time-series $D/time_courses.tsv \
-    --modules $D/modules/modules.tsv --overlay-counts results/all_samples_counts.tsv \
-    --embeddings atlas/embedded=GSE147611_inGEST --overlay-metadata samples.csv --out atlas/atlas_view.html
+    --modules $D/modules/modules.tsv --overlay-counts ingest/results/all_samples_counts.tsv \
+    --embeddings atlas=GSE147611_inGEST --overlay-metadata samples.csv --out atlas/view_atlas.html
 ```
 
 `run.sh atlas` ends with this command and `run.sh view` runs it alone (about two minutes, most of it the UMAP layouts;
@@ -135,5 +141,5 @@ them onto the same layouts as the atlas.
 
 ## Not covered here
 
-A time course and the ordered dimensions of the embedding: see `../GSE67402_growth_starvation_time_course`. Training
+A time course and the ordered dimensions of the embedding: see `../ingest_atlas_GSE67402_growth_starvation_time_course`. Training
 the model and the case studies: see the [Ecoli_ATLAS README](../../ecoli_atlas/README.md).

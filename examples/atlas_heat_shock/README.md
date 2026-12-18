@@ -1,10 +1,15 @@
 # Example: heat shock as a dimension of the embedding, its drivers and the genes' responses
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout (everything in `atlas/`, every file named after its
+> step; `MODELS=`, `ATLAS_OUT=` pick another bundle or folder). The numbers are from runs on the model bundle before
+> 2026-12-17 and are replaced when the example is rerun on the current one. The whole-axis drivers
+> (`drivers_whole_*`) are new and not yet described below; the drivers described are the by-study set.
+
 **Question.** Four studies of the atlas have a strain after a short exposure to 42 to 48 °C and the same strain
 unheated. Does the embedding hold a direction for heat shock that carries over from study to study, which genes does
 the model use to place a sample on it (the drivers), and how does the expression of every gene change with the heat
 shock (the responses)? This is the short exposure; growth at high temperature is the temperature axis of
-[atlas_axes](../atlas_axes/README.md), whose studies above 37 °C are too few to give a response of their own.
+[atlas_temperature_axis](../atlas_temperature_axis/README.md), whose studies above 37 °C are too few to give a response of their own.
 
 **Data.** `scripts/heat_levels.py` lists four matched pairs: the heat-shocked samples of one strain and that strain's
 own unheated samples in the same study, deposit and medium (15 heated and 9 control samples, all of training studies
@@ -36,7 +41,7 @@ bash run.sh axes | overview | drivers | responses | compare      # one step (dri
 
 The numbers below are from the run of 2026-12-16 with the current model (`outputs/models`).
 
-## 1. The axis (`axes/between`, `overview/`, `compare/`)
+## 1. The axis (`atlas/axis_*`, `atlas/overview_*`, `atlas/compare_*`)
 
 One direction through all 24 samples (`ecoli_atlas axes --axis heat:heat:control,heat --folds 4 --seeds`), every study
 scored by an axis fitted on the other three. Median of the heated samples minus the median of the control samples:
@@ -61,10 +66,10 @@ scored by an axis fitted on the other three. Median of the heated samples minus 
   42 °C (1.1) and the wild type of GSE195509 grown at 42 °C (0.8) score high; GSE132442, GSE149024, GSE330026 and
   the *degP* strains of GSE195509 after 1 h at 42 °C lie at -0.2 to 0.1, and GSE213676 at -1.2. The stationary-phase
   cultures of GSE211824 at 45 °C score 0.7.
-- **Fitted within studies** (`axes/within`, the check) the direction is similar: cosine 0.87, scores correlated at
+- **Fitted within studies** (`atlas/axis_within_*`, the check) the direction is similar: cosine 0.87, scores correlated at
   0.93 over all atlas samples and at 0.98 among the fitted samples once each study is centred.
 
-## 2. The responses: how the genes change (`responses/`)
+## 2. The responses: how the genes change (`atlas/responses_*`)
 
 `ecoli_atlas responses --axis` gives the log2 change from control to heat inside each study and the mean of the four
 studies, from the data alone. 957 genes go up and 879 go down with a range over the study draws that excludes 0.
@@ -81,7 +86,7 @@ studies, from the data alone. 957 genes go up and 879 go down with a range over 
 - 5 regulons, 16 iModulons and 23 KEGG sets pass a false discovery rate of 0.05 (modules with the direction of their
   members: positive is a more active regulator or iModulon).
 
-## 3. The drivers: the genes the model uses (`drivers/`)
+## 3. The drivers: the genes the model uses (`atlas/drivers_by_study_*`, `atlas/drivers_whole_*`)
 
 - *marRAB* is the first unit (3.7% of the step of the score), as for the acid axis, with the NADH dehydrogenase
   operon *nuo* (3.7%, going down); the MarR regulon has z 14.0 and the Salicylic Acid iModulon 9.0.

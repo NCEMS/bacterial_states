@@ -485,18 +485,44 @@ Shipping the weighted 48-column model (user decision 2026-12-17: `models_cv_g48_
 pushed: b1b910c (axes --scale, drivers --joint-boot, responses), 94f9724 (examples), fb599da (shared dispersion, --block-scale), 5bdf8e4 (classifier-autoencoder).
 Taken out of the package before those commits as one-off trials (user decision): `hparams.contrast_w` with `losses.within_study_contrast`, `hparams.count_loss`
 (the squared errors), the linear decoder (`dec_depth` 0) and `hparams.block_penalty` / `block_penalty_factors`; the code is
-`work/embedding_variants/removed_trials/trial_options.patch`. A bundle that records one of them as off still loads (`config.RETIRED_HPARAMS`,
-`HParams.from_manifest`); the sweep bundles trained with one (`models_g48_b*_p*`, `models_g48_c*`, `models_mse_*`, `models_lin*`, the contrast runs) need that patch.
+`work/embedding_variants/removed_trials/trial_options.patch`. The shim that let bundles recording them as off still load (`config.RETIRED_HPARAMS`) was dropped the same day (user decision):
+EVERY bundle trained in this session before the removal (`models_classifier_autoencoder`, `models_cv_g*`, `models_g48_sp*`, ...) fails to load on the unknown names
+and needs that patch or a retrain; `outputs/models` and the archived bundles load. The sweep bundles trained with one (`models_g48_b*_p*`, `models_g48_c*`, `models_mse_*`, `models_lin*`, the contrast runs) need that patch.
 Every mention of these options in the notes above is history.
 The new settings are the package defaults since acf8b97 (`config.PENALTY_WEIGHTS`, `BLOCK_SCALE`, `HParams.res_dim` 48, `dispersion` "shared"; a bundle
 without those keys loads with `LEGACY_HPARAMS`). Release training (user decision: retrain anew from the committed defaults, not a copy of the sweep bundle):
 job 23104489 (log `work/embedding_variants/train_release_23104489.log`) reproduced `models_cv_g48_sp3_sm15_sl25` exactly (embedding identical) and IS `outputs/models`
 since 2026-12-17 (selected seed 1); the bundle before it is `outputs/archive/models_2026-12-17`. The folders of `examples/` still hold runs on the earlier bundle:
 the user reorganises the examples first, no rerun before that. The models asset is rebuilt (`work/release_v2/ecoli_atlas_models_v2.tar.gz`, SHA-256 a15963c7..., 320 MB; the earlier one beside it as
-`ecoli_atlas_models_v2.before_2026-12-17.tar.gz`) and pinned in `download.py` (uncommitted until the user says; NOT yet uploaded: until the upload the pinned
-checksum rejects the asset that is online). The training-data asset is unchanged (same split and missing-gene table). STILL TO DO: rerun every example and
+`ecoli_atlas_models_v2.before_2026-12-17.tar.gz`) and pinned in `download.py` (a49a01a). Uploaded on 2026-12-17 with `gh release upload --clobber` (digest checked through the API;
+`SHA256SUMS` too) and the tag `resources-v2` moved from 4eb0657 to a49a01a and pushed, on the user's word. `main` on GitHub was still at a3a6acd then: until
+`main` is pushed its `download.py` rejects the new asset. The training-data asset is unchanged (same split and missing-gene table). STILL TO DO: rerun every example and
 update the READMEs' numbers; the asset REPLACES the models asset of
 `resources-v2` (user decision 2026-12-17; the user uploads; checkouts with the earlier pinned checksum will reject the new file).
+
+Examples reorganised (2026-12-17, user decisions; plan `~/.claude/plans/linear-beaming-bentley-of-849dd003-...md`; uncommitted until the user says). THIS
+SUPERSEDES the example names and output paths in the notes above. (1) Names: `atlas_*` = atlas tables only, `ingest_atlas_*` = reads through inGEST first:
+`atlas_oxygen_axis`, `atlas_carbon_source_axis`, `atlas_glycerol_axis`, `atlas_temperature_axis` (the four axes of the former `atlas_axes`, one folder each),
+`atlas_csrA_knockout`, `atlas_GSE128997_uti`, `atlas_GSE224463_rpoS_stress_time_courses`, `ingest_atlas_GSE147611_greAB_deletion`, `ingest_atlas_GSE271069_*`,
+`ingest_atlas_GSE67402_*`; the others kept their names. (2) Outputs: `ingest/` (the inGEST run: `ecoli_ingest run --directory ingest --config config.yaml`; the
+finished runs were moved there and `run -n` reports nothing to do) and `atlas/` (everything else), no other output folder; `INGEST_OUT=` / `ATLAS_OUT=` /
+`MODELS=` override. In `atlas/` every file starts with its step: `axis_`, `drivers_whole_`, `drivers_by_study_`, `responses_`, `overview_`, `embed_`,
+`extract_`, `compare_`, `neighbors_`, `figures_`, `casestudy_`, `deseq_` (DESeq2 run by an example's own R script on atlas counts; what the inGEST workflow
+runs stays in `ingest/`), `view_atlas.html`. Exceptions: `atlas_vs_single_study` has folders `atlas/deseq_<condition>/`; the genotype follow-up has
+`atlas/genotype_tables/`, `atlas/genotype_figures/`, `atlas/genotype_samples.tsv` and `breseq/reference/` (its scripts share two folders, `scripts/common.py`).
+(3) Package: `--prefix TEXT` on `axes`, `drivers`, `responses`, `embed`, `extract`, `compare`, `neighbors`, `figures`, `casestudy` (`outputs.py`:
+`run_prefixed` in `cli.main` writes to a working folder and moves under prefixed names, `prefixed_name` = the naming rule; `responses --drivers-prefix`;
+`outputs.embed_output` lets `axes --query`, `compare --embeddings`, `view --embeddings` read an `embed_`-prefixed folder or an embedding file under any
+prefix; tests `tests/test_outputs.py`). (4) Every axis example runs two driver sets (whole axis = `--contrast lowest:highest`; by study = `--within-study
+--by-study`) and `responses --drivers` with the by-study set (this replaces the 2026-12-16 decision not to compare them in `atlas_axes`). (5) Fits: acid has
+one fit, its within-study fit and `compare` step are gone (`overview_acid_by_study.tsv` keeps the per-study table); heat shock keeps both fits
+(`axis_within_*`, `compare_*`); temperature drivers and responses per level, not per degree (`--within-x` taken off); csrA is the WHOLE fit now (trial on the
+new model: mutant minus wild type +0.77 / +0.17 / +2.05, all pairs in order, 8 / 8 / 7 of 8 seeds, cosine with the within-study fit 0.89; the studies lie at
+different places on the one scale, so `scripts/axis_groups.py` reads a genotype against its study's wild type). (6) Outputs of the earlier bundle were moved
+to `before_2026-12-17/` in each example (the user deletes them after the reruns); the old run logs at the top of the example folders are to be deleted (user
+request). (7) STILL TO DO: rerun every example on the new bundle (SLURM for drivers / responses / figures; ask first), then replace the READMEs' numbers
+(each README carries a status note saying its numbers are of the earlier bundle); `work/three_way/run_model.sh` still uses the old names and layout.
+Run on the new model so far, on the work node: the axis steps of oxygen, acid and csrA, csrA neighbours, and `run.sh atlas` of GSE147611.
 
 Future items named by the user on 2026-12-17 (not started): (a) the number of columns of each call block chosen separately (phase, medium, lab strain),
 once the replicate penalty on the blocks is settled (`hparams.block_penalty`, trial of that day: the penalty of the residual block in the fit of every block

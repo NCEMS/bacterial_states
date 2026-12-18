@@ -1,4 +1,4 @@
-"""results/residuals.tsv: each sample's residual from the line through the study means of every regulon against the
+"""atlas/genotype_tables/residuals.tsv: each sample's residual from the line through the study means of every regulon against the
 ribosomal proteins (one line for all studies, as in fig_batch_tracking). The studies of common.EXCLUDE_STUDIES and the
 samples left out of the analysis (`excluded` in sample_states.tsv, e.g. mixed libraries) are left out of the line but
 get residuals.
@@ -37,7 +37,7 @@ def trend(set_name):
 
 
 def main():
-    RESULTS.mkdir(exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
     s = pd.read_csv(SAMPLES, sep="\t")
     residuals(s, left_out_samples()).to_csv(RESULTS / "residuals.tsv", sep="\t", index=False, float_format="%.3f")
     print(f"residuals.tsv: {len(s)} samples")

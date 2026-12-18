@@ -1,4 +1,4 @@
-"""Panel: the flhDC neighbourhood (figures/fig_flhDC_locus.pdf/.png), one gene on each side (motA, uspC). Two tracks
+"""Panel: the flhDC neighbourhood (atlas/genotype_figures/fig_flhDC_locus.pdf/.png), one gene on each side (motA, uspC). Two tracks
 in NC_000913.3 coordinates:
   IS1H present   the reference arrangement: IS1H (1978503-1979270, insA / insB inside) ~105 bp upstream of the flhDC
                  transcription start. The start (~1978396) is where the reads stop in the IS1H-present samples

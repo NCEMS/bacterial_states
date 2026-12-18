@@ -18,6 +18,6 @@ if __name__ == "__main__":
     counts = counts[~counts.index.str.startswith(("rRNA_", "tRNA_"))]
     for study, x in s.groupby("study", sort=False):
         k = counts[x.index]
-        k[k.sum(axis=1) > 0].to_csv(out / f"{study}.counts.tsv", sep="\t")
-        x[["csrA"]].to_csv(out / f"{study}.samples.tsv", sep="\t")
+        k[k.sum(axis=1) > 0].to_csv(out / f"deseq_{study}.counts.tsv", sep="\t")
+        x[["csrA"]].to_csv(out / f"deseq_{study}.samples.tsv", sep="\t")
         print(f"{study}: {(x['csrA'] == 'wild_type').sum()} wild type, {(x['csrA'] == 'csrA_mutant').sum()} csrA", file=sys.stderr)

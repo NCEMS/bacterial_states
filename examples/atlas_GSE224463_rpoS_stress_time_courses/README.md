@@ -1,5 +1,9 @@
 # Example: RpoS and three stress time courses, a study the model never saw (GSE224463)
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout (everything in `atlas/`, every file named after its
+> step; `MODELS=`, `ATLAS_OUT=` pick another bundle or folder). The numbers are from runs on the model bundle before
+> 2026-12-17 and are replaced when the example is rerun on the current one.
+
 **Question.** Does the growth-phase call follow the entry into stationary phase in a study withheld from the model,
 does it need the stationary-phase sigma factor RpoS to do so, and do two other stresses that induce RpoS (cold, high
 osmolarity) move the samples towards stationary phase?
@@ -27,7 +31,7 @@ bash run.sh        # neighbors, extract, compare, axes; about 3 minutes
 The numbers below are from the run of 2026-12-06 with the current model (`outputs/models`); the run of 2026-12-13
 gave the same ones.
 
-## 1. Where the study sits in the atlas (`neighbors/`)
+## 1. Where the study sits in the atlas (`atlas/neighbors_*`)
 
 ```bash
 ecoli_atlas neighbors GSE224463 --models ../../outputs/models --metadata ../../atlas_data/metadata_v2.tsv --out neighbors --umap
@@ -37,18 +41,18 @@ The 179 samples' nearest atlas samples come from 108 studies (most from GSE13466
 neighbours vote exponential phase (94% of the votes) and rich medium (99%), matching the study's metadata
 (`neighbors.tsv`, `summary.tsv`, `study_summary.tsv`, `umap.png`).
 
-## 2. The study's samples as new samples (`atlas/`)
+## 2. The study's samples as new samples (`atlas/extract_*`)
 
 ```bash
 ecoli_atlas extract GSE224463 --models ../../outputs/models --seeds --out atlas
 ```
 
 The bundle already holds the embedding and the calls of every atlas sample. `extract` writes those of a study in the
-layout of `embed` (`atlas/embedding.tsv`, `predictions.tsv`, and with `--seeds` every seed's in `atlas/seeds/` and
+layout of `embed` (`atlas/extract_embedding.tsv`, `extract_predictions.tsv`, and with `--seeds` every seed's in `atlas/extract_seeds/` and
 the summary `predictions_seeds.tsv`), so the tools for new samples work on it. They then need `--exclude-study
 GSE224463`, or the study's own atlas rows are its nearest neighbours.
 
-## 3. Calls and growth phase along the time courses (`atlas/axes/`)
+## 3. Calls and growth phase along the time courses (`atlas/axis_*`)
 
 ```bash
 ecoli_atlas axes --models ../../outputs/models --metadata ../../atlas_data/metadata_v2.tsv \
@@ -56,7 +60,7 @@ ecoli_atlas axes --models ../../outputs/models --metadata ../../atlas_data/metad
     --axis phase:growth_phase:lag,early_exponential,mid_exponential,transition,stationary,late_stationary,long_term_stationary \
     --holdout lag --holdout late_stationary --holdout long_term_stationary \
     --where treated=false --where standard_rnaseq=true \
-    --series samples.csv:replicate:time_min:panel --seeds --out atlas/axes
+    --series samples.csv:replicate:time_min:panel --seeds --out atlas --prefix axis_
 ```
 
 The growth-phase dimension is fitted on the atlas without the study (mid exponential 0, stationary 1), on the bundle
@@ -100,11 +104,11 @@ falls back to 0.09-0.13 at 60 minutes; Δ*rpoS* moves less (0.11-0.17). The timi
 RpoS peaks about 50 minutes after the osmotic shift, and the smaller move without RpoS suggests that part of the wild
 type's transient is RpoS-dependent. It rests on three series per genotype.
 
-## 4. Which atlas samples are close to each time course (`atlas/compared/`)
+## 4. Which atlas samples are close to each time course (`atlas/compare_*`)
 
 ```bash
 ecoli_atlas compare --embeddings atlas --models ../../outputs/models --atlas-metadata ../../atlas_data/metadata_v2.tsv \
-    --exclude-study GSE224463 --metadata samples.csv --group-by panel --out atlas/compared
+    --exclude-study GSE224463 --metadata samples.csv --group-by panel --out atlas --prefix compare_
 ```
 
 Each sample's 15 nearest atlas samples (`neighbors.tsv`), pooled per time course and genotype in
@@ -138,5 +142,5 @@ leads.
 
 ## Not covered here
 
-New samples from reads: `../GSE147611_greAB_deletion` (smallest), `../GSE67402_growth_starvation_time_course` (a time
+New samples from reads: `../ingest_atlas_GSE147611_greAB_deletion` (smallest), `../ingest_atlas_GSE67402_growth_starvation_time_course` (a time
 course explained step by step).

@@ -1,5 +1,9 @@
 # Example: urinary tract infection against urine culture (GSE128997)
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout (everything in `atlas/`, every file named after its
+> step; `MODELS=`, `ATLAS_OUT=` pick another bundle or folder). The numbers are from runs on the model bundle before
+> 2026-12-17 and are replaced when the example is rerun on the current one.
+
 **Question.** For the same patient isolate, how does the atlas read the sample taken from the patient against the
 isolate grown in urine? GSE128997 is a study the model was not trained on (a forced TEST study): 13 patients, each
 with one sample from the infection and one urine culture of the isolate (`samples.csv`).
@@ -9,10 +13,10 @@ conda activate ecoli_atlas
 bash run.sh
 ```
 
-`run.sh` makes the study's calls with every seed (`ecoli_atlas extract`, `atlas/`), places the samples on the atlas's
-growth-phase and medium dimensions fitted without the study (`ecoli_atlas axes`, `atlas/axes/`), and runs the paired
-test of `ecoli_atlas casestudy uti` (`casestudy/`). The figures are those of the
-[GSE67402 example](../GSE67402_growth_starvation_time_course/README.md), with one line per patient from the urine
+`run.sh` makes the study's calls with every seed (`ecoli_atlas extract`, `atlas/extract_*`), places the samples on the atlas's
+growth-phase and medium dimensions fitted without the study (`ecoli_atlas axes`, `atlas/axis_*`), and runs the paired
+test of `ecoli_atlas casestudy uti` (`atlas/casestudy_*`). The figures are those of the
+[GSE67402 example](../ingest_atlas_GSE67402_growth_starvation_time_course/README.md), with one line per patient from the urine
 culture (white) to the sample from the patient (black) where that example has one per replicate
 through time.
 
@@ -27,7 +31,7 @@ through time.
 | Growth-phase dimension (median; mid exponential about 0.15, stationary about 1.15) | 0.29 | 0.17 |
 
 - **Medium.** All eight seeds call every sample from a patient rich. The urine cultures are called minimal, seven of
-  them by all eight seeds and six with split votes (`atlas/axes/fig_heads_seed_votes`): urine is neither a broth nor
+  them by all eight seeds and six with split votes (`atlas/axis_fig_heads_seed_votes`): urine is neither a broth nor
   a defined minimal medium. On the medium dimension the sample from the patient is below its own culture in 13 of 13
   patients (`fig_axes_phase_by_medium`: thirteen nearly parallel lines from the defined-minimal samples of the atlas
   down into the complex-medium ones).
@@ -35,7 +39,7 @@ through time.
   of the 8 seeds), and the sample from the patient is further towards exponential growth than its culture in 13 of 13
   patients.
 - **Lab strain.** Every sample is called a non-laboratory strain by every seed, as clinical isolates should be.
-- **Paired test** (`casestudy/`, `uti_metrics.json`): with the samples centred per patient and each patient scored
+- **Paired test** (`atlas/casestudy_*`, `casestudy_uti_metrics.json`): with the samples centred per patient and each patient scored
   on a direction of the embedding fitted without it, the sample from the patient is above its culture in 13 of 13
   patients (sign test and Wilcoxon p = 1.2e-4). Two conditions this different are expected to separate; the calls
   above say what the difference is.

@@ -1,5 +1,11 @@
 # Example: growth to long-term starvation (GEO GSE67402)
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout: everything inGEST writes is in
+> `ingest/` (its `results/`, the reads in `sra/`, logs), everything the atlas commands write is in `atlas/`, every file
+> named after its step (`INGEST_OUT=`, `ATLAS_OUT=` and `MODELS=` pick other folders or another bundle). The inGEST
+> results do not depend on the model; the atlas numbers are from runs on the model bundle before 2026-12-17 and are
+> replaced when the example is rerun on the current one.
+
 From GEO accessions to counts and to a growth-phase call for every sample, with every command and
 what came out of it.
 
@@ -11,8 +17,8 @@ held out of the atlas model's training (a forced TEST study), so everything the 
 these samples is out of sample.
 
 **Files here.** `config.yaml` (the inGEST run configuration) and `samples.csv` (time and replicate
-per sample) are tracked. Everything the commands below write (`sra/`, `results/`, `checkpoints/`,
-`benchmarks/`, `atlas/`, logs) stays in this folder and is ignored by git.
+per sample) are tracked. Everything the commands below write (`ingest/sra/`, `ingest/results/`, `ingest/checkpoints/`,
+`ingest/benchmarks/`, `atlas/`, logs) stays in this folder and is ignored by git.
 
 The numbers below are from the inGEST run of 2026-11-22 and the atlas step of 2026-12-06 with the current model
 (`outputs/models`); the figures of section 3 were drawn again on 2026-12-13 (the same scores). `run.sh ingest` and `run.sh atlas` run the commands of sections 1-4.
@@ -20,25 +26,25 @@ The numbers below are from the inGEST run of 2026-11-22 and the atlas step of 20
 ## 1. inGEST: reads to counts
 
 ```bash
-cd examples/GSE67402_growth_starvation_time_course
+cd examples/ingest_atlas_GSE67402_growth_starvation_time_course
 conda activate ecoli_ingest
 ecoli_ingest check                 # tools, resources, accessions -> runs and files to download
 ecoli_ingest run --cores 44
 ```
 
 Samples are listed by GSM accession in `config.yaml`; the workflow resolves them to SRA runs,
-fetches the reads into `sra/` (sra-tools, with the ENA files as the backup), merges the runs of a
+fetches the reads into `ingest/sra/` (sra-tools, with the ENA files as the backup), merges the runs of a
 sample, and goes through fastp, `vg giraffe`, the strandedness call, featureCounts, the QC record,
 DESeq2 and MultiQC. The 36 libraries of the study took 1 h 55 min on 44 cores, downloads included.
 
 | Look at | What it tells you |
 |---|---|
-| `results/multiqc_report.html` | all QC in one report |
-| `checkpoints/qc_failures.json` | samples stopped by a QC gate (`t005h_rep1`, see below) |
-| `results/strandedness.tsv` | every library is forward-stranded (0.97-0.99 of reads on the sense strand) |
-| `results/all_samples_raw_counts.txt` | feature x sample counts (26 samples) |
-| `results/<sample>/qc/<sample>.qc.json` | the QC record of a sample (read lengths, fragment sizes, GC bias, DNA estimate, ...) |
-| `results/deseq2/pca_plot.png`, `t003h_vs_t*_deseq_results.tsv` | PCA and one table per contrast |
+| `ingest/results/multiqc_report.html` | all QC in one report |
+| `ingest/checkpoints/qc_failures.json` | samples stopped by a QC gate (`t005h_rep1`, see below) |
+| `ingest/results/strandedness.tsv` | every library is forward-stranded (0.97-0.99 of reads on the sense strand) |
+| `ingest/results/all_samples_raw_counts.txt` | feature x sample counts (26 samples) |
+| `ingest/results/<sample>/qc/<sample>.qc.json` | the QC record of a sample (read lengths, fragment sizes, GC bias, DNA estimate, ...) |
+| `ingest/results/deseq2/pca_plot.png`, `t003h_vs_t*_deseq_results.tsv` | PCA and one table per contrast |
 
 **DESeq2**, every later time point against 3 h (padj < 0.05 and at least two-fold): 0, 5 and 33
 genes at 4, 5 and 6 h, then 1,129 at 8 h, 1,972 at 24 h, 1,906 at 48 h, 2,365 at 168 h and 2,035
@@ -65,14 +71,14 @@ at 336 h. The culture changes little during growth and switches between 6 and 8 
 ```bash
 conda activate ecoli_atlas
 M=../../outputs/models                       # the atlas model bundle
-ecoli_atlas embed --ingest-results . --models $M --fill-missing-gc study --seeds --out atlas
+ecoli_atlas embed --ingest-results ingest --models $M --fill-missing-gc study --seeds --out atlas --prefix embed_
 ```
 
 `embed` reads the counts, antisense counts and QC records of the run directory and writes, per
-sample, the embedding (`atlas/embedding.tsv`: phase, medium and lab-strain scores and the 24-d
-residual), the three calls (`atlas/predictions.tsv`) and the sample table (`atlas/samples.tsv`).
-With `--seeds` it also embeds the samples with each of the bundle's eight seed models (`atlas/seeds/seed_<n>/`)
-and writes `atlas/predictions_seeds.tsv`: for every call the median, minimum and maximum probability over the seeds
+sample, the embedding (`atlas/embed_embedding.tsv`: phase, medium and lab-strain scores and the 24-d
+residual), the three calls (`atlas/embed_predictions.tsv`) and the sample table (`atlas/embed_samples.tsv`).
+With `--seeds` it also embeds the samples with each of the bundle's eight seed models (`atlas/embed_seeds/seed_<n>/`)
+and writes `atlas/embed_predictions_seeds.tsv`: for every call the median, minimum and maximum probability over the seeds
 and the number of seeds that make it (`p_stationary_n_called`, ...). It printed two warnings, both worth reading:
 
 - **`--fill-missing-gc study`.** Four libraries (`t024h_rep1`, `t024h_rep3`, `t048h_rep1`,
@@ -128,7 +134,7 @@ ecoli_atlas axes --models $M --metadata ../../atlas_data/metadata_v2.tsv \
     --axis phase:growth_phase:lag,early_exponential,mid_exponential,transition,stationary,late_stationary,long_term_stationary \
     --holdout lag --holdout late_stationary --holdout long_term_stationary \
     --axis medium:medium_class:complex,defined_rich,minimal_plus_hydrolysate,defined_minimal \
-    --where treated=false --where standard_rnaseq=true --series samples.csv:replicate:time_h --seeds --out atlas/axes
+    --where treated=false --where standard_rnaseq=true --series samples.csv:replicate:time_h --seeds --out atlas --prefix axis_
 ```
 
 Each dimension is scaled so that its first fitted category of the atlas has median 0 and its last
@@ -149,14 +155,14 @@ gives the range over the replicates of the bundle's model (seed 1) and of the me
 
 | Look at | What it shows |
 |---|---|
-| `atlas/axes/fig_axes_phase_by_medium.png` | the atlas on both dimensions, coloured by growth phase (left) and by medium class (right); the 26 samples on top, joined in time order per replicate and shaded by time, white at 3 h to black at two weeks (the bar beside each panel) |
-| `atlas/axes/fig_axis_phase_distributions.png`, `fig_axis_medium_distributions.png` | the score of every atlas sample by category (grey: training samples; black: samples the model was not fitted on; red bar: the median) |
-| `atlas/axes/fig_axis_phase_series.png`, `fig_axis_medium_series.png` | each dimension against time (the time points as categories, the replicates side by side, one colour each), each seed's score as a small dot |
-| `atlas/axes/axis_*_scores.tsv` | the scores of every sample (`role` = query for the new ones), with the median, min and max over the seeds |
-| `atlas/axes/axis_*_seed_scores.tsv` | every seed's score of every sample |
-| `atlas/axes/fig_heads_series.png` | the three calls (probabilities from `atlas/predictions.tsv`, 0-1) against time, the replicates side by side at each time point, each seed's call as a small dot |
-| `atlas/axes/fig_heads_seed_votes.png` | how many of the eight seeds make each call: one bar per sample, red = share of seeds calling stationary / minimal / lab, blue = the rest |
-| `atlas/axes/fig_heads_phase_by_medium.png` | P(stationary) against P(minimal): the atlas (GSE67402 left out) coloured by its labels, the 26 samples on top, shaded by time as in the first map |
+| `atlas/axis_fig_axes_phase_by_medium.png` | the atlas on both dimensions, coloured by growth phase (left) and by medium class (right); the 26 samples on top, joined in time order per replicate and shaded by time, white at 3 h to black at two weeks (the bar beside each panel) |
+| `atlas/axis_fig_axis_phase_distributions.png`, `fig_axis_medium_distributions.png` | the score of every atlas sample by category (grey: training samples; black: samples the model was not fitted on; red bar: the median) |
+| `atlas/axis_fig_axis_phase_series.png`, `fig_axis_medium_series.png` | each dimension against time (the time points as categories, the replicates side by side, one colour each), each seed's score as a small dot |
+| `atlas/axis_*_scores.tsv` | the scores of every sample (`role` = query for the new ones), with the median, min and max over the seeds |
+| `atlas/axis_*_seed_scores.tsv` | every seed's score of every sample |
+| `atlas/axis_fig_heads_series.png` | the three calls (probabilities from `atlas/embed_predictions.tsv`, 0-1) against time, the replicates side by side at each time point, each seed's call as a small dot |
+| `atlas/axis_fig_heads_seed_votes.png` | how many of the eight seeds make each call: one bar per sample, red = share of seeds calling stationary / minimal / lab, blue = the rest |
+| `atlas/axis_fig_heads_phase_by_medium.png` | P(stationary) against P(minimal): the atlas (GSE67402 left out) coloured by its labels, the 26 samples on top, shaded by time as in the first map |
 
 The samples start among the atlas's exponential samples in minimal media, move up the growth-phase dimension between
 6 and 8 h and further over the first day, and move down the medium dimension between 8 and 24 h, where they stay: the
@@ -194,12 +200,12 @@ dimensions for how far a sample has gone.
 
 ## 4. The time course in the atlas, as a page
 
-`run.sh atlas` ends by writing `atlas/atlas_view.html` (`run.sh view` writes it alone): one HTML file with a 3-D map of
+`run.sh atlas` ends by writing `atlas/view_atlas.html` (`run.sh view` writes it alone): one HTML file with a 3-D map of
 the atlas and the samples of this run in it. `--overlay-metadata samples.csv --overlay-series replicate:time_h` joins
 the samples of each replicate by a line in the order of their time points, so the three cultures can be followed
 through the map; in the "Your samples" tab, "colour by time h" colours them by time point. The sample panel shows how
 many of the 8 seeds make each call (`embed --seeds` wrote them), e.g. 1/8 for the stationary call of `t003h_rep1`. See
-section 3 of [GSE147611_greAB_deletion](../GSE147611_greAB_deletion/README.md) for what the page offers.
+section 3 of [ingest_atlas_GSE147611_greAB_deletion](../ingest_atlas_GSE147611_greAB_deletion/README.md) for what the page offers.
 
 ## Not covered here
 

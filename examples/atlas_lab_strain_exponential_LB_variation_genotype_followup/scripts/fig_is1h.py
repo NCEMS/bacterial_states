@@ -1,5 +1,5 @@
-"""Panel: a set's residual by IS1H state, one point per sample (figures/fig_is1h_<set>.pdf/.png), and the tests of
-IS1H present against absent for every set (figures/stats_is1h.tsv; figlib.two_level), in two scopes:
+"""Panel: a set's residual by IS1H state, one point per sample (atlas/genotype_figures/fig_is1h_<set>.pdf/.png), and the tests of
+IS1H present against absent for every set (atlas/genotype_figures/stats_is1h.tsv; figlib.two_level), in two scopes:
   K-12      all samples of the K-12 lab strains (MG1655, BW25113 lineage, other K-12)
   MG1655    MG1655-like samples only
 q = Benjamini-Hochberg over the 9 sets within a scope and test. Samples with IS1H present but the flhD 5' end and promoter

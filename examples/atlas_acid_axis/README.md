@@ -1,5 +1,10 @@
 # Example: acid against neutral as a dimension of the embedding, its drivers and the genes' responses
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout (everything in `atlas/`, every file named after its
+> step; `MODELS=`, `ATLAS_OUT=` pick another bundle or folder). The numbers are from runs on the model bundle before
+> 2026-12-17 and are replaced when the example is rerun on the current one. The whole-axis drivers
+> (`drivers_whole_*`) are new and not yet described below; the drivers described are the by-study set.
+
 **Question.** Five studies of the atlas have a strain grown or shifted to acid and the same strain at neutral pH. Does
 the embedding hold a direction for acid that carries over from study to study, which genes does the model use to
 place a sample on it (the drivers), and how does the expression of every gene change along it (the responses)?
@@ -65,11 +70,11 @@ bash run.sh compare
 
 The numbers below are from the run of 2026-12-16 with the current model (`outputs/models`).
 
-## 1. The axis (`axes/between`, `overview/`, `compare/`)
+## 1. The axis (`atlas/axis_*`, `atlas/overview_*`)
 
 ```bash
-ecoli_atlas axes --models ../../outputs/models --metadata metadata_acid.tsv --axis acid:acid:neutral,acid \
-    --folds 5 --seeds --out axes/between
+ecoli_atlas axes --models ../../outputs/models --metadata atlas/axis_metadata_acid.tsv --axis acid:acid:neutral,acid \
+    --folds 5 --seeds --out atlas --prefix axis_
 ```
 
 The axis is the plain fit: one direction through all 33 samples, scaled so that the neutral samples have median 0
@@ -102,23 +107,20 @@ DGF-298, the largest that of W3110.
   dimensions themselves have next to no weight. The fitted samples are all exponential cultures, so what the score
   says about stationary cultures is extrapolation.
 
-**The same axis fitted within studies** (`axes/within`, `compare/axis_agreement.tsv`). `axes --within-study
---equal-studies` centres every study on itself before the fit and lets every study count the same, so that nothing
-that differs between the studies can enter. Here it finds the same direction: the cosine of the two directions in the
-embedding is 0.92, their scores correlate at 0.985 over all atlas samples and at 0.99 among the fitted samples once
-each study is centred, and the steps of the studies are alike (1.20, 0.55, 1.11, 0.61 and 1.45 within, in the order
-of the table). The drivers of the two fits had a rank correlation of 0.99 over the expression units, with 97 of the
-top 100 shared, when both were made (2026-12-16). Every study of this example holds the contrast in itself, so
-fitting within studies changes little, and the plain fit is kept: its scores are on one scale for all studies, and
-it scores every atlas sample and any new one.
+**One fit.** Until 2026-12-17 the example also fitted the axis within studies (`axes --within-study --equal-studies`) as a
+check. It found the same direction (cosine of the two directions 0.92, scores correlated at 0.985 over all atlas
+samples, the same pair order in every study; 0.94 and 0.98 on the current model), since every study of this example
+holds the contrast in itself. The check and its `compare` step were taken out; the plain fit is the axis: its scores
+are on one scale for all studies, and it scores every atlas sample and any new one.
 
-**Overview pictures** (`scripts/overview.py`, `overview/`):
+**Overview pictures** (`scripts/overview.py`, `atlas/overview_*`; `overview_acid_by_study.tsv` has every study's step,
+pairs in order and seeds):
 
-- `fig_acid_axis_by_study`: one row per matched pair with the pH of its neutral and acid cultures (`?` where the GEO
+- `overview_fig_acid_axis_by_study`: one row per matched pair with the pH of its neutral and acid cultures (`?` where the GEO
   record gives none), every neutral and acid sample at its score from the fit without its study, the two medians
   joined by an arrow. The scores are on one scale for all studies, so the picture also shows where a pair lies as a
   whole: the neutral samples of GSE291667 are at -0.6, those of GSE219022 at 0.5 and of DGF-298 at 0.4.
-- `fig_acid_score_by_pH` (`acid_score_by_pH.tsv`): every sample at its score and the pH of its culture, coloured by
+- `overview_fig_acid_score_by_pH` (`overview_acid_score_by_pH.tsv`): every sample at its score and the pH of its culture, coloured by
   study; the cultures without a stated pH are drawn at pH 7 as triangles and are in no correlation. Over the 28
   samples with a stated pH the rank correlation of score and pH is -0.69, and within the four studies that state
   both pH values -0.87 as the mean. The axis tells acid from neutral; it does not order the acid cultures by their
@@ -130,11 +132,13 @@ replicates of a pair in different regions although their counts are nearly the s
 DGF-298, Spearman 0.99) and their distance in the embedding is small and differs from seed to seed, which reads as a
 finding where there is none. The scores are the measure.
 
-## 2. The drivers: the genes the model uses (`drivers/`)
+## 2. The drivers: the genes the model uses (`atlas/drivers_by_study_*`, `atlas/drivers_whole_*`)
 
 ```bash
-ecoli_atlas drivers $T --models ../../outputs/models --axis axes/between/axis_acid_summary.json --within-study --by-study \
-    --modules ../../atlas_data/modules/modules.tsv --out drivers
+ecoli_atlas drivers $T --models ../../outputs/models --axis atlas/axis_acid_summary.json --within-study --by-study \
+    --modules ../../atlas_data/modules/modules.tsv --out atlas --prefix drivers_by_study_
+ecoli_atlas drivers $T --models ../../outputs/models --axis atlas/axis_acid_summary.json --contrast neutral:acid \
+    --modules ../../atlas_data/modules/modules.tsv --out atlas --prefix drivers_whole_      # new on 2026-12-17: the whole axis
 ```
 
 The drivers are made within studies (each study from its own mean profile, neutral 0 against acid 1) with every
@@ -167,11 +171,11 @@ module tables give for every row the range over the seed and study draws (`joint
 its size that comes from its largest study (`top_study_share`): with five studies the ranges are wide, the MarR
 regulon's z from 2.4 to 20 and that of the Mlc regulon from 6.1 to 11.7.
 
-## 3. The responses: how the genes change (`responses/`)
+## 3. The responses: how the genes change (`atlas/responses_*`)
 
 ```bash
-ecoli_atlas responses $T --models ../../outputs/models --axis axes/between/axis_acid_summary.json --drivers drivers \
-    --modules ../../atlas_data/modules/modules.tsv --out responses
+ecoli_atlas responses $T --models ../../outputs/models --axis atlas/axis_acid_summary.json --drivers atlas \
+    --drivers-prefix drivers_by_study_ --modules ../../atlas_data/modules/modules.tsv --out atlas --prefix responses_
 ```
 
 The response of a gene is its log2 change from neutral to acid inside each study, and the mean of the five studies,

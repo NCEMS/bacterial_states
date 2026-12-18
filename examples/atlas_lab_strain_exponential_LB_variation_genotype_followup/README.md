@@ -1,5 +1,11 @@
 # Genotypes behind the flagellar on / off split of LB lab-strain cultures
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout (tables in `atlas/genotype_tables/`, figures in `atlas/genotype_figures/`, the sample list `atlas/genotype_samples.tsv`,
+> the reference for breseq in `breseq/reference/`, every file named after its
+> step; `MODELS=`, `ATLAS_OUT=` pick another bundle or folder). The numbers are from runs on the model bundle before
+> 2026-12-17 and are replaced when the example is rerun on the current one. This example
+> keeps two subfolders in `atlas/` instead of a prefix on every file: its scripts share the two folders.
+
 The [atlas_lab_strain_exponential_LB_variation](../atlas_lab_strain_exponential_LB_variation/README.md) example (fig_batch_tracking) shows that
 LB exponential cultures of the lab strains follow the growth rate for most regulons, but the flagellar regulons (FlhDC,
 FliA) are on in some studies and off in others. This example takes the reads of those samples (116 when they were sequenced, 8 of them in studies the parent
@@ -17,7 +23,7 @@ SCR=<big disk> bash run.sh all 6    # full: reads -> breseq -> loci -> tables ->
 The quick path needs the atlas tables (`../../atlas_data/`), the module table (`ecoli_atlas download modules`) and the
 bundle (`MODELS=<bundle>` for another one): `scripts/samples.py` takes each sample's mean log2 expression of the
 ribosomal proteins and of nine RegulonDB regulons from the atlas, `scripts/residuals.py` its residual from the line
-through the study means (`results/residuals.tsv`), and the figure scripts join them with the tracked per-sample states
+through the study means (`atlas/genotype_tables/residuals.tsv`), and the figure scripts join them with the tracked per-sample states
 in `sample_states.tsv`.
 
 The full path rebuilds `sample_states.tsv` from the reads. Steps (`bash run.sh <step> [N]`, N samples at a time):
@@ -38,7 +44,7 @@ environment), bowtie2, R and breseq 0.40 on PATH.
   the alignment to junction candidates at 50 hits per read (default 2000), where that step passed 1 TB.
 - **Clustered calls**: calls with another call within 1 kb in the same sample (mostly where the genes are silent) are
   left out of the genotypes; their number per sample is `n_clustered`.
-- **Mixed libraries** (`scripts/mixed.py`, `results/mixed.tsv`): libraries with the reads of more than one strain are
+- **Mixed libraries** (`scripts/mixed.py`, `atlas/genotype_tables/mixed.tsv`): libraries with the reads of more than one strain are
   dropped from the analysis (kept, with the reason in `excluded`, in `sample_states.tsv`). At every SNP site called in
   any sample, the share of the reads with the new base; a sample's fixed changes (>= 0.95, >= 20 reads) form a panel. A
   library is mixed where >= 50% (and >= 5) of another sample's panel sites are at 0.05-0.95: the reads of two strains
@@ -122,6 +128,6 @@ environment), bowtie2, R and breseq 0.40 on PATH.
   is not a wild-type allele, and a change seen in one sample of a study may be part of the culture or a matter of
   coverage.
 
-`results/` also has the mutation calls (`mutations.tsv`, `genotypes.tsv`), the target genes (flagella, flhDC
+`atlas/genotype_tables/` also has the mutation calls (`mutations.tsv`, `genotypes.tsv`), the target genes (flagella, flhDC
 regulators, cAMP-Crp, stress and growth regulators, lab-stock loci), lineage, loci and the associations of every
 variable mutation with the residuals, over all K-12 samples and within each lineage (full path only).

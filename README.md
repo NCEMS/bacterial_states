@@ -61,19 +61,20 @@ ecoli_atlas compare --embeddings embedded --models outputs/models --out compared
 ## Worked examples
 
 One folder per example under `examples/`, each with a README (the question, the commands and what came out) and a
-`run.sh` that runs it against the model in `outputs/models`. [`examples/README.md`](examples/README.md) is the index.
+`run.sh` that runs it against the model in `outputs/models`. A name starting with `ingest_atlas_` processes reads with
+inGEST first (outputs in `ingest/`), one starting with `atlas_` uses the atlas tables only; atlas outputs go to `atlas/`. [`examples/README.md`](examples/README.md) is the index.
 
 | Example | What it shows | Needs |
 |---|---|---|
-| [`GSE147611_greAB_deletion`](examples/GSE147611_greAB_deletion/README.md) | the smallest one: K-12 W3110 wild type against a greA greB deletion in LB, 3 + 3 samples of about 2 million read pairs, from reads to counts, DESeq2 and the atlas | SRA reads; `run.sh ingest`, then `run.sh atlas` |
-| [`GSE67402_growth_starvation_time_course`](examples/GSE67402_growth_starvation_time_course/README.md) | *E. coli* B REL606 in glucose minimal medium, 3 h to 2 weeks: reads to counts (inGEST) to the embedding, calls and axes, step by step | SRA reads; `run.sh ingest`, then `run.sh atlas` |
-| [`GSE271069_nutrient_stress_time_course`](examples/GSE271069_nutrient_stress_time_course/README.md) | K-12 MG1655, glucose against casamino acids through exponential and stationary phase, from reads to the atlas: a medium the medium call has no class for, and the calls of every seed along each culture | SRA reads; `run.sh ingest`, then `run.sh atlas` |
+| [`ingest_atlas_GSE147611_greAB_deletion`](examples/ingest_atlas_GSE147611_greAB_deletion/README.md) | the smallest one: K-12 W3110 wild type against a greA greB deletion in LB, 3 + 3 samples of about 2 million read pairs, from reads to counts, DESeq2 and the atlas | SRA reads; `run.sh ingest`, then `run.sh atlas` |
+| [`ingest_atlas_GSE67402_growth_starvation_time_course`](examples/ingest_atlas_GSE67402_growth_starvation_time_course/README.md) | *E. coli* B REL606 in glucose minimal medium, 3 h to 2 weeks: reads to counts (inGEST) to the embedding, calls and axes, step by step | SRA reads; `run.sh ingest`, then `run.sh atlas` |
+| [`ingest_atlas_GSE271069_nutrient_stress_time_course`](examples/ingest_atlas_GSE271069_nutrient_stress_time_course/README.md) | K-12 MG1655, glucose against casamino acids through exponential and stationary phase, from reads to the atlas: a medium the medium call has no class for, and the calls of every seed along each culture | SRA reads; `run.sh ingest`, then `run.sh atlas` |
 | [`atlas_model_figures`](examples/atlas_model_figures/README.md) | the training data, TEST performance, head scores and study leakage, and the genes, GO terms and gene modules that move each call | atlas tables |
 | [`atlas_lab_strain_exponential_LB_variation`](examples/atlas_lab_strain_exponential_LB_variation/README.md) | how LB exponential cultures of the lab strains differ between studies, and which differences follow the growth rate | atlas tables |
-| [`atlas_axes`](examples/atlas_axes/README.md) | oxygen, carbon source and temperature, which the model has no call for, as dimensions of the embedding, and their genes | atlas tables |
+| [`atlas_oxygen_axis`](examples/atlas_oxygen_axis/README.md), [`atlas_carbon_source_axis`](examples/atlas_carbon_source_axis/README.md), [`atlas_glycerol_axis`](examples/atlas_glycerol_axis/README.md), [`atlas_temperature_axis`](examples/atlas_temperature_axis/README.md) | oxygen, carbon source and temperature, which the model has no call for, as dimensions of the embedding, and their genes; one example per axis | atlas tables |
 | [`atlas_vs_single_study`](examples/atlas_vs_single_study/README.md) | what the atlas adds to one study's DESeq2 analysis: genes, sample placement and specificity with each study held out | atlas tables, R with DESeq2 |
-| [`GSE128997_uti`](examples/GSE128997_uti/README.md) | infection against urine culture, paired by patient isolate: the calls and the growth-phase and medium dimensions of a study the model never saw | atlas tables |
-| [`GSE224463_rpoS_stress_time_courses`](examples/GSE224463_rpoS_stress_time_courses/README.md) | a study the model never saw: wild type and Δ*rpoS* through stationary-phase entry, cold and high osmolarity; its atlas neighbours, calls over the seeds and growth phase along each time course | the model bundle |
+| [`atlas_GSE128997_uti`](examples/atlas_GSE128997_uti/README.md) | infection against urine culture, paired by patient isolate: the calls and the growth-phase and medium dimensions of a study the model never saw | atlas tables |
+| [`atlas_GSE224463_rpoS_stress_time_courses`](examples/atlas_GSE224463_rpoS_stress_time_courses/README.md) | a study the model never saw: wild type and Δ*rpoS* through stationary-phase entry, cold and high osmolarity; its atlas neighbours, calls over the seeds and growth phase along each time course | the model bundle |
 
 "Atlas tables" are the training-data release in `atlas_data/` and the counting annotation in `resources/annotation/`.
 

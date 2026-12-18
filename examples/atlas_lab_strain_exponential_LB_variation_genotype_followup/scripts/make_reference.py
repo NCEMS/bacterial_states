@@ -1,5 +1,5 @@
-"""reference/: the genome FASTA of the inGEST core bundle renamed NC_000913 (the LOCUS name of the bundle's GenBank
-file, which breseq uses), its bowtie2 index (to place clipped read parts) and reference/loci.fasta with its bowtie2
+"""breseq/reference/: the genome FASTA of the inGEST core bundle renamed NC_000913 (the LOCUS name of the bundle's GenBank
+file, which breseq uses), its bowtie2 index (to place clipped read parts) and breseq/reference/loci.fasta with its bowtie2
 index: the flhDC, crl, oppA and fim regions as contigs named <name>:<offset> (genome position = contig position +
 offset), and the fim region again with the fim switch inverted (fiminv). Needs the core bundle (`ecoli_ingest download
 core`), samtools and bowtie2-build on PATH.
@@ -15,7 +15,7 @@ rc = lambda s: s[::-1].translate(str.maketrans("ACGTN", "TGCAN"))
 
 
 def main():
-    REFERENCE.mkdir(exist_ok=True)
+    REFERENCE.mkdir(parents=True, exist_ok=True)
     for f in (GBK, BUNDLE_FASTA):
         if not f.exists():
             sys.exit(f"{f} missing: download the inGEST core bundle (ecoli_ingest download core)")

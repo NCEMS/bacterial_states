@@ -18,8 +18,8 @@ C. specificity: among the baseline samples of the atlas, |r| of every score with
 The embedding was trained with every training-pool study (for the phase call also with their labels): only TEST and
 projected studies (`split` 3 and 0) are new to it.
 
-    python scripts/compare.py --data ../../atlas_data --models ../../outputs/models --features FEATURES --axes ../atlas_axes/axes
-writes tables/<condition>_{genes,samples,specificity}.tsv and tables/<condition>_summary.txt"""
+    python scripts/compare.py --data ../../atlas_data --models ../../outputs/models --features FEATURES --axes ..
+writes atlas/tables_<condition>_{genes,samples,specificity}.tsv and atlas/tables_<condition>_summary.txt"""
 import argparse
 import sys
 from pathlib import Path
@@ -38,7 +38,7 @@ RIDGE = 0.1                # of the within-study axis, relative to the mean vari
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--data", required=True); ap.add_argument("--models", required=True); ap.add_argument("--features", required=True)
-ap.add_argument("--axes", required=True); ap.add_argument("--deseq", default="deseq"); ap.add_argument("--out", default="tables")
+ap.add_argument("--axes", required=True); ap.add_argument("--deseq", default="atlas"); ap.add_argument("--out", default="atlas")
 ap.add_argument("--threads", default="16"); ap.add_argument("conditions", nargs="*", default=list(cn.CONDITIONS))
 a = ap.parse_args()
 D, MODELS, AXES, OUT = Path(a.data), Path(a.models), Path(a.axes), Path(a.out)
@@ -85,17 +85,17 @@ def run(name: str) -> None:
     value = c["value"].reindex(ids).to_numpy(dtype=float)
     used = np.isfinite(value)
     unit = c["unit"]
-    pairs = pd.read_csv(Path(a.deseq) / name / "pairs.tsv", sep="\t")
+    pairs = pd.read_csv(Path(a.deseq) / f"deseq_{name}" / "pairs.tsv", sep="\t")
     studies = list(dict.fromkeys(pairs.gse))
     study_of = dict(zip(pairs.pair, pairs.gse))
-    out = open(OUT / f"{name}_summary.txt", "w")
+    out = open(OUT / f"tables_{name}_summary.txt", "w")
     def say(*x):
         print(*x, flush=True); print(*x, file=out)
     say(f"===== {c['title']}: {c['low']} -> {c['high']}; {len(pairs)} within-study pairs in {len(studies)} studies; "
         f"{int(used.sum())} atlas samples with a value, {int(c['baseline'].reindex(ids).to_numpy().sum())} of them baseline")
     res = {}
     for p in pairs.itertuples():
-        r = pd.read_csv(Path(a.deseq) / name / f"{p.pair}.deseq.tsv", sep="\t").set_index("feature").reindex(feat)
+        r = pd.read_csv(Path(a.deseq) / f"deseq_{name}" / f"{p.pair}.deseq.tsv", sep="\t").set_index("feature").reindex(feat)
         res[p.pair] = pd.DataFrame({"lfc": r["log2FoldChange"], "per_unit": r["log2FoldChange"] * unit / (p.high - p.low),
                                     "stat": r["stat"], "padj": r["padj"], "base": r["baseMean"]})
     LFC = pd.DataFrame({k: v["per_unit"] for k, v in res.items()}); STAT = pd.DataFrame({k: v["stat"] for k, v in res.items()})
@@ -153,7 +153,7 @@ def run(name: str) -> None:
         for q in pairs.itertuples():
             if q.gse != p.gse:
                 score(LFC[q.pair], "single", q.pair)
-    G = pd.DataFrame(rows); G.to_csv(OUT / f"{name}_genes.tsv", sep="\t", index=False, float_format="%.4f")
+    G = pd.DataFrame(rows); G.to_csv(OUT / f"tables_{name}_genes.tsv", sep="\t", index=False, float_format="%.4f")
     pd.set_option("display.width", 250)
     for col, title in (("r", "correlation with the held-out study's fold changes"),
                        ("direction_on_strong_genes", "share of the held-out study's strong genes with the direction predicted")):
@@ -196,8 +196,8 @@ def run(name: str) -> None:
                 m = base & ~np.isnan(sc) & ~np.isnan(OTHER[k])
                 rec[f"r_{k}"] = float(np.corrcoef(sc[m], OTHER[k][m])[0, 1])
             spec.append(rec)
-    S = pd.DataFrame(rows); S.to_csv(OUT / f"{name}_samples.tsv", sep="\t", index=False, float_format="%.4f")
-    SP = pd.DataFrame(spec); SP.to_csv(OUT / f"{name}_specificity.tsv", sep="\t", index=False, float_format="%.4f")
+    S = pd.DataFrame(rows); S.to_csv(OUT / f"tables_{name}_samples.tsv", sep="\t", index=False, float_format="%.4f")
+    SP = pd.DataFrame(spec); SP.to_csv(OUT / f"tables_{name}_specificity.tsv", sep="\t", index=False, float_format="%.4f")
     cols = [k for k in S.columns if k.startswith("auroc_")]
     per = S.groupby(["arm", "held_out"])[cols].mean()
     say("\nB. samples: AUROC, mean and minimum over the held-out studies (single-study signatures: first the mean over the other studies)")

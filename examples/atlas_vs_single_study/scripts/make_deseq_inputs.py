@@ -1,7 +1,7 @@
-"""deseq/<condition>/: the counts and sample sheet of every within-study pair of a condition (scripts/conditions.py),
+"""atlas/deseq_<condition>/: the counts and sample sheet of every within-study pair of a condition (scripts/conditions.py),
 for a DESeq2 analysis of that study alone, and pairs.tsv.
 
-    python scripts/make_deseq_inputs.py --data ../../atlas_data --models ../../outputs/models --axes ../atlas_axes/axes [CONDITION ...]"""
+    python scripts/make_deseq_inputs.py --data ../../atlas_data --models ../../outputs/models --axes .. [CONDITION ...]   (--axes: the folder of the examples)"""
 import argparse
 import sys
 from pathlib import Path
@@ -13,14 +13,14 @@ import conditions as cn
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--data", required=True); ap.add_argument("--models", required=True); ap.add_argument("--axes", required=True)
-ap.add_argument("--out", default="deseq"); ap.add_argument("conditions", nargs="*", default=list(cn.CONDITIONS))
+ap.add_argument("--out", default="atlas"); ap.add_argument("conditions", nargs="*", default=list(cn.CONDITIONS))
 a = ap.parse_args()
 data, models, axes = Path(a.data), Path(a.models), Path(a.axes)
 m = cn.load_meta(data, models)
 for name in a.conditions:
     c = cn.CONDITIONS[name](m, models, axes)
     pairs = cn.pairs_of(c["value"], m["GSE"])
-    out = Path(a.out) / name
+    out = Path(a.out) / f"deseq_{name}"
     out.mkdir(parents=True, exist_ok=True)
     samples = sorted({s for p in pairs for s in p["low_samples"] + p["high_samples"]})
     C = pd.read_csv(data / "atlas_v2_counts.tsv", sep="\t", usecols=["Feature_ID"] + samples, index_col=0)

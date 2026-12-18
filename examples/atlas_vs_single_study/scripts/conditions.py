@@ -4,7 +4,7 @@ A condition gives every sample a `value` (NaN: not used): 0 / 1 for two classes,
 within-study pairs are the neighbouring values of a study with at least two samples each; `unit` is the step the fold
 changes are given per (1 class step; 10 C). `baseline` marks the samples a score should not vary among (the low
 class; the 37 C references), and `atlas_score` is the atlas's score for the condition, made without the sample's
-study: an axis of ../atlas_axes (ordinal score, out of fold by study), or the phase call (out of fold for the training
+study: an axis of ../atlas_oxygen_axis or ../atlas_temperature_axis (ordinal score, out of fold by study), or the phase call (out of fold for the training
 studies, `cv_predictions.tsv`; the bundle's prediction for TEST and projected studies)."""
 from pathlib import Path
 
@@ -24,20 +24,20 @@ def load_meta(data: Path, models: Path) -> pd.DataFrame:
 
 
 def axis_score(axes: Path, name: str, index) -> pd.Series:
-    path = axes / name / f"axis_{name}_scores.tsv"
+    path = axes / f"atlas_{name}_axis" / "atlas" / f"axis_{name}_scores.tsv"       # ``axes``: the folder of the examples
     if not path.exists():
-        raise SystemExit(f"{path} not found: run ../atlas_axes/run.sh first (its axes are the atlas's scores here)")
+        raise SystemExit(f"{path} not found: run ../atlas_{name}_axis/run.sh axes first (its axis is the atlas's score here)")
     s = pd.read_csv(path, sep="\t", index_col=0, keep_default_na=False)
     return pd.to_numeric(s["ordinal"], errors="coerce").reindex(index)
 
 
 def temperature(m, models, axes):
     """Cultures at their temperature: untreated at 37 C (the baseline), grown at another temperature untreated, or
-    shifted and adapted; no colonies or biofilms (the levels of ../atlas_axes/scripts/temperature_levels.py). Not GSE64021: its 48 C samples
+    shifted and adapted; no colonies or biofilms (the levels of ../atlas_temperature_axis/scripts/temperature_levels.py). Not GSE64021: its 48 C samples
     are cells resuspended in a minimal medium at 48 C, a shock without growth."""
-    path = axes.parent / "metadata_temperature.tsv"
+    path = axes / "atlas_temperature_axis" / "atlas" / "axis_metadata_temperature.tsv"
     if not path.exists():
-        raise SystemExit(f"{path} not found: run ../atlas_axes/run.sh first")
+        raise SystemExit(f"{path} not found: run ../atlas_temperature_axis/run.sh axes first")
     level = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False).set_index("GSM")["temp_level"].reindex(m.index).fillna("")
     t = pd.to_numeric(m["growth_temperature"], errors="coerce")
     value = t.where((level != "") & (m["GSE"] != "GSE64021"))

@@ -1,6 +1,6 @@
-# DESeq2 for every within-study pair of deseq/<condition>/pairs.tsv, high against low, as that study alone would
+# DESeq2 for every within-study pair of atlas/deseq_<condition>/pairs.tsv, high against low, as that study alone would
 # analyse it. Writes <pair>.deseq.tsv (feature, baseMean, log2FoldChange, lfcSE, stat, pvalue, padj).
-#   Rscript scripts/run_deseq.R deseq/<condition> [...]
+#   Rscript scripts/run_deseq.R atlas/deseq_<condition> [...]
 suppressMessages(library(DESeq2))
 for (dir in commandArgs(trailingOnly = TRUE)) {
   pairs <- read.delim(file.path(dir, "pairs.tsv"), stringsAsFactors = FALSE)

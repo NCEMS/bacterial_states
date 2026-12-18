@@ -1,5 +1,5 @@
 """One row per sample with every state found, from the tables of scripts/collect.py and scripts/stratify.py and the
-breseq BAMs: sample_states.tsv in the example folder (tracked; the input of the figures with results/residuals.tsv).
+breseq BAMs: sample_states.tsv in the example folder (tracked; the input of the figures with atlas/genotype_tables/residuals.tsv).
 
 Columns
   gsm, gse, strain, strain_name, excluded       sample labels; `excluded`: why the sample is left out of the analysis

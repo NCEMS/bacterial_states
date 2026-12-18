@@ -1,6 +1,6 @@
 """Shared parts of the figure scripts (scripts/fig_*.py): the sample table, genotype groups and colours, the IS1H
 border, and the tests. Reads sample_states.tsv (the per-sample states; tracked, or rewritten by scripts/collect.py)
-and results/residuals.tsv (scripts/residuals.py, from the atlas).
+and atlas/genotype_tables/residuals.tsv (scripts/residuals.py, from the atlas).
 
 Samples: the LB samples of sample_states.tsv without those left out of the analysis (`excluded`: the studies of
 common.EXCLUDE_STUDIES and the mixed libraries, scripts/mixed.py) and the controls.
@@ -114,7 +114,7 @@ def bh(p):
 
 
 def savefig(fig, name):
-    FIGURES.mkdir(exist_ok=True)
+    FIGURES.mkdir(parents=True, exist_ok=True)
     for ext in ("pdf", "png"):
         fig.savefig(FIGURES / f"{name}.{ext}", dpi=300, bbox_inches="tight")
     print("wrote", f"{FIGURES}/{name}.pdf")
@@ -123,7 +123,7 @@ def savefig(fig, name):
 def style():
     import matplotlib
     matplotlib.use("Agg")
-    FIGURES.mkdir(exist_ok=True)
+    FIGURES.mkdir(parents=True, exist_ok=True)
     import matplotlib.pyplot as plt
     plt.rcParams.update({"font.size": 9, "hatch.color": "#c8c8c8", "hatch.linewidth": 0.5, "axes.spines.top": False, "axes.spines.right": False,
                          "axes.edgecolor": "#6f6f6f", "axes.labelcolor": "#262626", "xtick.color": "#4d4d4d",

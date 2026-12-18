@@ -67,7 +67,7 @@ def sample_table(samples):
     gone = rest[~rest.gse.isin(CONTROLS)]
     unknown = set(gone.gse[~gone.gsm.isin(EXCLUDE_SAMPLES)]) - set(EXCLUDE_STUDIES)
     if unknown:
-        raise SystemExit(f"collect: samples of {sorted(unknown)} are in reads.tsv but not in samples.tsv nor excluded")
+        raise SystemExit(f"collect: samples of {sorted(unknown)} are in reads.tsv but not in genotype_samples.tsv nor excluded")
     if len(gone):
         from ecoli_atlas.figures.pca import STRAINS, OTHER_LAB
         import re

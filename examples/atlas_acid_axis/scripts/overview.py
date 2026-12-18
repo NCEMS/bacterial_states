@@ -1,31 +1,34 @@
 """Overview pictures of the acid axis: where every pair's acid and neutral samples lie on the axis, and the score
 against the pH of the culture. Written to the output directory:
 
-  fig_acid_axis_by_study   one row per matched pair (a strain's acid samples and its own neutral samples, `acid_pair`
+  overview_fig_acid_axis_by_study   one row per matched pair (a strain's acid samples and its own neutral samples, `acid_pair`
                            of scripts/acid_levels.py) with the pH of its neutral and acid cultures: every sample at
                            its score (scored by a fit without its study), the two medians joined by an arrow. The
                            scores are on one scale for all studies (0 and 1: the medians of the neutral and the acid
                            samples), so the picture also shows where a pair lies as a whole.
-  fig_acid_score_by_pH     every sample at its score (x) and the pH of its culture (y), coloured by study; cultures
+  overview_fig_acid_score_by_pH     every sample at its score (x) and the pH of its culture (y), coloured by study; cultures
                            whose pH the GEO record does not give are drawn at pH 7 as triangles
-  acid_score_by_pH.tsv     the samples of the picture: study, pair, level, pH, the score
+  overview_acid_score_by_pH.tsv     the samples of the picture: study, pair, level, pH, the score
+  overview_acid_by_study.tsv        per study: samples, the acid samples' median score minus the neutral samples', the
+                           share of acid-neutral pairs in the right order, and the number of seeds in which the acid
+                           samples are higher
 
-The axis is the one fitted between studies (axes/between), the result of this example.
+The axis is the one `ecoli_atlas axes` fitted over the five studies (axis_acid_* in the same folder).
 
-    python scripts/overview.py AXES_DIR OUT_DIR METADATA_ACID_TSV"""
+    python scripts/overview.py ATLAS_DIR OUT_DIR METADATA_ACID_TSV"""
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-FITS = {"between": "the acid axis"}
+FITS = {"between": "the acid axis"}       # one fit: the axis of the example
 LEVELS = ("neutral", "acid")
 PH_UNSTATED = 7.0       # where a culture without a stated pH is drawn (minimal glucose media, nominally neutral)
 
 
 def read_scores(axes: Path, fit: str) -> pd.DataFrame:
-    s = pd.read_csv(axes / fit / "axis_acid_scores.tsv", sep="\t", index_col=0, keep_default_na=False, dtype={0: str})
+    s = pd.read_csv(axes / "axis_acid_scores.tsv", sep="\t", index_col=0, keep_default_na=False, dtype={0: str})
     s["ordinal"] = pd.to_numeric(s["ordinal"], errors="coerce")
     return s
 
@@ -39,6 +42,24 @@ def sample_table(scores: dict, meta: pd.DataFrame) -> pd.DataFrame:
     for fit in FITS:
         t[fit] = scores[fit]["ordinal"].reindex(t.index)
     return t
+
+
+def by_study(s: pd.DataFrame, axes: Path) -> pd.DataFrame:
+    """Per study: the step from neutral to acid on the axis (medians: the axis is scaled on them), the share of
+    acid-neutral pairs in the right order, and in how many seeds the acid samples are higher (with `axes --seeds`)."""
+    f = axes / "axis_acid_seed_scores.tsv"
+    seeds = pd.read_csv(f, sep="\t", index_col=0, dtype={0: str}) if f.exists() else None
+    rows = []
+    for g, d in s[s["category"] != ""].groupby("gse"):
+        a, n = d.index[d["category"] == "acid"], d.index[d["category"] == "neutral"]
+        row = {"study": g, "n_acid": len(a), "n_neutral": len(n),
+               "acid_minus_neutral": d.loc[a, "ordinal"].median() - d.loc[n, "ordinal"].median(),
+               "pairs_in_order": (d.loc[a, "ordinal"].to_numpy()[:, None] > d.loc[n, "ordinal"].to_numpy()[None, :]).mean()}
+        if seeds is not None:
+            diff = seeds.loc[a].median() - seeds.loc[n].median()
+            row |= {"seeds": len(diff), "seeds_acid_higher": int((diff > 0).sum())}
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("study")
 
 
 def ph_label(d: pd.DataFrame) -> str:
@@ -90,7 +111,7 @@ def fig_axis_by_pair(t: pd.DataFrame, out: Path, formats) -> None:
     fig.suptitle("Acid axis: every matched pair, scored by a fit without its study\n(short bars and arrow: the medians; "
                  "?: pH not given in the record)", fontsize=12)
     fig.tight_layout()
-    savefig(fig, out, "fig_acid_axis_by_study", formats)
+    savefig(fig, out, "overview_fig_acid_axis_by_study", formats)
 
 
 def fig_score_by_ph(t: pd.DataFrame, out: Path, formats) -> dict:
@@ -134,7 +155,7 @@ def fig_score_by_ph(t: pd.DataFrame, out: Path, formats) -> dict:
     axs[-1].legend(handles=handles, fontsize=9, frameon=False, loc="center left", bbox_to_anchor=(1.01, 0.5))
     fig.suptitle("Acid score against the pH of the culture\n(every sample scored by a fit without its study)", fontsize=12)
     fig.tight_layout()
-    savefig(fig, out, "fig_acid_score_by_pH", formats)
+    savefig(fig, out, "overview_fig_acid_score_by_pH", formats)
     return stats
 
 
@@ -146,11 +167,13 @@ if __name__ == "__main__":
     out.mkdir(parents=True, exist_ok=True)
     scores = {fit: read_scores(axes, fit) for fit in FITS}
     t = sample_table(scores, meta)
-    t.rename_axis("sample").to_csv(out / "acid_score_by_pH.tsv", sep="\t", float_format="%.4g")
+    t.rename_axis("sample").to_csv(out / "overview_acid_score_by_pH.tsv", sep="\t", float_format="%.4g")
+    by_study(scores["between"], axes).to_csv(out / "overview_acid_by_study.tsv", sep="\t", float_format="%.3f")
     formats = ("pdf", "png")
     fig_axis_by_pair(t, out, formats)
     stats = fig_score_by_ph(t, out, formats)
     for fit, s in stats.items():
         print(f"{fit}: rank correlation of the score with the stated pH {s['spearman']:.2f} ({s['n']} samples); "
               f"within studies {s['within_study_mean']:.2f} (mean of {s['n_studies']} studies)", file=sys.stderr)
-    print(f"{out}/fig_acid_axis_by_study, fig_acid_score_by_pH (pdf, png); acid_score_by_pH.tsv", file=sys.stderr)
+    print(f"{out}/overview_fig_acid_axis_by_study, overview_fig_acid_score_by_pH (pdf, png); overview_acid_score_by_pH.tsv, "
+          "overview_acid_by_study.tsv", file=sys.stderr)

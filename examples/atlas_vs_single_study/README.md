@@ -1,13 +1,18 @@
 # Example: what the atlas adds to one study's DESeq2 analysis
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout (everything in `atlas/`: `deseq_<condition>/`, `tables_*`, `figures_*`, every file named after its
+> step; `MODELS=`, `ATLAS_OUT=` pick another bundle or folder). The numbers are from runs on the model bundle before
+> 2026-12-17 and are replaced when the example is rerun on the current one.
+
 **Question.** A lab that compares two conditions runs DESeq2 on its own samples. What does the atlas give beyond that:
 do the genes of one study hold in the next, can a sample be placed without a control from the same lab, and does a
 score for one condition also follow others?
 
 ```bash
-bash ../atlas_axes/run.sh                              # once: its axes are the atlas's scores for two of the conditions
-conda activate ecoli_ingest; bash run.sh deseq         # DESeq2 on every study alone -> deseq/
-conda activate ecoli_atlas;  bash run.sh               # the comparison and the figure -> tables/, figures/
+bash ../atlas_temperature_axis/run.sh axes             # once: these two axes are the atlas's scores
+bash ../atlas_oxygen_axis/run.sh axes                  #       for two of the conditions
+conda activate ecoli_ingest; bash run.sh deseq         # DESeq2 on every study alone -> atlas/deseq_<condition>/
+conda activate ecoli_atlas;  bash run.sh               # the comparison and the figure -> atlas/tables_*, atlas/figures_*
 ```
 
 Two steps, because DESeq2 (R) is in the inGEST environment and the model in the ATLAS one.
@@ -31,10 +36,11 @@ Three sources are compared:
   has to beat: it needs no model, only somebody who collects and analyses all the studies.
 - **atlas**: for genes, the model's decoder (the new study's low samples moved along the direction of the embedding
   that the other studies show for the condition); for samples, the atlas's own score for the condition, made without
-  the sample's study (the phase call out of fold, or the axis of [atlas_axes](../atlas_axes/README.md)).
+  the sample's study (the phase call out of fold, or the axis of [atlas_temperature_axis](../atlas_temperature_axis/README.md) or
+  [atlas_oxygen_axis](../atlas_oxygen_axis/README.md)).
 
-Writes `tables/<condition>_{genes,samples,specificity}.tsv`, `tables/<condition>_summary.txt` and
-`figures/fig_atlas_vs_single_study` (a column per condition, a point per held-out study, the line at the mean).
+Writes `atlas/tables_<condition>_{genes,samples,specificity}.tsv`, `atlas/tables_<condition>_summary.txt` and
+`atlas/figures_fig_atlas_vs_single_study` (a column per condition, a point per held-out study, the line at the mean).
 
 | Measure (mean over the held-out studies; run 2026-12-13) | Source | temperature | growth phase | oxygen |
 |---|---|---|---|---|

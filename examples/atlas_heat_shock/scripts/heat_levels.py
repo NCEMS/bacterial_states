@@ -19,7 +19,7 @@ medium (`PAIRS`, read from the GEO records and chosen by hand). Only short expos
                   LB culture 0.0) and lie nearer to the `MOPS-P 0h` samples in the embedding (5.8 to 6.0 atlas SDs
                   against 9.1 for the LB culture), so those two samples, the start of the phosphate series, are the control
   out  cultures grown or adapted at high temperature (GSE132442, GSE140478, GSE213676, GSE227624, and the wild type
-       of GSE195509, 4.5 h at 42 C): growth temperature is the temperature axis of ../atlas_axes
+       of GSE195509, 4.5 h at 42 C): growth temperature is the temperature axis of ../atlas_temperature_axis
        mutant strains: the degP deletion strains of GSE195509 (its only short exposure), the toxin-antitoxin deletion
        strain of GSE141320
        heat-shocked samples without an unheated sample of their own: GSE141320 (wild type at 45 C, its 37 C samples are

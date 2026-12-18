@@ -1,4 +1,4 @@
-"""Panel: one regulon set against the ribosomal proteins, one point per sample (figures/fig_regulon_<set>.pdf/.png).
+"""Panel: one regulon set against the ribosomal proteins, one point per sample (atlas/genotype_figures/fig_regulon_<set>.pdf/.png).
 Fill = genotype group, ring = IS1H state (figlib); dashed line = the line through the study means that the residuals
 are taken from (fig_batch_tracking).
     python scripts/fig_regulon.py --set FlhDC"""

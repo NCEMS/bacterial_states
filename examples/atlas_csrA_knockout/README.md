@@ -1,5 +1,19 @@
 # Example: csrA mutants against their wild type in three studies
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout (everything in `atlas/`, every file named after its
+> step; `MODELS=`, `ATLAS_OUT=` pick another bundle or folder). The numbers are from runs on the model bundle before
+> 2026-12-17 and are replaced when the example is rerun on the current one.
+>
+> **The axis is now the whole fit.** Until 2026-12-17 the csrA axis was fitted within studies (`axes --within-study
+> --equal-studies`), which section 1 still describes. On the current model the plain fit (one direction through the
+> compared samples, every study the same weight, each study scored by the fit of the other two) puts the mutants above
+> their wild type in all three studies (mutant minus wild type 0.77, 0.17 and 2.05 for GSE102381, GSE103415 and
+> GSE107833; every mutant-wild-type pair in order; 8, 8 and 7 of 8 seeds) and agrees with the within-study fit (cosine
+> of the directions 0.89), so `run.sh` uses it. Its scores are on one scale for all samples, and the studies lie at
+> different places on it (the wild type of GSE103415 at 1.1, above the mutants of GSE102381 at 0.2), so a genotype is
+> read against its own study's wild type (`axis_csrA_groups.tsv`: `relative_*`, `own_scale_*`). New steps: the
+> whole-axis drivers (`drivers_whole_*`) and `responses`.
+
 **Question.** Three studies of the atlas compare a *csrA* mutant with its wild type, in different strains and media.
 Do the mutants move the same way in the embedding, which genes move them, what are their nearest atlas samples, and
 is the direction they share specific to CsrA, and which of its genes do the studies have in common?
@@ -23,7 +37,7 @@ conda activate ecoli_atlas
 bash run.sh                  # axis, drivers, shared, neighbors, view; about 10 minutes
 bash run.sh axis             # about 1 minute
 bash run.sh drivers          # loads the atlas counts and attributes over the 8 seeds: 2 minutes on 16 CPUs, 5 GB
-bash run.sh shared           # the shared and the one-study tables of the drivers; reads deseq/ when it is there
+bash run.sh shared           # the shared and the one-study tables of the drivers; reads atlas/deseq_* when it is there
 bash run.sh neighbors        # about 1 minute
 bash run.sh view             # about 5 minutes (two UMAP layouts)
 ```
@@ -31,7 +45,7 @@ bash run.sh view             # about 5 minutes (two UMAP layouts)
 The numbers below are from the run of 2026-12-15 with the current model (`outputs/models`); sections 3 and 4 from
 that of 2026-12-14.
 
-## 1. A csrA dimension of the embedding, fitted within studies (`axes/`)
+## 1. A csrA dimension of the embedding (`atlas/axis_*`)
 
 ```bash
 python3 scripts/csrA_levels.py ../../atlas_data/metadata_v2.tsv samples.csv metadata_csrA.tsv
@@ -86,7 +100,7 @@ test of the axis is the table above, not this scale.
   scale after 2.5 and 5 min), the mutant goes to the same place (1.9), and both are still there at 10 to 15 min (1.9,
   and 1.9 and 1.6): the axis also reads the arrest of transcription, more strongly than it reads *csrA*.
 
-### Is the direction specific to csrA? (`axes/axis_csrA_other_contrasts.tsv`)
+### Is the direction specific to csrA? (`atlas/axis_csrA_other_contrasts.tsv`)
 
 ```bash
 python3 scripts/other_contrasts.py ../../outputs/models ../../atlas_data/metadata_v2.tsv axes samples.csv
@@ -107,10 +121,10 @@ foreign protein (*bla*, phage gene IV) and deletions of *fur*, *dam* and *fumA* 
 0.93 to 0.96) than any *csrA* study. The direction the *csrA* mutants share is one that many perturbations move
 along. The embedding places these mutants consistently, but it does not single out CsrA.
 
-## 2. The genes that move the axis, shared and study by study (`drivers/`)
+## 2. The genes that move the axis, shared and study by study (`atlas/drivers_by_study_*`, `atlas/shared_*`)
 
 ```bash
-ecoli_atlas drivers $T --models ../../outputs/models --axis axes/axis_csrA_summary.json --within-study --by-study \
+ecoli_atlas drivers $T --models ../../outputs/models --axis atlas/axis_csrA_summary.json --within-study --by-study \
     --gsea --modules ../../atlas_data/modules/modules.tsv --out drivers
 python3 scripts/shared_drivers.py drivers deseq
 ```
@@ -160,7 +174,7 @@ study's: the operon does not change in either MG1655 study.
   acid and polysaccharide synthesis, enterobactin synthesis, the response to acidic pH and to antibiotics; among the
   genes lower, de novo IMP synthesis (FDR 0.035).
 
-### The same split in the counts (`deseq/`, `drivers/genes_deseq.tsv`, `drivers_by_deseq.tsv`)
+### The same split in the counts (`atlas/deseq_*`, `atlas/shared_genes_deseq.tsv`, `shared_drivers_by_deseq.tsv`)
 
 ```bash
 python3 scripts/deseq_inputs.py ../../atlas_data/atlas_v2_counts.tsv samples.csv deseq
@@ -201,18 +215,18 @@ in all three. The dimension is a direction of the embedding that the mutants sha
 targets: DESeq2 on a single study finds those directly, and the driver tables say which of the axis's genes the
 studies have in common.
 
-## 3. Nearest atlas samples (`neighbors/`, `atlas/<study>/compared/`)
+## 3. Nearest atlas samples (`atlas/neighbors_*`, `atlas/compare_<study>_*`)
 
 ```bash
 ecoli_atlas neighbors GSE107833 GSE102381 GSE103415 --models ../../outputs/models --metadata ../../atlas_data/metadata_v2.tsv --out neighbors
-ecoli_atlas extract GSE107833 --models ../../outputs/models --seeds --out atlas/GSE107833        # and the other two
-ecoli_atlas compare --embeddings atlas/GSE107833 --models ../../outputs/models --atlas-metadata ../../atlas_data/metadata_v2.tsv \
-    --exclude-study GSE107833 --metadata samples.csv --group-by genotype --out atlas/GSE107833/compared
+ecoli_atlas extract GSE107833 --models ../../outputs/models --seeds --out atlas --prefix extract_GSE107833_        # and the other two
+ecoli_atlas compare --embeddings atlas/extract_GSE107833_embedding.tsv --models ../../outputs/models --atlas-metadata ../../atlas_data/metadata_v2.tsv \
+    --exclude-study GSE107833 --metadata samples.csv --group-by genotype --out atlas --prefix compare_GSE107833_
 ```
 
 Each study is compared with the atlas without itself; the other two *csrA* studies stay in, so a mutant could find
 the mutants of another study. It does not: none of the 15 nearest atlas samples of any wild-type or *csrA* group
-is a mutant of the Csr system (`atlas/<study>/compared/neighbors.tsv`, `group_neighbors.tsv`).
+is a mutant of the Csr system (`atlas/compare_<study>_neighbors.tsv`, `compare_<study>_group_neighbors.tsv`).
 
 | Group | Nearest atlas samples (most frequent) |
 |---|---|
@@ -226,11 +240,11 @@ is a mutant of the Csr system (`atlas/<study>/compared/neighbors.tsv`, `group_ne
 The neighbours follow strain, medium and growth state. Every group of the three studies is called exponential
 (p(stationary) below 0.001) and the calls do not differ between the genotypes (`group_summary.tsv`).
 
-## 4. The atlas with the three studies highlighted (`atlas_view.html`)
+## 4. The atlas with the three studies highlighted (`atlas/view_atlas.html`)
 
 ```bash
 ecoli_atlas view --models ../../outputs/models --metadata ../../atlas_data/metadata_v2.tsv ... \
-    --presets scripts/presets.json --out atlas_view.html
+    --presets scripts/presets.json --out atlas/view_atlas.html
 ```
 
 One self-contained page with an interactive 3-D map of the atlas; open it in a web browser. Its **Example** menu

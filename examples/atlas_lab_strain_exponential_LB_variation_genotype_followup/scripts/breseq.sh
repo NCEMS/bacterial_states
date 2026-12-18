@@ -1,6 +1,6 @@
 #!/bin/bash
 # breseq of one sample's trimmed reads ($SCR/trim/<GSM>/) against NC_000913.3: the GenBank file of the inGEST core
-# bundle (its CONTIG line makes breseq ignore its sequence) and the sequence from reference/NC_000913.fasta (run.sh
+# bundle (its CONTIG line makes breseq ignore its sequence) and the sequence from breseq/reference/NC_000913.fasta (run.sh
 # reference). Output in $SCR/breseq/<GSM>/ (output/,
 # data/reference.bam; the intermediate steps are deleted when the run succeeds and kept when it stops, so a rerun
 # resumes). Settings: consensus mode, targeted (-t: no coverage-distribution fit, which RNA-seq coverage does not
@@ -24,7 +24,7 @@ if [ "$K50" = True ]; then
 fi
 start=$(date +%s)
 breseq -j "$J" -n "$GSM" -o "$W" -r "$EX/../../resources/annotation/GCF_000005845.2_ASM584v2_genomic.gbff" \
-  -r "$EX/reference/NC_000913.fasta" -t --junction-score-cutoff 0 --brief-html-output \
+  -r "$EX/breseq/reference/NC_000913.fasta" -t --junction-score-cutoff 0 --brief-html-output \
   "${EXTRA[@]}" "$SCR"/trim/"$GSM"/*.fq.gz >> "$W/breseq.log" 2>&1 && st=ok || st=FAIL
 echo "$GSM $st $(( $(date +%s) - start ))s" | tee -a "$SCR/breseq/times.txt"
 [ "$st" = ok ] && rm -rf "$W"/0[1-8]_* "$W"/data/*.sam

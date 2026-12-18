@@ -1,5 +1,9 @@
 # Example: variation between LB studies of the laboratory strains
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout (everything in `atlas/`, every file named after its
+> step; `MODELS=`, `ATLAS_OUT=` pick another bundle or folder). The numbers are from runs on the model bundle before
+> 2026-12-17 and are replaced when the example is rerun on the current one.
+
 **Question.** Cultures of the same lab strain, grown "mid-exponential" in LB, untreated, in different labs: how much do
 they differ, in which genes and gene sets, and why? This is the expression itself (log2 normalised counts of the atlas
 tables with the within-gene GC bias taken off, genes a strain lacks left out by the model's calls): no embedding or call
@@ -26,7 +30,7 @@ strains at most a few) are left out of that study. The module table
 (`ecoli_atlas download modules`, `../../atlas_data/modules/modules.tsv`) gives the RegulonDB and KEGG panels; without
 it only the GO terms are tested.
 
-Writes `figures/` (one PDF and PNG per figure, the tables beside them, `figure_metrics.json`).
+Writes `atlas/figures_*` (one PDF and PNG per figure, the tables beside them, `figures_figure_metrics.json`).
 
 | Figure | What came out (run 2026-12-12) |
 |---|---|

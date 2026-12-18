@@ -21,7 +21,8 @@ N=${2:-6}
 GSMS() { cut -f1 reads.tsv | tail -n +2; }
 need() { for t in "$@"; do command -v "$t" >/dev/null || { echo "run.sh: $t not on PATH" >&2; exit 1; }; done; }
 
-samples() { [ -s samples.tsv ] || $PY scripts/samples.py --models "$MODELS"; $PY scripts/residuals.py; }
+export ATLAS_OUT=${ATLAS_OUT:-atlas}     # genotype_samples.tsv, genotype_tables/, genotype_figures/ (scripts/common.py)
+samples() { [ -s "$ATLAS_OUT/genotype_samples.tsv" ] || $PY scripts/samples.py --models "$MODELS"; $PY scripts/residuals.py; }
 figures() {
   samples
   for s in FlhDC FliA; do $PY scripts/fig_regulon.py --set $s; done

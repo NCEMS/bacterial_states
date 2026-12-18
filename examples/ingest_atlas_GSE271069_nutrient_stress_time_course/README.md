@@ -1,7 +1,13 @@
 # Example: nutrient stress time course in two media (GEO GSE271069)
 
+> **Status (2026-12-17).** The folders and file names here follow the new layout: everything inGEST writes is in
+> `ingest/` (its `results/`, the reads in `sra/`, logs), everything the atlas commands write is in `atlas/`, every file
+> named after its step (`INGEST_OUT=`, `ATLAS_OUT=` and `MODELS=` pick other folders or another bundle). The inGEST
+> results do not depend on the model; the atlas numbers are from runs on the model bundle before 2026-12-17 and are
+> replaced when the example is rerun on the current one.
+
 A second worked example from reads, shorter than
-[GSE67402](../GSE67402_growth_starvation_time_course/README.md), which explains each command and
+[GSE67402](../ingest_atlas_GSE67402_growth_starvation_time_course/README.md), which explains each command and
 output file. Here the design has two factors (medium and time point), the strain is the one most of
 the atlas was built from, and the libraries are clean.
 
@@ -15,7 +21,7 @@ the model is not fitted on it. `samples.csv` gives medium, time point, replicate
 (medium_timepoint) and `order` (GLU 1-3, CAS 4-8) per sample.
 
 **Files here.** `config.yaml` and `samples.csv` are tracked. Everything the commands below write
-(`sra/`, `results/`, `checkpoints/`, `atlas/`, logs) stays in this folder and is ignored by git.
+(`ingest/sra/`, `ingest/results/`, `ingest/checkpoints/`, `atlas/`, logs) stays in this folder and is ignored by git.
 
 The numbers below are from the inGEST run of 2026-11-23 (from the reads) and the atlas step of 2026-12-13 with the
 current model (`outputs/models`).
@@ -25,18 +31,18 @@ current model (`outputs/models`).
 ## 1. inGEST
 
 ```bash
-cd examples/GSE271069_nutrient_stress_time_course
+cd examples/ingest_atlas_GSE271069_nutrient_stress_time_course
 conda activate ecoli_ingest
 ecoli_ingest check                 # 16 accessions -> 16 runs, 32 files, 24.83 GB
 ecoli_ingest run --cores 96 --max-downloads 6
 ```
 
 The run took 3 h 36 min on 32 cores of a shared node, downloads and Centrifuge included (Centrifuge is on in this
-`config.yaml` and was the longest step). Every library passed QC (`checkpoints/qc_failures.json` is empty), passed the
-species check (Centrifuge), is reverse-stranded (`results/strandedness.tsv`) and was counted: 12-30 million read pairs
+`config.yaml` and was the longest step). Every library passed QC (`ingest/checkpoints/qc_failures.json` is empty), passed the
+species check (Centrifuge), is reverse-stranded (`ingest/results/strandedness.tsv`) and was counted: 12-30 million read pairs
 on features per library.
 
-**DESeq2** (`results/deseq2/`, padj < 0.05 and at least two-fold):
+**DESeq2** (`ingest/results/deseq2/`, padj < 0.05 and at least two-fold):
 
 | Contrast | Genes | Higher in the second |
 |---|---|---|
@@ -54,16 +60,16 @@ on features per library.
 ```bash
 conda activate ecoli_atlas
 M=../../outputs/models
-ecoli_atlas embed   --ingest-results . --models $M --seeds --out atlas/embedded
-ecoli_atlas compare --embeddings atlas/embedded --models $M --out atlas/compared \
+ecoli_atlas embed   --ingest-results ingest --models $M --seeds --out atlas --prefix embed_
+ecoli_atlas compare --embeddings atlas --models $M --out atlas --prefix compare_ \
     --atlas-metadata ../../atlas_data/metadata_v2.tsv --exclude-study GSE271069 \
     --metadata samples.csv --group-by condition --order-by order
 ecoli_atlas axes --models $M --metadata ../../atlas_data/metadata_v2.tsv \
-    --query atlas/embedded --query-study GSE271069 --exclude-study GSE271069 \
+    --query atlas --query-study GSE271069 --exclude-study GSE271069 \
     --axis phase:growth_phase:lag,early_exponential,mid_exponential,transition,stationary,late_stationary,long_term_stationary \
     --holdout lag --holdout late_stationary --holdout long_term_stationary \
     --axis medium:medium_class:complex,defined_rich,minimal_plus_hydrolysate,defined_minimal \
-    --where treated=false --where standard_rnaseq=true --series samples.csv:replicate:order:medium --series-labels timepoint --seeds --out atlas/axes
+    --where treated=false --where standard_rnaseq=true --series samples.csv:replicate:order:medium --series-labels timepoint --seeds --out atlas --prefix axis_
 ```
 
 `embed` printed no warnings: 4.4-26.7 million reads on CDS features, genomic DNA at most 1.1%, every GC fit present.
@@ -72,7 +78,7 @@ GSE271069` leaves the study's own atlas samples (a TEST study, projected, not fi
 the fit of the two dimensions. `axes` places the samples on the atlas's growth-phase and medium dimensions (mid
 exponential about 0.15 and stationary 1.1; complex 0 and defined minimal 1), one line per replicate along the time
 points (`order` of `samples.csv`, labelled with its `timepoint` column by `--series-labels`), with the figures
-of the [GSE67402 example](../GSE67402_growth_starvation_time_course/README.md): `fig_heads_seed_votes`,
+of the [GSE67402 example](../ingest_atlas_GSE67402_growth_starvation_time_course/README.md): `fig_heads_seed_votes`,
 `fig_heads_series`, `fig_axis_phase_series`, `fig_axis_medium_series` and the two maps `fig_heads_phase_by_medium`
 and `fig_axes_phase_by_medium`.
 
@@ -108,13 +114,13 @@ All 16 are called lab strain by all eight seeds. What the example shows:
   time points, so this is as likely cells that had not yet changed state at S1 as a slow call; the example cannot
   tell which.
 
-**Neighbours** (`atlas/compared/`, with the study's own atlas samples left out): the glucose samples' neighbours are
+**Neighbours** (`atlas/compare_*`, with the study's own atlas samples left out): the glucose samples' neighbours are
 minimal-medium samples throughout, exponential for L and S1 and stationary for S2 (60% of S2's neighbours from
 GSE206047); the casamino-acid samples' neighbours are exponential for P1, P2 and P3 and stationary for S1 and, less
 clearly, S2 (61% of the labelled ones), in minimal media for P1 and in rich media for the others (most from GSE161795
 for P2, GSE111874 for P3, GSE224463 for S1, GSE206047 and GSE225096 for S2). `group_neighbors.tsv` lists them by study, strain, genotype and treatment.
 
-**The samples in the atlas, as a page.** `run.sh atlas` ends by writing `atlas/atlas_view.html` (`run.sh view` writes it
+**The samples in the atlas, as a page.** `run.sh atlas` ends by writing `atlas/view_atlas.html` (`run.sh view` writes it
 alone): one HTML file with a 3-D map of the atlas and the 16 samples of this run in it, coloured by any column of
 `samples.csv` (medium, time point, condition) in the "Your samples" tab. See section 3 of
-[GSE147611_greAB_deletion](../GSE147611_greAB_deletion/README.md) for what the page offers.
+[ingest_atlas_GSE147611_greAB_deletion](../ingest_atlas_GSE147611_greAB_deletion/README.md) for what the page offers.

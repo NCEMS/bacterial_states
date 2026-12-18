@@ -40,7 +40,7 @@ RNA-seq gives few such reads.
                                   (the ON promoter reads out at the fimA end, the OFF one at the fimE end)
   fim_off_left, ... per end; depth_fimA, depth_fimE
   fim_state  ON / OFF (>= 90% of >= 5 reads), mixed, no_info
-    python scripts/loci_states.py --index reference/NC_000913 --gbk reference/NC_000913.3.gbk --out T --junctions J BAM...
+    python scripts/loci_states.py --index breseq/reference/NC_000913 --gbk breseq/reference/NC_000913.3.gbk --out T --junctions J BAM...
 """
 import argparse, collections, os, re, subprocess, tempfile
 import numpy as np

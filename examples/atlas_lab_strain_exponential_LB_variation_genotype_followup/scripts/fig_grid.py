@@ -1,5 +1,5 @@
-"""Panel: genotype grid, one row per study and genotype group (figures/fig_genotype_grid.pdf/.png,
-figures/genotype_grid.tsv); a study with several strains (GSE126081) has one row for each group, labelled with it.
+"""Panel: genotype grid, one row per study and genotype group (atlas/genotype_figures/fig_genotype_grid.pdf/.png,
+atlas/genotype_figures/genotype_grid.tsv); a study with several strains (GSE126081) has one row for each group, labelled with it.
 Columns: the genotype group (colour strip), the derived / ancestral state at IS1H (flhDC upstream), IS1I (crl), IS5U
 (oppA-ychE), glpR and gatC, and the study mean FlhDC residual (bar). Derived states: IS1H, IS1I, IS5U present; the
 glpR and gatC frameshifts of CGSC 7740 (the reference alleles of NC_000913.3). A cell gives the state of the informative samples of the study and group: derived, ancestral, both, or
