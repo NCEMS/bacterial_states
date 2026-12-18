@@ -616,6 +616,10 @@ with the module's weights (`_null_weights`; for unweighted modules the null is t
 `--unweighted-modules` on `drivers` and `responses`. Carbon-source axis, weighted against unweighted: iModulon z correlated at 0.96 (drivers) and 0.99
 (responses), 17 and 19 of the 20 largest shared; FucR/AllR/AraC 17.3 -> 24.1, YgbI 9.8 -> 6.1, Pyruvate-1 5.4 -> 7.6 among the drivers; RegulonDB and KEGG
 unchanged (`work/weighted_modules/`).
+Default call weights 3 / 3 / 3 (user decision 2026-12-18; `config.BLOCK_SCALE`; uncommitted until the user says), from the scan of use weights on
+`models_trial_baseline` (`work/neighbor_weights/scan_models_trial_baseline.tsv`, 8 seeds): kNN phase / medium / lab strain 0.95 / 0.98 / 0.99, lowest seed 0.93,
+calls 0.22 of the squared length (3 / 1.5 / 2.5: 0.95 / 0.88 / 0.98). This sets what a NEW training writes; `outputs/models` is still the bundle trained with
+3 / 1.5 / 2.5 in the fit, and repackaging stays on hold. Every "default 3 / 1.5 / 2.5" above is history.
 Covariate-term ablation (user question 2026-12-18: does the decoder's linear covariate term earn its place?; scratch copy `work/covariate_ablation/code` of
 c19803d, option `hparams.cov_term` = "all" | "none" | names joined by "+", a mask on the covariates inside `models.covariate_term`; the covariates stay in the
 model because the GC-cleaned inputs read gc_slope and gc_curv, which is why `--covariates` cannot switch the term off): `outputs/sweeps/models_covterm_noterm|

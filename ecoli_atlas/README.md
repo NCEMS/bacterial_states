@@ -226,8 +226,10 @@ ecoli_atlas view --models outputs/models --metadata atlas_data/metadata_v2.tsv \
 | `classifier-autoencoder` | blocks 6 / 12 / 4 and residual 24 (46 dimensions) | a comparison model of another design: one classifier per call on its labelled samples, whose last hidden layer is the call's block; then, with the blocks frozen and standardised, an autoencoder of the encoder input with a squared error and the two alignment terms. Its encoder input is the z-scored counts per million of the model's features (linear scale), and it has its own fixed sizes, learning rates and loss weights (`config.CLASSIFIER_AUTOENCODER`). No covariates, count likelihood, replicate penalty, missing-gene calls or GC cleaning: `evaluate` reports no count measures for it and `embed` gives no count products. `embed`, `axes`, `drivers`, `compare`, `neighbors` and `view` read its bundles like any other |
 
 `train --block-scale phase=3,lab_strain=2` sets the weight of a call in distances between samples: a factor on the call's
-standardised block in the embedding (two-stage and one-pass fits; default phase 3, medium 1.5, lab strain 2.5, since one
-column per call among 48 residual columns weighs too little for neighbours to agree on the call). The factors are applied
+standardised block in the embedding (two-stage and one-pass fits; default 3 for each of phase, medium and lab strain, since one
+column per call among 48 residual columns weighs too little for neighbours to agree on the call; with 3 the nearest
+neighbours of other studies share each call in 0.95 or more, and the calls are about a fifth of a sample's squared
+length). The factors are applied
 to the embedding that is written and to nothing else: the fit is the same whatever they are (its alignment terms and the
 decoder take the call blocks at factor 1), no columns are added and the calls do not change. `embedding.tsv` carries
 them, so neighbours, `compare`, `neighbors` and the viewer weigh the call accordingly, while analyses that rescale every

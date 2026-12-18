@@ -43,8 +43,8 @@ def test_the_factor_scales_the_block_and_nothing_else_of_the_calls(atlas_files, 
 
 
 def test_the_option_is_checked():
-    assert HParams().block_scale == {"phase": 3.0, "medium": 1.5, "lab_strain": 2.5}                # the defaults; calls not named keep theirs
-    assert HParams().with_block_scale("phase=4, lab_strain=2").block_scale == {"phase": 4.0, "medium": 1.5, "lab_strain": 2.0}
+    assert HParams().block_scale == {"phase": 3.0, "medium": 3.0, "lab_strain": 3.0}                # the defaults; calls not named keep theirs
+    assert HParams().with_block_scale("phase=4, lab_strain=2").block_scale == {"phase": 4.0, "medium": 3.0, "lab_strain": 2.0}
     old = HParams.from_manifest({"res_dim": 24})                    # a bundle made before the factors and the shared dispersion
     assert old.block_scale == {} and old.dispersion == "gene" and HParams().dispersion == "shared"
     assert old.block_scale_trained and not HParams().block_scale_trained   # earlier bundles: the factors were part of the fit

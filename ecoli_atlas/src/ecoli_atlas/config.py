@@ -87,8 +87,11 @@ PENALTY_TARGETS = ("strand_purity", SHORT_FEATURE_LEVEL)
 PENALTY_WEIGHTS = {"strand_purity": 0.1, SHORT_FEATURE_LEVEL: 0.03}
 # The weight of every call in distances between samples (HParams.block_scale): factors on the calls' standardised blocks.
 # One column per call among 48 residual columns weighs too little for neighbours to agree on the call; with these factors
-# they agree as they did with 24 residual columns (2026-12-17)
-BLOCK_SCALE = {"phase": 3.0, "medium": 1.5, "lab_strain": 2.5}
+# they agree as they did with 24 residual columns (2026-12-17). 3 for every call since 2026-12-18 (user decision; before:
+# medium 1.5, lab strain 2.5): the smallest factors with which the 15 nearest neighbours of other studies share each call
+# in 0.95 or more (phase / medium / lab strain 0.95 / 0.98 / 0.99; with medium at 1.5: 0.88), the calls being a fifth of a
+# sample's squared length; larger factors add 0.01 to 0.02. The factors apply to the written embedding only
+BLOCK_SCALE = {"phase": 3.0, "medium": 3.0, "lab_strain": 3.0}
 # What a bundle made before a hyper-parameter existed was trained with
 LEGACY_HPARAMS = {"dispersion": "gene", "block_scale": {}, "block_scale_trained": True}
 SHORT_MAX_LENGTH, LONG_MIN_LENGTH, SHORT_MIN_MEAN_COUNT = 200, 600, 20.0    # the two feature sets of the short-feature level
