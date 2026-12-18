@@ -556,6 +556,21 @@ source, temperature class, treatment, base medium, strain, perturbed gene, whole
 too large. Training of the two sets: jobs 23126336 (`outputs/sweeps/models_cv_g48_sp4_sm3_sl4`) and 23126337 (`models_cv_g48_sp4_sm4_sl4`), `--hparams
 work/neighbor_weights/<name>.json`, logs `work/neighbor_weights/train_*.log`. The user asked that the session evaluate them when done, then cancel its
 interactive job; nothing is to be adopted without the user (a new shipped bundle = new release asset and checksum).
+RESULT of the weight trial (both jobs completed in 37 min; `work/neighbor_weights/evaluate.sh`, `eval_<bundle>/`, `grid_<bundle>.tsv`; nothing adopted):
+(a) the benchmark on the trained embeddings, kNN phase / medium / lab strain, 8 seeds: shipped 0.89 / 0.83 / 0.90; trained 4 / 3 / 4: 0.91 / 0.92 / 0.97; trained
+4 / 4 / 4: 0.89 / 0.96 / 0.96 (the shipped embeddings merely rescaled: 0.93 / 0.94 / 0.99 and 0.93 / 0.98 / 0.98, so training with the weights gives LESS than
+rescaling); untrained labels unchanged. (b) the package's own `knn_agreement` (8-seed mean): 0.85 / 0.87 / 0.94 -> 0.81 / 0.92 / 0.99 and 0.81 / 0.95 / 0.98: phase
+down by its definition, up a little by the benchmark's. (c) calls, count fit (cv NLL 6.57 / 6.58 / 6.60), phase fold changes (r 0.80 / 0.79 / 0.79) and leakage
+between replicates unchanged. (d) the examples' neighbours: medium agreement is repaired (mean over the groups of GSE224463, GSE271069, GSE147611: earlier model
+0.94, shipped 0.83, 4 / 3 / 4 0.91, 4 / 4 / 4 0.93; GSE224463 wild type in cold 0.73 -> 0.98, high osmolarity 0.61 -> 0.98) and phase agreement 0.95 -> 0.96; the
+casamino-acid cultures of GSE271069, a medium without a class, agree less on medium (CAS_P2 1.00 -> 0.62). (e) COST seen on the selected seed: the axes of the
+small examples order fewer pairs with the retrained bundles (low pH 1.00 -> 0.88 for both, csrA 1.00 -> 0.93, heat shock 0.90 -> 0.85 / 0.77; oxygen 0.97 ->
+0.99 / 0.94, temperature 0.97 -> 0.98 / 0.99, carbon source 1.00); one seed each, not checked over the 8 seeds. `axes` divides every column by its atlas SD, so
+this is the retraining (the weights enter the alignment terms), not the factors themselves. MY RECOMMENDATION, for the user to decide: do not retrain; change
+the factors of the SHIPPED bundle to 4 / 3 / 4 without training (the factor is a multiplier on the call columns made from `hparams.block_scale`: edit the
+manifests' `block_scale` and `embedding_blocks[..].scale` and rewrite `embedding.tsv` of the bundle and of every seed). That gives the larger neighbour gain
+(0.93 / 0.94 / 0.99) and leaves calls, axes, drivers and responses exactly as they are; it still changes the bundle's files, so the release asset and its pinned
+checksum have to be replaced again. Before that, check the 8-seed axis ordering if a retrained bundle is preferred.
 
 Carbon-source examples and low pH (2026-12-17, run on the work node; `work/examples_rerun/carbon.sh`, `work/axis_without_calls/three_carbon_axes.tsv|png`).
 Three axes, each glucose (628 samples, 69 studies) against one source, minimal medium, exponential: glycerol (137 / 8; pairs in order 0.92, 3 paired studies),
