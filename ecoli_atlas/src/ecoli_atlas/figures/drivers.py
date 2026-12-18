@@ -4,21 +4,22 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .plotting import GREY, savefig
+from .plotting import GREY, change_colours, range_bars, savefig
 
 
 UP, DOWN = "#b2182b", "#2166ac"
+CHANGE_LIMIT = 3.0          # log2 fold change at which a bar has the full colour
 
 
 def fig_drivers(table: pd.DataFrame, head: str, low: str, high: str, out_dir, formats, top: int = 25,
                 label: str = "symbol", name: str = "drivers", stem: str | None = None) -> None:
     """The genes whose change moves the score most towards the high class. Left: those that are
-    higher in the high class; right: those that are lower. Bars are the attribution; the number
-    beside a bar is the log2 fold change in the data. With several seeds the bar is the mean. The line
-    is the 2.5% to 97.5% range of the attribution when the seeds and the studies are drawn again
-    together (``joint_lo``, ``joint_hi``), and a bar whose range holds 0 is drawn pale. Without those
-    columns the line is the standard deviation over the seeds and a row that is among the top rows in
-    fewer than three of four seeds is pale."""
+    higher in the high class; right: those that are lower. Bars are the attribution, coloured by the
+    change in the data (red: higher in the high class, blue: lower; the deeper the larger the log2 fold
+    change, full colour at ``CHANGE_LIMIT``); the number beside a bar is that fold change. With several
+    seeds the bar is the mean. The capped line is the 2.5% to 97.5% range of the attribution when the
+    seeds and the studies are drawn again together (``joint_lo``, ``joint_hi``); without those columns
+    it is the standard deviation over the seeds. Whether a range holds 0 is read off the line."""
     import matplotlib.pyplot as plt
     pos = table[table["attribution"] > 0]
     parts = [(pos[pos["direction"] == "up"].head(top), f"higher in {high}", UP),
@@ -36,20 +37,15 @@ def fig_drivers(table: pd.DataFrame, head: str, low: str, high: str, out_dir, fo
         if "feature" in sub.columns:
             names = names.where(names != "", sub["feature"])
         y = np.arange(len(sub))[::-1]
-        if joint:                                                   # pale: the range of the seed and study draws holds 0
-            solid = ~((sub["joint_lo"] <= 0) & (sub["joint_hi"] >= 0)).to_numpy()
-        else:
-            solid = np.ones(len(sub), bool) if "seeds_in_top" not in sub.columns else (sub["seeds_in_top"] >= 0.75 * sub["n_seeds"]).to_numpy()
-        ax.barh(y, sub["attribution"], color=color, height=0.75, alpha=None)
-        for bar, ok in zip(ax.patches[-len(sub):] if len(sub) else [], solid):
-            bar.set_alpha(1.0 if ok else 0.35)
+        colours, mappable = change_colours(sub["log2fc"], CHANGE_LIMIT)
+        ax.barh(y, sub["attribution"], color=colours if len(sub) else color, height=0.75, edgecolor="0.35", linewidth=0.4)
         end = sub["attribution"].to_numpy(dtype=float)
         if joint:
             lo_, hi_ = sub["joint_lo"].to_numpy(dtype=float), sub["joint_hi"].to_numpy(dtype=float)
-            ax.hlines(y, lo_, hi_, color="black", lw=0.8)
+            range_bars(ax, y, lo_, hi_)
             end = np.maximum(end, hi_)
         elif "attribution_sd" in sub.columns:
-            ax.errorbar(sub["attribution"], y, xerr=sub["attribution_sd"], fmt="none", ecolor="black", elinewidth=0.8)
+            ax.errorbar(sub["attribution"], y, xerr=sub["attribution_sd"], fmt="none", ecolor="black", elinewidth=0.8, capsize=2.5)
             end = end + sub["attribution_sd"].to_numpy(dtype=float)
         for yi, a, fc in zip(y, end, sub["log2fc"]):               # the fold change beyond the end of the line
             ax.text(a + 0.01 * xmax, yi, f"{fc:+.1f}", va="center", fontsize=9, color=GREY)
@@ -62,4 +58,7 @@ def fig_drivers(table: pd.DataFrame, head: str, low: str, high: str, out_dir, fo
         ax.set_title(title, fontsize=14)
         ax.set_xlabel(f"attribution to the {head} score ({low} → {high})", fontsize=12)
         ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    bar = fig.colorbar(mappable, ax=list(axes), shrink=0.5, pad=0.02, extend="both")
+    bar.set_label(f"log2 change in the data, {low} → {high}", fontsize=10)
     savefig(fig, out_dir, f"fig_{name}_{stem}" if stem else f"fig_{name}_{head}_{low}_to_{high}", formats)

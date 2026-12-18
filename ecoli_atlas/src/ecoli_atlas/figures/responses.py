@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .plotting import GREY, savefig
+from .plotting import GREY, range_bars, savefig
 
 UP, DOWN = "#b2182b", "#2166ac"
 SOURCE_COLOURS = {"regulondb": "#1b7837", "imodulon": "#762a83", "kegg": "#d95f02"}
@@ -15,7 +15,7 @@ def fig_responses(table: pd.DataFrame, title: str, high: str, out_dir, name: str
                   per: str = "class step") -> None:
     """The rows with the largest response in each direction. Left: higher in ``high``; right: lower. Bar: the
     response (log2 change per ``per`` within studies, mean of the studies); line: its 2.5% to 97.5% range when the
-    studies are drawn again; a bar whose range holds 0 is drawn pale. No row is left out for it."""
+    studies are drawn again, with a cap at both ends. No row is left out for it."""
     import matplotlib.pyplot as plt
     parts = [(table[table["response"] > 0].sort_values("response", ascending=False).head(top), f"higher in {high}", UP),
              (table[table["response"] < 0].sort_values("response").head(top), f"lower in {high}", DOWN)]
@@ -26,10 +26,8 @@ def fig_responses(table: pd.DataFrame, title: str, high: str, out_dir, name: str
         if "feature" in sub.columns:
             names = names.where(names != "", sub["feature"])
         y = np.arange(len(sub))[::-1]
-        bars = ax.barh(y, sub["response"], color=color, height=0.75)
-        ax.hlines(y, sub["response_lo"], sub["response_hi"], color="black", lw=0.8)
-        for bar, lo, hi in zip(bars, sub["response_lo"], sub["response_hi"]):
-            bar.set_alpha(0.35 if lo <= 0 <= hi else 1.0)
+        ax.barh(y, sub["response"], color=color, height=0.75)
+        range_bars(ax, y, sub["response_lo"].to_numpy(dtype=float), sub["response_hi"].to_numpy(dtype=float))
         ax.axvline(0, color=GREY, lw=0.8)
         ax.set_yticks(y)
         ax.set_yticklabels(names, fontsize=11, style="italic")
@@ -38,7 +36,7 @@ def fig_responses(table: pd.DataFrame, title: str, high: str, out_dir, name: str
         ax.set_xlabel(f"log2 change per {per}, within studies", fontsize=12)
         ax.xaxis.set_major_locator(plt.MaxNLocator(6))
         ax.spines[["top", "right"]].set_visible(False)
-    fig.suptitle(f"{title}\nline: 2.5% to 97.5% of the study draws; pale: the line holds 0", fontsize=12)
+    fig.suptitle(f"{title}\nline: 2.5% to 97.5% of the study draws", fontsize=12)
     fig.tight_layout()
     savefig(fig, out_dir, name, formats)
 

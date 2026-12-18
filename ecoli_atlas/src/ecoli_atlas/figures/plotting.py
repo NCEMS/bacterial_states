@@ -70,3 +70,24 @@ def spearman_series(X, y, genes):
     import pandas as pd
     from ..utils import spearman_vec
     return pd.Series(spearman_vec(np.asarray(X, dtype=float), np.asarray(y, dtype=float)), index=list(genes)).fillna(0.0)
+
+
+def change_colours(values, limit: float):
+    """Colours for a change in the data: red for up, blue for down, the deeper the larger the change, full colour at
+    ``limit`` and beyond; a missing value is grey. Returns (colours, the ScalarMappable for a colour bar)."""
+    import numpy as np
+    from matplotlib import colormaps
+    from matplotlib.cm import ScalarMappable
+    from matplotlib.colors import Normalize
+    norm, cmap = Normalize(-limit, limit, clip=True), colormaps["RdBu_r"]
+    v = np.asarray(values, dtype=float)
+    # the middle of the map is nearly white: keep a small change visible by starting a little way out from it
+    shade = np.sign(v) * (0.18 + 0.82 * np.minimum(np.abs(v) / limit, 1.0)) * limit
+    return [GREY if np.isnan(x) else cmap(norm(x)) for x in shade], ScalarMappable(norm=norm, cmap=cmap)
+
+
+def range_bars(ax, y, lo, hi, cap: float = 0.22) -> None:
+    """A range drawn as a line from ``lo`` to ``hi`` at every ``y`` with a short cap at both ends."""
+    ax.hlines(y, lo, hi, color="black", lw=0.8, zorder=4)
+    ax.vlines(lo, y - cap, y + cap, color="black", lw=0.8, zorder=4)
+    ax.vlines(hi, y - cap, y + cap, color="black", lw=0.8, zorder=4)
