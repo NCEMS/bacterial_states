@@ -34,7 +34,7 @@ import numpy as np
 import pandas as pd
 
 MODULES_FILE = "modules.tsv"
-RESULT_COLUMNS = ["term", "source", "namespace", "name", "size", "net", "share_gap", "gross", "coherence", "z_net", "p_net",
+RESULT_COLUMNS = ["term", "source", "namespace", "name", "size", "weighted", "net", "share_gap", "gross", "coherence", "z_net", "p_net",
                   "fdr_net", "seeds_same_sign", "boot_same_sign", "boot_in_top", "joint_lo", "joint_hi", "joint_same_sign",
                   "joint_in_top", "z_lo", "z_hi", "top_study", "top_study_share", "mean_log2fc", "frac_same_dir", "lead_genes"]
 
@@ -78,15 +78,21 @@ def build_module_table(source_dir, features: pd.DataFrame, sources=("precise1k",
     by_locus, by_sym = _feature_maps(features)
     rows, stats = [], defaultdict(lambda: [0, 0, 0])
 
-    def add(source, namespace, term, name, members, category="", negative=()):
+    def add(source, namespace, term, name, members, category="", negative=(), weights=None):
         listed = list(dict.fromkeys(m for m in members if m))
-        genes = list(dict.fromkeys(g for g in (by_locus.get(m) or by_sym.get(m.lower()) for m in listed) if g))
+        symbol = {m: (by_locus.get(m) or by_sym.get(m.lower())) for m in listed}
+        genes = list(dict.fromkeys(g for g in symbol.values() if g))
         neg = list(dict.fromkeys(g for g in (by_locus.get(m) or by_sym.get(m.lower()) for m in negative if m) if g in genes))
+        w = {}
+        for m in listed:                                 # the weight of a gene: that of its first listed member
+            if weights is not None and symbol[m] and symbol[m] not in w:
+                w[symbol[m]] = float(weights[m])
         st = stats[source]
         st[0] += 1; st[1] += len(listed); st[2] += len(genes)
         if genes:
             rows.append({"term": term, "namespace": namespace, "name": name, "category": category, "n_genes": len(genes),
-                         "genes": ",".join(genes), "genes_negative": ",".join(neg)})
+                         "genes": ",".join(genes), "genes_negative": ",".join(neg),
+                         "gene_weights": ",".join(f"{w[g]:.4g}" for g in genes) if w else ""})
 
     if "precise1k" in sources:
         trn = pd.read_csv(src / "precise1k" / "TRN.csv")
@@ -111,7 +117,8 @@ def build_module_table(source_dir, features: pd.DataFrame, sources=("precise1k",
             top = M[im].abs().sort_values(ascending=False).index[: int(tab.loc[im, "imodulon_size"])]
             cat = tab.loc[im, "system_category"]
             add("imodulon", f"imodulon_{str(cat).lower().replace(' ', '_') if isinstance(cat, str) else 'other'}",
-                f"imodulon:{im}", im, [str(b) for b in top], negative=[str(b) for b in top if M.loc[b, im] < 0])
+                f"imodulon:{im}", im, [str(b) for b in top], negative=[str(b) for b in top if M.loc[b, im] < 0],
+                weights={str(b): M.loc[b, im] for b in top})
     if "kegg" in sources:
         kd = src / "kegg"
         category = kegg_categories(kd)
@@ -131,8 +138,9 @@ def build_module_table(source_dir, features: pd.DataFrame, sources=("precise1k",
                 key = p[3:] if kind == "pathway" else p.split("_")[-1]          # eco00010 -> 00010, eco_M00001 -> M00001
                 add("kegg", f"kegg_{kind}", f"kegg:{p}", names.get(p, names.get(p.replace("eco_", ""), p)), gs,
                     category.get(key, ("", ""))[1])
-    # genes_negative: the members of an iModulon with a negative gene weight (they go down when its activity goes up)
-    table = pd.DataFrame(rows, columns=["term", "namespace", "name", "category", "n_genes", "genes", "genes_negative"])
+    # genes_negative: the members of an iModulon with a negative gene weight (they go down when its activity goes up);
+    # gene_weights: the iModulon's weight of every gene of `genes`, in that order (signed; empty for the other sources)
+    table = pd.DataFrame(rows, columns=["term", "namespace", "name", "category", "n_genes", "genes", "genes_negative", "gene_weights"])
     return table, {k: {"modules": v[0], "members_listed": v[1], "members_matched": v[2]} for k, v in stats.items()}
 
 
@@ -172,33 +180,56 @@ def whole_regulons(table: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([pd.DataFrame(rows), table[~directed]], ignore_index=True).reindex(columns=cols).fillna("")
 
 
-def membership(table: pd.DataFrame, symbols, locus_tags, min_size: int = 3, max_size: int = 500) -> tuple[pd.DataFrame, np.ndarray]:
-    """(modules kept, features x modules 0/1 matrix): members matched to the model features by lower-case symbol or
-    locus tag; modules with ``min_size``..``max_size`` model features are kept."""
+def member_weights(genes, weights, idx: dict) -> dict:
+    """{feature row: weight} of one module's members that are model features: the absolute gene weights of the table's
+    ``gene_weights`` (parallel to ``genes``) divided by their mean, so that the weights of a module average 1 and its
+    weighted sums stay on the scale of the unweighted ones; signed with the weight's sign. {} when the row has none."""
+    g = [x.strip().lower() for x in str(genes).split(",")]
+    w = [x for x in str(weights).split(",") if x.strip()]
+    if not w or len(w) != len(g):
+        return {}
+    out = {}
+    for name, value in zip(g, w):
+        if name in idx and idx[name] not in out:
+            out[idx[name]] = float(value)
+    mean = float(np.mean(np.abs(list(out.values())))) if out else 0.0
+    return {i: v / mean for i, v in out.items()} if mean > 0 else {}
+
+
+def membership(table: pd.DataFrame, symbols, locus_tags, min_size: int = 3, max_size: int = 500, weighted: bool = True) -> tuple[pd.DataFrame, np.ndarray]:
+    """(modules kept, features x modules matrix): members matched to the model features by lower-case symbol or locus
+    tag; modules with ``min_size``..``max_size`` model features are kept. A member counts 1, or with ``weighted`` and a
+    ``gene_weights`` column (iModulons) its absolute gene weight over the module's mean (``member_weights``); the kept
+    table says which (``weighted``)."""
     idx = {}
     for i, (s, l) in enumerate(zip(symbols, locus_tags)):
         for key in (str(s).strip().lower(), str(l).strip().lower()):
             if key and key not in idx:
                 idx[key] = i
-    cols, keep = [], []
-    for k, genes in enumerate(table["genes"]):
+    cols, keep, wts = [], [], []
+    gw = table["gene_weights"] if weighted and "gene_weights" in table.columns else pd.Series("", index=table.index)
+    for k, (genes, w) in enumerate(zip(table["genes"], gw)):
         m = sorted({idx[g.strip().lower()] for g in str(genes).split(",") if g.strip().lower() in idx})
         if min_size <= len(m) <= max_size:
-            cols.append(m); keep.append(k)
+            cols.append(m); keep.append(k); wts.append(member_weights(genes, w, idx))
     G = np.zeros((len(symbols), len(cols)), dtype=np.float32)
-    for j, m in enumerate(cols):
-        G[m, j] = 1.0
-    return table.iloc[keep].reset_index(drop=True), G
+    for j, (m, w) in enumerate(zip(cols, wts)):
+        G[m, j] = [abs(w[i]) for i in m] if w else 1.0
+    kept = table.iloc[keep].reset_index(drop=True)
+    kept["weighted"] = [bool(w) for w in wts]
+    return kept, G
 
 
-def signed_membership(table: pd.DataFrame, symbols, locus_tags, min_size: int = 3, max_size: int = 500) -> tuple[pd.DataFrame, np.ndarray]:
+def signed_membership(table: pd.DataFrame, symbols, locus_tags, min_size: int = 3, max_size: int = 500, weighted: bool = True) -> tuple[pd.DataFrame, np.ndarray]:
     """(modules kept, features x modules matrix of +1 / -1 / 0) for values that have a direction, such as the genes'
     change in expression: a member counts +1 when it goes up with the module's activity and -1 when it goes down.
 
       RegulonDB   one set per regulator, ``regulondb:<regulator>``: its activated targets +1, its repressed targets -1
                   (a target listed in both directions is left out)
       iModulons   +1, and -1 for the members with a negative gene weight (the table's ``genes_negative`` column; a
-                  table without it gives +1 for every member)
+                  table without it gives +1 for every member); with ``weighted`` and a ``gene_weights`` column the
+                  member's gene weight over the module's mean absolute weight in place of +1 / -1 (``member_weights``),
+                  so that the score is the change of the genes projected on the iModulon
       other sets  +1 for every member (pathways have no direction)
 
     So the signed sum of the members' changes is positive when the regulator or the iModulon is more active. Modules
@@ -222,22 +253,27 @@ def signed_membership(table: pd.DataFrame, symbols, locus_tags, min_size: int = 
         ns = str(sub["namespace"].iloc[0]).removesuffix("_activated").removesuffix("_repressed")
         sets.append((reg, ns, reg.split(":", 1)[1], plus - minus, minus - plus))
     negative = table["genes_negative"] if "genes_negative" in table.columns else pd.Series("", index=table.index)
-    for t, ns, name, g, neg in zip(terms[~directed], table.loc[~directed, "namespace"], table.loc[~directed, "name"],
-                                   table.loc[~directed, "genes"], negative[~directed]):
+    gw = table["gene_weights"] if weighted and "gene_weights" in table.columns else pd.Series("", index=table.index)
+    sets = [(*x, {}) for x in sets]
+    for t, ns, name, g, neg, w in zip(terms[~directed], table.loc[~directed, "namespace"], table.loc[~directed, "name"],
+                                      table.loc[~directed, "genes"], negative[~directed], gw[~directed]):
         members = rows_of(g)
-        minus = rows_of(neg) & members
-        sets.append((t, ns, name, members - minus, minus))
+        wt = member_weights(g, w, idx)
+        minus = {i for i in members if wt[i] < 0} if wt else rows_of(neg) & members
+        sets.append((t, ns, name, members - minus, minus, wt))
     sets = [x for x in sets if min_size <= len(x[3]) + len(x[4]) <= max_size]
     S = np.zeros((len(symbols), len(sets)), dtype=np.float32)
-    for j, (_, _, _, plus, minus) in enumerate(sets):
-        S[sorted(plus), j] = 1.0
-        S[sorted(minus), j] = -1.0
+    for j, (_, _, _, plus, minus, wt) in enumerate(sets):
+        for i in plus:
+            S[i, j] = abs(wt[i]) if wt else 1.0
+        for i in minus:
+            S[i, j] = -abs(wt[i]) if wt else -1.0
     kept = pd.DataFrame({"term": [x[0] for x in sets], "namespace": [x[1] for x in sets], "name": [x[2] for x in sets],
-                         "n_plus": [len(x[3]) for x in sets], "n_minus": [len(x[4]) for x in sets]})
+                         "n_plus": [len(x[3]) for x in sets], "n_minus": [len(x[4]) for x in sets], "weighted": [bool(x[5]) for x in sets]})
     return kept, S
 
 
-SIGNED_COLUMNS = ["term", "source", "namespace", "name", "size", "n_plus", "n_minus", "response", "response_lo", "response_hi",
+SIGNED_COLUMNS = ["term", "source", "namespace", "name", "size", "weighted", "n_plus", "n_minus", "response", "response_lo", "response_hi",
                   "response_plus", "response_minus", "z", "z_lo", "z_hi", "p", "fdr", "boot_same_sign", "frac_consistent",
                   "top_study", "top_study_share", "lead_genes"]
 
@@ -248,7 +284,9 @@ def score_signed_modules(values: np.ndarray, unit: np.ndarray, modules: pd.DataF
     log2 change within each study; ``S`` from ``signed_membership``).
 
     ``response``: the mean over the members of sign x value (mean over the studies, each once): positive when the
-    activated targets or positive-weight genes go up and the repressed or negative-weight ones go down.
+    activated targets or positive-weight genes go up and the repressed or negative-weight ones go down. For a module
+    with gene weights (``weighted``; iModulons) the members count by their weight (mean absolute weight 1), so that
+    it is the genes' change projected on the iModulon; its random sets carry the same weights.
     ``response_plus`` / ``response_minus``: the plain mean change of the +1 and of the -1 members. ``z`` and the
     two-sided ``p`` compare ``response`` with random sets of the same numbers of +1 and -1 members, drawn as whole
     expression units (``unit``); ``fdr`` is Benjamini-Hochberg within a source. ``response_lo`` / ``response_hi`` /
@@ -267,15 +305,19 @@ def score_signed_modules(values: np.ndarray, unit: np.ndarray, modules: pd.DataF
     uniq, inv = np.unique(unit, return_inverse=True)
     members = [np.where(inv == u)[0] for u in range(len(uniq))]
     rng = np.random.default_rng(seed)
+    # a random order of the units: its first genes take the module's positive weights, the next ones its negative
+    # weights (+1 and -1 without weights), in an order of the weights drawn once per module
+    W = _null_weights(Sd, np.random.default_rng(seed + 1))          # modules x largest module
     nn = np.empty((n_null, K))
-    for d in range(n_null):          # a random order of the units: the first n_plus genes count +1, the next n_minus -1
-        c = np.concatenate([[0.0], np.cumsum(r[np.concatenate([members[u] for u in rng.permutation(len(uniq))])])])
-        nn[d] = (2 * c[n_plus] - c[size]) / np.maximum(size, 1)
+    for d in range(n_null):
+        order = np.concatenate([members[u] for u in rng.permutation(len(uniq))])
+        nn[d] = (W @ r[order[:W.shape[1]]]) / np.maximum(size, 1)
     mu, sd = nn.mean(0), nn.std(0)
     sd = np.where(sd > 0, sd, 1.0)
     out = modules[["term", "namespace", "name"]].copy()
     out.insert(1, "source", out["namespace"].astype(str).str.split("_").str[0])
     out["size"], out["n_plus"], out["n_minus"] = size, n_plus, n_minus
+    out["weighted"] = modules["weighted"].to_numpy() if "weighted" in modules.columns else False
     out["response"] = resp
     with np.errstate(invalid="ignore", divide="ignore"):
         out["response_plus"] = np.where(n_plus > 0, (r @ (Sd > 0)) / np.maximum(n_plus, 1), np.nan)
@@ -291,7 +333,7 @@ def score_signed_modules(values: np.ndarray, unit: np.ndarray, modules: pd.DataF
     out["response_lo"], out["response_hi"] = np.percentile(draws, [2.5, 97.5], axis=0)
     out["z_lo"], out["z_hi"] = (out["response_lo"] - mu) / sd, (out["response_hi"] - mu) / sd
     out["boot_same_sign"] = (np.sign(draws) == np.sign(resp)[None, :]).mean(0)
-    signed = r[:, None] * Sd
+    signed = r[:, None] * np.sign(Sd)
     out["frac_consistent"] = ((np.sign(signed) == np.sign(resp)[None, :]) & (Sd != 0)).sum(0) / np.maximum(size, 1)
     total = np.abs(V).sum(0)
     out["top_study_share"] = np.divide(np.abs(V).max(0), total, out=np.zeros(K), where=total > 0)
@@ -310,6 +352,20 @@ def score_signed_modules(values: np.ndarray, unit: np.ndarray, modules: pd.DataF
 
 # -------------------------------------------------------------------------------------------------------- scoring
 
+def _null_weights(M: np.ndarray, rng) -> np.ndarray:
+    """For the random sets of every module (columns of ``M``: features x modules, 0 for non-members): modules x largest
+    module size, a row holding the module's positive member weights and then its negative ones, each in an order drawn
+    once, zeros after. Applied to the first genes of a random order it gives a random set with the module's weights."""
+    cols = []
+    for k in range(M.shape[1]):
+        v = M[:, k]
+        cols.append(np.concatenate([rng.permutation(v[v > 0]), rng.permutation(v[v < 0])]))
+    W = np.zeros((M.shape[1], max((len(c) for c in cols), default=0)))
+    for k, c in enumerate(cols):
+        W[k, :len(c)] = c
+    return W
+
+
 def _bh(p: np.ndarray) -> np.ndarray:
     p = np.asarray(p, float); n = len(p)
     if not n:
@@ -325,6 +381,9 @@ def score_modules(attr: np.ndarray, unit: np.ndarray, modules: pd.DataFrame, G: 
                   study_names=None) -> pd.DataFrame:
     """Scores of the modules (rows of ``modules``, columns of ``G``) for one contrast.
 
+    A module's ``net`` is the sum of its members' attributions, each times its weight in ``G`` (1, or for an iModulon
+    with gene weights its absolute weight over the module's mean: ``weighted``); the random sets it is compared with
+    carry the same weights.
     ``attr``: seeds x high-class studies x features (the per-study mean attributions of `drivers`); ``unit``: the
     expression unit of every feature (``drivers.expression_units``); ``log2fc``: the data's fold change per feature.
     ``n_joint``: draws of the seeds and the studies together (``drivers.joint_draws``; 0: none) for ``joint_lo`` /
@@ -335,26 +394,28 @@ def score_modules(attr: np.ndarray, unit: np.ndarray, modules: pd.DataFrame, G: 
     A = np.asarray(attr, dtype=np.float64)
     a = A.mean((0, 1))
     per_study = A.mean(0)
+    G = np.asarray(G, dtype=np.float64)
     K = G.shape[1]
-    size = G.sum(0).astype(int)
+    size = (G > 0).sum(0).astype(int)
     net, gross = a @ G, np.abs(a) @ G
-    # null: random orders of the expression units, cumulative sums taken at the module sizes
+    # null: random orders of the expression units; a module's random set is the first genes of the order, as many as it
+    # has members, with the module's weights (in an order drawn once per module)
     uniq, inv = np.unique(unit, return_inverse=True)
     members = [np.where(inv == u)[0] for u in range(len(uniq))]
-    sizes = np.unique(size)
-    col = np.searchsorted(sizes, size)
     rng = np.random.default_rng(seed)
-    nn = np.empty((n_null, len(sizes)))
+    W = _null_weights(G, np.random.default_rng(seed + 1))
+    nn = np.empty((n_null, K))
     for d in range(n_null):
         order = np.concatenate([members[u] for u in rng.permutation(len(uniq))])
-        nn[d] = np.cumsum(a[order])[sizes - 1]
-    mu, sd = nn.mean(0)[col], nn.std(0)[col]
+        nn[d] = W @ a[order[:W.shape[1]]]
+    mu, sd = nn.mean(0), nn.std(0)
     sd = np.where(sd > 0, sd, 1.0)
     z = (net - mu) / sd
-    p = (1 + (np.abs(nn[:, col] - mu) >= np.abs(net - mu)[None, :]).sum(0)) / (n_null + 1)
+    p = (1 + (np.abs(nn - mu) >= np.abs(net - mu)[None, :]).sum(0)) / (n_null + 1)
     out = modules[["term", "namespace", "name"]].copy()
     out.insert(1, "source", out["namespace"].astype(str).str.split("_").str[0])
     out["size"] = size
+    out["weighted"] = modules["weighted"].to_numpy() if "weighted" in modules.columns else False
     out["net"], out["share_gap"], out["gross"] = net, net / (a.sum() if a.sum() else 1.0), gross
     out["coherence"] = np.abs(net) / np.maximum(gross, 1e-12)
     out["z_net"], out["p_net"] = z, p
@@ -399,7 +460,7 @@ def score_modules(attr: np.ndarray, unit: np.ndarray, modules: pd.DataFrame, G: 
     if log2fc is not None:
         f = np.nan_to_num(np.asarray(log2fc, dtype=float))
         out["mean_log2fc"] = (f @ G) / np.maximum(size, 1)
-        out["frac_same_dir"] = ((np.sign(f)[:, None] == np.sign(out["mean_log2fc"].to_numpy())[None, :]) * G).sum(0) / np.maximum(size, 1)
+        out["frac_same_dir"] = ((np.sign(f)[:, None] == np.sign(out["mean_log2fc"].to_numpy())[None, :]) * (G > 0)).sum(0) / np.maximum(size, 1)
     else:
         out["mean_log2fc"] = out["frac_same_dir"] = np.nan
     sym = np.asarray(symbols, dtype=object)

@@ -55,7 +55,39 @@ def test_build_module_table_from_the_sources(tmp_path):
     assert len(back) == len(t) and (tmp_path / "m.tsv").read_text().startswith("# test header")
     kept, G = membership(back, feat["Symbol"], feat["Locus_Tag"], min_size=2, max_size=3)
     assert set(kept["term"]) == {"regulondb:ArcA-", "regulondb:RpoS+", "imodulon:Fur-1", "imodulon:Neg", "kegg:eco00010"}
-    assert G.shape == (len(feat), len(kept)) and G.sum() == sum(kept["genes"].str.count(",") + 1)
+    assert G.shape == (len(feat), len(kept)) and G.sum() == pytest.approx(sum(kept["genes"].str.count(",") + 1))
+    # the iModulons carry their gene weights (signed, in the order of `genes`); the other sources none
+    w = [float(x) for x in rows.loc["imodulon:Neg", "gene_weights"].split(",")]
+    assert len(w) == 2 and w[0] < 0 < w[1] and rows.loc["kegg:eco00010", "gene_weights"] == "" == rows.loc["regulondb:ArcA+", "gene_weights"]
+    k = kept.set_index("term")
+    assert k.loc["imodulon:Neg", "weighted"] and not k.loc["kegg:eco00010", "weighted"]
+    j = list(kept["term"]).index("imodulon:Neg")                                   # absolute weights over their mean: they average 1
+    col = G[:, j][G[:, j] > 0]
+    assert col.mean() == pytest.approx(1.0) and sorted(col / col.sum()) == pytest.approx(sorted(abs(x) / sum(map(abs, w)) for x in w), rel=1e-3)
+    plain = membership(back, feat["Symbol"], feat["Locus_Tag"], min_size=2, max_size=3, weighted=False)
+    assert set(np.unique(plain[1])) == {0.0, 1.0} and not plain[0]["weighted"].any()
+
+
+def test_weights_count_the_members_of_a_module_differently():
+    """A module whose attribution sits on its heavy members scores higher with the gene weights than without, and one
+    whose attribution sits on its light members lower; the random sets carry the same weights, so equal weights change nothing."""
+    rng = np.random.default_rng(2)
+    F = 80
+    attr = rng.normal(0, 0.01, (2, 5, F))
+    attr[:, :, 0:2] += 0.3                                         # the heavy members of `core`
+    attr[:, :, 14:16] += 0.3                                       # the light members of `edge`
+    mods = pd.DataFrame({"term": ["core", "edge"], "namespace": ["imodulon_x"] * 2, "name": ["core", "edge"], "genes": ["", ""], "weighted": [True, True]})
+    G1 = np.zeros((F, 2))
+    G1[0:6, 0] = G1[10:16, 1] = 1
+    Gw = np.zeros((F, 2))
+    Gw[0:6, 0] = Gw[10:16, 1] = np.array([2.5, 2.5, 0.25, 0.25, 0.25, 0.25])
+    sym = [f"g{i}" for i in range(F)]
+    plain = score_modules(attr, np.arange(F), mods, G1, sym, n_null=400, n_joint=0).set_index("term")
+    weighted = score_modules(attr, np.arange(F), mods, Gw, sym, n_null=400, n_joint=0).set_index("term")
+    assert weighted.loc["core", "net"] > 2 * plain.loc["core", "net"] and weighted.loc["edge", "net"] < 0.5 * plain.loc["edge", "net"]
+    assert weighted.loc["core", "z_net"] > weighted.loc["edge", "z_net"] and weighted.loc["core", "size"] == 6 and weighted.loc["core", "weighted"]
+    again = score_modules(attr, np.arange(F), mods, 1.0 * G1, sym, n_null=400, n_joint=0).set_index("term")
+    assert again["z_net"].to_numpy() == pytest.approx(plain["z_net"].to_numpy())
 
 
 def test_score_modules_finds_the_module_that_carries_the_score():

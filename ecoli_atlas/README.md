@@ -1124,6 +1124,16 @@ iModulon, and `response_plus` / `response_minus` the plain mean change of the tw
 compare it with random sets of the same numbers of +1 and -1 members drawn as whole expression units; `z_lo` /
 `z_hi` are the range over the study draws.
 
+**iModulon gene weights.** An iModulon is a weight for every gene, and its member list is the genes whose weight passes its
+cut-off. Where the module table has the weights (`gene_weights`, written by `download modules` since 2026-12-18), `drivers`
+and `responses` count an iModulon's members by them and not all alike: a member's weight is its gene weight divided by
+the mean absolute weight of the members, so that the weights of a module average 1 and the scores stay on the scale of
+the unweighted ones. `drivers` takes the absolute weight (an attribution has no direction of regulation), `responses` the
+signed one, so that its score is the genes' change projected on the iModulon. The random sets a module is compared with
+carry the same weights. The tables mark these modules (`weighted`); RegulonDB and KEGG sets have no weights and are
+scored as before. `--unweighted-modules` counts every member the same again. Within a member list the weights differ by
+about a factor of three (median of the 200 iModulons), up to sixfold in the large ones.
+
 ## On a SLURM cluster
 
 `scripts/slurm_train.sh` trains on one GPU. Name an x86 GPU type in `--gpus`; the environment does

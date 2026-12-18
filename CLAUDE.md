@@ -608,6 +608,32 @@ indep3|adv5|indep3_adv5`): one-pass fit, 4 columns per call, factors 1, the repl
 loss, and (a) `hparams.indep_w` 0.3 or 3: the mean R2 of every call-block column from the residual block within the batch (linear, `within_group_r2`, targets
 detached) or (b) `hparams.adversary_w` 5: an MLP trained alongside (three steps a batch) to read the call columns from the residual, the encoder penalised by its
 R2 floored at 0; `ctrl` has neither. On the test data the linear penalty took that R2 from 0.44 to 0.04; the adversary alone did not move it in 25 epochs.
+Weighted iModulons (user decision 2026-12-18; uncommitted until the user says): `modules.tsv` has `gene_weights` (the signed weights of PRECISE-1K's M matrix,
+in the order of `genes`; `build_module_table`; `atlas_data/modules/modules.tsv` rebuilt from its saved sources, the other columns identical, the file before as
+`modules.before_2026-12-18.tsv`). `modules.member_weights` = weight / mean absolute weight of the matched members (mean 1); `membership` puts the absolute value
+in G (`drivers`), `signed_membership` the signed one in S (`responses`: the change projected on the iModulon); both scoring functions draw their random sets
+with the module's weights (`_null_weights`; for unweighted modules the null is the one of before, to the digit); tables get `weighted`;
+`--unweighted-modules` on `drivers` and `responses`. Carbon-source axis, weighted against unweighted: iModulon z correlated at 0.96 (drivers) and 0.99
+(responses), 17 and 19 of the 20 largest shared; FucR/AllR/AraC 17.3 -> 24.1, YgbI 9.8 -> 6.1, Pyruvate-1 5.4 -> 7.6 among the drivers; RegulonDB and KEGG
+unchanged (`work/weighted_modules/`).
+Covariate-term ablation (user question 2026-12-18: does the decoder's linear covariate term earn its place?; scratch copy `work/covariate_ablation/code` of
+c19803d, option `hparams.cov_term` = "all" | "none" | names joined by "+", a mask on the covariates inside `models.covariate_term`; the covariates stay in the
+model because the GC-cleaned inputs read gc_slope and gc_curv, which is why `--covariates` cannot switch the term off): `outputs/sweeps/models_covterm_noterm|
+gc_only|targets_only` (targets = GC + strand purity + short-feature level), 8 seeds with folds, against `models_trial_baseline` (all 12). Known before: the term
+adds at most 0.15 log2 units to a signature gene's change; on the earlier model the penalty alone left the short-feature level at R2 0.57 over all samples, 0.17
+with the decoder covariates too; the corrected-counts product is built on the term.
+RESULT of the covariate-term ablation (jobs 23174782, 23174784, 23174786; `work/covariate_ablation/evaluate.tsv`, `decoded.tsv`; 8 seeds; nothing changed in
+the package): the term earns its place for what it keeps out of the embedding, not for the counts. Without it GC slope comes into the embedding (within
+replicates -0.01 -> 0.13, all samples -0.01 -> 0.39), strand purity over all samples -0.02 -> 0.17, the short-feature level over all samples 0.43 -> 0.69, the DNA
+estimate 0.21 -> 0.30. Hardly moved by it: count fit out of fold 6.549 -> 6.567, decoded responses (slopes within 0.03), calls (same block encoders), neighbours
+(kNN phase 0.87 -> 0.89), axes (44 C median 0.92 -> 0.81, heat 0.91 -> 0.90). GC columns alone keep GC out but not the other two (strand purity 0.19, short-feature
+level 0.75 over all samples). The three targets alone (GC, strand purity, short-feature level) do as well as all 12 on every leak measured, with the
+short-feature level between studies LOWER (0.43 -> 0.30), at a small cost in the count fit (6.566), heat (0.91 -> 0.87) and csrA (0.94 -> 0.90, seed means). Every
+covariate read out the same way (`work/covariate_ablation/leak_all.py`, `leak_all.tsv`; it reproduces the package's values for GC slope and strand purity):
+the other nine DO matter between studies. With the three targets alone the fragment sizes (R2 over all samples -0.13 to 0.00 with all 12 -> 0.13 to 0.28), the
+read lengths (-0.14 to -0.05 -> 0.22 to 0.25) and the layout (0.16 -> 0.22) come into the embedding, nearly as much as with no term at all (0.18-0.29, 0.21-0.24,
+0.37); the substitution rate stays out everywhere (0.04 at most). Within replicates nothing but GC without the term is predicted in any run (all at or below
+0.02). So the full term of 12 covariates stays: the three-target version is not to be preferred.
 RESULT of the call-independence trial (`work/call_independence_trial/evaluate.tsv`, `probe.tsv` = linear and network probes of the residual with whole studies
 held out, `decoded.tsv`; 8 seeds; against the two-stage `models_trial_baseline`; NOT adopted, the two-stage design with one column per call stays). Only the
 linear penalty at 0.3 does what was asked, and only for a linear readout: phase from the residual AUROC 0.90 -> 0.38 linear but 0.91 -> 0.77 by a network

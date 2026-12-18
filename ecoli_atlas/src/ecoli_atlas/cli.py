@@ -440,10 +440,11 @@ def cmd_drivers(args) -> int:
             mods = read_module_table(args.modules)
             if not args.directed_regulons:       # an attribution has no direction of regulation: a regulator's targets as one set
                 mods = whole_regulons(mods)
-            mod_table, mod_G = membership(mods, f_sym, f_lt, args.module_min, args.module_max)
+            mod_table, mod_G = membership(mods, f_sym, f_lt, args.module_min, args.module_max, weighted=not args.unweighted_modules)
             if not len(mod_table):
                 raise ValueError(f"{args.modules}: no module has {args.module_min}-{args.module_max} genes of the model")
-            _info(f"{len(mod_table)} modules of {args.modules} with {args.module_min}-{args.module_max} model features")
+            _info(f"{len(mod_table)} modules of {args.modules} with {args.module_min}-{args.module_max} model features"
+                  + (f"; {int(mod_table['weighted'].sum())} scored with their gene weights" if mod_table["weighted"].any() else ""))
         n_units = len(np.unique(unit))
         _info(f"{data.fs.n} features in {n_units} expression units ({int((np.bincount(np.unique(unit, return_inverse=True)[1]) > 1).sum())} with more than one gene)")
         out = Path(args.out)
@@ -695,7 +696,7 @@ def cmd_responses(args) -> int:
             if "genes_negative" not in raw.columns:
                 _info(f"note: {args.modules} has no genes_negative column (built before 2026-12-16): every iModulon member counts +1; "
                       "`ecoli_atlas download modules` builds it again with the gene weights' signs")
-            mod_table, S = signed_membership(raw, sym, f_lt, args.module_min, args.module_max)
+            mod_table, S = signed_membership(raw, sym, f_lt, args.module_min, args.module_max, weighted=not args.unweighted_modules)
             if not len(mod_table):
                 raise ValueError(f"{args.modules}: no module has {args.module_min}-{args.module_max} genes of the model")
             mres = score_signed_modules(F, unit, mod_table, S, sym, n_null=args.module_null, n_boot=args.boot, study_names=studies)
@@ -1492,6 +1493,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")
     add_device(sp)
+    sp.add_argument("--unweighted-modules", action="store_true", help="with --modules: count every member of an iModulon the same "
+                    "(default: by its gene weight, where the module table has the weights)")
     sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. drivers_), so "
                     "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_drivers)
@@ -1523,6 +1526,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--unit-r", type=float, default=0.6, help="within-study correlation at which neighbouring genes are joined into a unit")
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")
+    sp.add_argument("--unweighted-modules", action="store_true", help="with --modules: count every member of an iModulon the same "
+                    "(default: by its gene weight, where the module table has the weights)")
     sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. responses_), so "
                     "that several commands can share one folder; a name that already starts with it is kept")
     sp.add_argument("--drivers-prefix", metavar="TEXT", help="with --drivers: the --prefix that `drivers` run was given")

@@ -48,6 +48,12 @@ def test_signed_modules_respect_the_direction_of_their_members():
     assert S[:6, 0].tolist() == [1, 1, 1, -1, -1, -1] and S[9, 0] == 0
     assert S[10:14, 1].tolist() == [1, 1, -1, -1] and S[20:24, 2].tolist() == [1, 1, 1, 1]
     assert signed_membership(table.drop(columns="genes_negative"), sym, [""] * 60)[1][10:14, 1].tolist() == [1, 1, 1, 1]
+    # with gene weights an iModulon's members count by their weight over the mean absolute weight, signed by the weight
+    wt = table.assign(gene_weights=["", "", "0.6,0.2,-0.1,-0.1", "", ""])
+    kw, Sw = signed_membership(wt, sym, [""] * 60)
+    assert Sw[10:14, 1].tolist() == pytest.approx([2.4, 0.8, -0.4, -0.4]) and kw.set_index("term").loc["imodulon:I", "weighted"]
+    assert not kw.set_index("term").loc["kegg:K", "weighted"] and Sw[20:24, 2].tolist() == [1, 1, 1, 1]
+    assert signed_membership(wt, sym, [""] * 60, weighted=False)[1][10:14, 1].tolist() == [1, 1, -1, -1]
     # activated targets up and repressed targets down: the regulator is more active, though the plain mean change is 0
     rng = np.random.default_rng(1)
     F = rng.normal(0, 0.05, (5, 60))
