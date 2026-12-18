@@ -70,9 +70,10 @@ def layout_from_manifest(manifest: dict) -> pd.DataFrame:
 
 
 def read_embedding(path: str | Path) -> pd.DataFrame:
-    """``embedding.tsv`` of a bundle or of `embed` (a directory holding one is accepted)."""
-    p = Path(path)
-    emb = pd.read_csv(p / EMBEDDING_FILE if p.is_dir() else p, sep="\t", index_col=0)
+    """``embedding.tsv`` of a bundle or of `embed` (a directory holding one is accepted, also one written with
+    ``--prefix embed_``)."""
+    from .outputs import embed_output
+    emb = pd.read_csv(embed_output(path)[0] if Path(path).is_dir() else Path(path), sep="\t", index_col=0)
     emb.index = emb.index.astype(str)
     return emb
 

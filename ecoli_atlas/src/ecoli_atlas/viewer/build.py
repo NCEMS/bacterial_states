@@ -125,25 +125,26 @@ def load_overlay(dirs: list[str]) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFr
         d = Path(path)
         name = name or (d.name if d.is_dir() else d.parent.name)
         emb = read_embedding(d)
-        base = d if d.is_dir() else d.parent
-        pred = pd.read_csv(base / "predictions.tsv", sep="\t", index_col=0) if (base / "predictions.tsv").exists() \
+        from ..outputs import embed_output
+        beside = embed_output(d)[1]                      # the other files of the same `embed` output, whatever their prefix
+        pred = pd.read_csv(beside("predictions.tsv"), sep="\t", index_col=0) if beside("predictions.tsv").exists() \
             else pd.DataFrame(index=emb.index)
         pred.index = pred.index.astype(str)
         pred = pred.reindex(emb.index)
         info = pd.DataFrame({"set": name}, index=emb.index)
-        if (base / "samples.tsv").exists():
-            st = pd.read_csv(base / "samples.tsv", sep="\t", index_col=0)
+        if beside("samples.tsv").exists():
+            st = pd.read_csv(beside("samples.tsv"), sep="\t", index_col=0)
             st.index = st.index.astype(str)
             if "n_missing_genes" in st.columns:
                 info["n_missing_genes"] = st["n_missing_genes"].reindex(emb.index)
         cov = None
-        if (base / "covariates.tsv").exists():
-            cov = pd.read_csv(base / "covariates.tsv", sep="\t", index_col=0)
+        if beside("covariates.tsv").exists():
+            cov = pd.read_csv(beside("covariates.tsv"), sep="\t", index_col=0)
             cov.index = cov.index.astype(str)
             cov = cov.reindex(emb.index)
         own = list(emb.index)
         emb.index = [f"{name}:{s}" if len(dirs) > 1 else s for s in emb.index]
-        sets.append({"name": name, "dir": base, "samples": own, "ids": list(emb.index)})
+        sets.append({"name": name, "file": beside, "samples": own, "ids": list(emb.index)})
         pred.index, info.index = emb.index, emb.index
         if cov is not None:
             cov.index = emb.index
@@ -597,7 +598,7 @@ def build_payload(models: str | Path, metadata: str | Path | None = None, studie
                                                 else [None if _missing(v) else str(v) for v in series])
         seeds_n, seeds_called = {}, {}
         for s in overlay_sets:                       # `embed --seeds`: the calls of every seed of the bundle
-            f = s["dir"] / "predictions_seeds.tsv"
+            f = s["file"]("predictions_seeds.tsv")
             if f.exists():
                 t = pd.read_csv(f, sep="\t", index_col=0)
                 t.index = t.index.astype(str)
@@ -633,7 +634,7 @@ def build_payload(models: str | Path, metadata: str | Path | None = None, studie
         if overlay_sets:
             files = _per_set(overlay_counts, overlay_sets, "--overlay-counts")
             own = [(s["ids"], s["samples"], read_counts(files[s["name"]]) if s["name"] in files else None,
-                    s["dir"] / "missing_genes.tsv") for s in overlay_sets]
+                    s["file"]("missing_genes.tsv")) for s in overlay_sets]
             if not files:
                 log("no counts of your samples (--overlay-counts): they get no regulon values")
         payload["regulons"] = build_regulons(modules, count_table, FeatureSet.from_dict(manifest["features"]), ref_log, ids,

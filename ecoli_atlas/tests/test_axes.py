@@ -173,6 +173,19 @@ def test_cli_scores_new_samples(tmp_path):
     assert (new["role"] == "query").all() and (new["gse"] == "NEW").all() and new["ordinal"].notna().all()
     assert {"fig_axis_letter_series.png", "fig_axes_letter_by_copy.png", "fig_heads_series.png",
             "fig_heads_phase_by_medium.png"} <= {p.name for p in out.iterdir()}
+    # one folder for several commands: the query read from files written with --prefix embed_, the axes written with --prefix axis_
+    shared = tmp_path / "atlas"
+    shared.mkdir()
+    for f in (tmp_path / "embedded").iterdir():
+        (shared / f"embed_{f.name}").write_bytes(f.read_bytes())
+    both = list(args)
+    both[both.index("--out") + 1], both[both.index("--query") + 1] = str(shared), str(shared)
+    assert main(both + ["--prefix", "axis_"]) == 0
+    names = {p.name for p in shared.iterdir()}
+    assert {"axis_letter_scores.tsv", "axis_fig_axis_letter_series.png", "axis_fig_heads_series.png", "embed_embedding.tsv"} <= names
+    assert all(n.startswith(("axis_", "embed_")) for n in names)
+    assert pd.read_csv(shared / "axis_letter_scores.tsv", sep="\t", index_col=0).loc[list(q.index), "ordinal"].to_numpy() == pytest.approx(
+        new["ordinal"].to_numpy())
     for x_axis in ("categorical", "linear", "log"):                 # every x axis of the series figures
         assert main(args + ["--series-x", x_axis, "--out", str(tmp_path / f"x_{x_axis}")]) == 0
         assert (tmp_path / f"x_{x_axis}" / "fig_axis_letter_series.png").exists()

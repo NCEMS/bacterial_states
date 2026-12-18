@@ -654,11 +654,14 @@ def cmd_responses(args) -> int:
         dd = Path(args.drivers) if args.drivers else None
         stem = None
         if dd:        # the tables of `drivers` for the same axis or head: within studies, or its contrast of the end classes
-            stem = next((n for n in (f"{label}_within_study", f"{label}_{low}_to_{high}") if (dd / f"drivers_{n}.tsv").exists()), None)
+            from .outputs import prefixed_name
+            dfile = lambda name: dd / prefixed_name(args.drivers_prefix or "", name)      # as `drivers --prefix` named them
+            stem = next((n for n in (f"{label}_within_study", f"{label}_{low}_to_{high}") if dfile(f"drivers_{n}.tsv").exists()), None)
             if stem is None:
-                raise ValueError(f"--drivers {dd}: no drivers_{label}_within_study.tsv or drivers_{label}_{low}_to_{high}.tsv")
-            genes = with_attribution(genes, pd.read_csv(dd / f"drivers_{stem}.tsv", sep="\t"), "feature")
-            units = with_attribution(units, pd.read_csv(dd / f"units_{stem}.tsv", sep="\t"), "unit_id")
+                raise ValueError(f"--drivers {dd}: no {dfile(f'drivers_{label}_within_study.tsv').name} or "
+                                 f"{dfile(f'drivers_{label}_{low}_to_{high}.tsv').name}")
+            genes = with_attribution(genes, pd.read_csv(dfile(f"drivers_{stem}.tsv"), sep="\t"), "feature")
+            units = with_attribution(units, pd.read_csv(dfile(f"units_{stem}.tsv"), sep="\t"), "unit_id")
         genes.to_csv(out / f"responses_{label}.tsv", sep="\t", index=False, float_format="%.5g")
         units.to_csv(out / f"response_units_{label}.tsv", sep="\t", index=False, float_format="%.5g")
         head_title = f"Responses along {label}, {low} → {high}"
@@ -678,7 +681,7 @@ def cmd_responses(args) -> int:
         if dd:
             both = genes.dropna(subset=["attribution"])
             g_ok = ok.reindex(both.index)
-            summary["drivers"] = str(dd / f"drivers_{stem}.tsv")
+            summary["drivers"] = str(dfile(f"drivers_{stem}.tsv"))
             summary["responding_genes_by_reading"] = {f"{d}_{r}": int((g_ok & (both["direction"] == d) & (both["reading"] == r)).sum())
                                                       for d in ("up", "down") for r in ("towards", "against")}
             summary["rank_correlation_of_absolute_response_and_absolute_attribution"] = float(
@@ -696,8 +699,8 @@ def cmd_responses(args) -> int:
             if not len(mod_table):
                 raise ValueError(f"{args.modules}: no module has {args.module_min}-{args.module_max} genes of the model")
             mres = score_signed_modules(F, unit, mod_table, S, sym, n_null=args.module_null, n_boot=args.boot, study_names=studies)
-            if dd and (dd / f"modules_{stem}.tsv").exists():
-                dm = pd.read_csv(dd / f"modules_{stem}.tsv", sep="\t").drop_duplicates("term").set_index("term")
+            if dd and dfile(f"modules_{stem}.tsv").exists():
+                dm = pd.read_csv(dfile(f"modules_{stem}.tsv"), sep="\t").drop_duplicates("term").set_index("term")
                 mres = mres.join(dm[["z_net", "fdr_net"]].rename(columns={"fdr_net": "attribution_fdr"}), on="term")
                 fig_module_response_vs_attribution(mres, f"Response and attribution of every module, {label} ({low} → {high})", high, low,
                                                    out, f"fig_response_vs_attribution_modules_{label}", formats)
@@ -836,8 +839,8 @@ def cmd_compare(args) -> int:
             raise SystemExit(f"error: {e}")
         _info(f"left {n0 - len(atlas.embedding)} atlas samples of {', '.join(args.exclude_study)} out of the neighbours")
     query = read_embedding(args.embeddings)
-    emb_dir = Path(args.embeddings) if Path(args.embeddings).is_dir() else Path(args.embeddings).parent
-    pred_path = Path(args.predictions) if args.predictions else emb_dir / "predictions.tsv"
+    from .outputs import embed_output
+    pred_path = Path(args.predictions) if args.predictions else embed_output(args.embeddings)[1]("predictions.tsv")
     preds = calls_frame(pd.read_csv(pred_path, sep="\t", index_col=0)) if pred_path.exists() else None
     metadata = read_sample_table(args.metadata) if args.metadata else None
     group_by = None
@@ -1131,8 +1134,8 @@ def cmd_axes(args) -> int:
     query_heads = None
     atlas_ids = list(emb.index)
     if args.query:                               # new samples (`embed` output): only scored, never fitted
-        qpath = Path(args.query)
-        qpath = qpath / "embedding.tsv" if qpath.is_dir() else qpath
+        from .outputs import embed_output
+        qpath, qfile = embed_output(args.query)      # the embedding file and the other files of that `embed` output
         try:
             q = pd.read_csv(qpath, sep="\t", index_col=0)
         except FileNotFoundError as e:
@@ -1146,8 +1149,8 @@ def cmd_axes(args) -> int:
                                                   else f"{len(clash)} sample names are also atlas samples ({clash[:5]})"))
             return 1
         query_ids = list(q.index)
-        if (qpath.parent / "predictions.tsv").exists():       # the head calls of `embed`, drawn along with the axes
-            query_heads = pd.read_csv(qpath.parent / "predictions.tsv", sep="\t", index_col=0)
+        if qfile("predictions.tsv").exists():       # the head calls of `embed`, drawn along with the axes
+            query_heads = pd.read_csv(qfile("predictions.tsv"), sep="\t", index_col=0)
             query_heads.index = query_heads.index.astype(str)
         emb = pd.concat([emb, q[list(emb.columns)]])
         splits = pd.concat([splits, pd.DataFrame({"gse": args.query_study, "split": 3}, index=q.index)])
@@ -1170,12 +1173,11 @@ def cmd_axes(args) -> int:
         if not dirs:
             _info(f"error: --seeds: {args.models} has no seed_<n> bundles (a bundle trained with one seed)")
             return 1
-        qdir = (Path(args.query) if Path(args.query).is_dir() else Path(args.query).parent) if query_ids else None
         for d in dirs:
             e, _, _ = load_embedding(d, args.blocks)
             e = e.reindex(atlas_ids)
             if query_ids:
-                qp = qdir / SEEDS_DIR / d.name / "embedding.tsv"
+                qp = qfile(SEEDS_DIR) / d.name / "embedding.tsv"
                 if not qp.exists():
                     _info(f"error: --seeds: no {qp}; embed the --query samples with `embed --seeds`")
                     return 1
@@ -1189,7 +1191,7 @@ def cmd_axes(args) -> int:
         if query_ids:                            # each seed's calls of the query samples, for fig_heads_series
             seed_heads = {}
             for d in dirs:
-                f = qdir / SEEDS_DIR / d.name / "predictions.tsv"
+                f = qfile(SEEDS_DIR) / d.name / "predictions.tsv"
                 if f.exists():
                     seed_heads[d.name] = pd.read_csv(f, sep="\t", index_col=0)
                     seed_heads[d.name].index = seed_heads[d.name].index.astype(str)
@@ -1490,6 +1492,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")
     add_device(sp)
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. drivers_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_drivers)
 
     sp = sub.add_parser("responses", help="how the genes' expression changes along an axis or between the classes of a head, "
@@ -1519,6 +1523,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--unit-r", type=float, default=0.6, help="within-study correlation at which neighbouring genes are joined into a unit")
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. responses_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
+    sp.add_argument("--drivers-prefix", metavar="TEXT", help="with --drivers: the --prefix that `drivers` run was given")
     sp.set_defaults(func=cmd_responses)
 
     sp = sub.add_parser("embed", help="embed new samples with a trained bundle",
@@ -1556,6 +1563,8 @@ def build_parser() -> argparse.ArgumentParser:
                     "default: the table for the inGEST counting annotation shipped with the package")
     sp.add_argument("--out", required=True)
     add_device(sp)
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. embed_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_embed)
 
     sp = sub.add_parser("compare", help="new samples against the atlas: nearest atlas samples, their labels, novelty, optional UMAP")
@@ -1579,6 +1588,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--color-by", help="metadata column that colours the new samples in the UMAP (default: the groups)")
     sp.add_argument("--plots", action="store_true", help="write the figures even without --group-by")
     sp.add_argument("--formats", default="pdf,png", help="comma-separated figure formats (default pdf,png)")
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. compare_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_compare)
 
     sp = sub.add_parser("neighbors", help="nearest atlas neighbours of whole GEO studies already in the atlas")
@@ -1594,6 +1605,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--umap", action="store_true", help="also fit a UMAP of the whole atlas and plot the query studies")
     sp.add_argument("--seed", type=int, default=77)
     sp.add_argument("--allow-missing", action="store_true", help="continue when some GSEs are not in the atlas")
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. neighbors_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_neighbors)
 
     sp = sub.add_parser("view", help="write an interactive 3-D map of the atlas (one HTML file, opens in a web browser)")
@@ -1641,6 +1654,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--models", required=True, help="model bundle")
     sp.add_argument("--seeds", action="store_true", help="also every seed_<n> model of the bundle: seeds/ and predictions_seeds.tsv")
     sp.add_argument("--out", required=True)
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. extract_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_extract)
 
     sp = sub.add_parser("axes", help="place the samples on ordered axes of the embedding (growth phase, medium, ...)")
@@ -1697,6 +1712,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--seed", type=int, default=0)
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. axis_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_axes)
 
     sp = sub.add_parser("figures", help="figures of the training data (split_balance, corpus_composition) and, with --models, "
@@ -1725,6 +1742,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--threads", type=int, help="torch CPU threads")
     add_gsea(sp)
     add_device(sp)
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. figures_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_figures)
 
     sp = sub.add_parser("casestudy", help="case studies on the embedding: uti, oxygen, glu-cas")
@@ -1742,6 +1761,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--threads", type=int, help="torch CPU threads")
     add_gsea(sp)
     add_device(sp)
+    sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. casestudy_), so "
+                    "that several commands can share one folder; a name that already starts with it is kept")
     sp.set_defaults(func=cmd_casestudy)
     return p
 
@@ -1750,6 +1771,19 @@ def main(argv: list | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     setup_logging(args.verbose)
+    if getattr(args, "prefix", None):            # the files go to --out under prefixed names (outputs.run_prefixed)
+        from .outputs import run_prefixed
+        out = args.out
+
+        def run(work):
+            args.out = str(work)
+            return args.func(args)
+        try:
+            rc, names = run_prefixed(out, args.prefix, run)
+        except ValueError as err:
+            raise SystemExit(str(err)) from None
+        _info(f"{len(names)} files and folders in {out} under the prefix {args.prefix}")
+        return rc
     return args.func(args)
 
 

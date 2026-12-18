@@ -625,7 +625,7 @@ k-th neighbour within the same distance of every atlas sample to the samples of 
 `--blocks phase,residual` restricts the distances to those blocks; `--metric` is cosine (default) or
 euclidean. Without `--metadata` / `--group-by` / `--plots` only the tables are written.
 `--exclude-study GSE` (repeatable) leaves that study's atlas samples out of every table: when the new samples come from
-a study the atlas holds already (a TEST study recounted, as in `examples/GSE147611_greAB_deletion`), their own atlas
+a study the atlas holds already (a TEST study recounted, as in `examples/ingest_atlas_GSE147611_greAB_deletion`), their own atlas
 copies would otherwise be their nearest neighbours.
 
 ### `extract`: atlas studies as new samples
@@ -639,7 +639,7 @@ writes those of the named studies in the layout of `embed` (`embedding.tsv`, `pr
 each sample's study and split, `extract.json`; with `--seeds` also `seeds/seed_<n>/` and `predictions_seeds.tsv`), so
 `axes --query`, `compare` and the call figures can be used on a study the atlas holds. Give the study to their
 `--exclude-study`, or its own atlas rows are its nearest neighbours (`axes` refuses query samples that are also atlas
-samples). Example: `examples/GSE224463_rpoS_stress_time_courses`.
+samples). Example: `examples/atlas_GSE224463_rpoS_stress_time_courses`.
 
 ### `neighbors`: studies of the atlas against the rest of it
 
@@ -818,7 +818,7 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
   `--equal-studies` as well, every study counts the same in the fit whatever the size of its contrast and its number
   of samples (its centred samples are divided by the typical distance of its category means from its centre, and every
   category of every study has the same total weight). `drivers --axis` reads both options from the summary and refits
-  the axis the same way on every seed (`examples/csrA_knockout`).
+  the axis the same way on every seed (`examples/atlas_csrA_knockout`).
 - A category can group several values of the column: `label=value1+value2`, e.g.
   `--axis carbon:carbon_source:sugar=glucose+other_sugar,non_sugar=glycerol+organic_acid`. The score table then
   keeps each sample's own value (`value`) and the summary has the median of every value (`value_medians`), so the
@@ -853,8 +853,8 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
   call is also drawn as one stacked bar per sample (`fig_heads_seed_votes`).
 
 Axes for conditions the model has no call for (oxygen, sugar against non-sugar carbon sources and glycerol, the last two in
-defined minimal media) and their drivers are the example `examples/atlas_axes/` (`bash examples/atlas_axes/run.sh` in the
-`ecoli_atlas` environment; `MODELS=<bundle>` for another bundle; one folder per axis under `axes/` and `drivers/`).
+defined minimal media) and their drivers are the examples `examples/atlas_oxygen_axis/`, `atlas_carbon_source_axis/` and `atlas_glycerol_axis/` (`bash run.sh` in
+each, in the `ecoli_atlas` environment; `MODELS=<bundle>` for another bundle; everything in the example's `atlas/` folder).
 
 Output per axis: `axis_<name>_scores.tsv` (category, role, both scores per sample),
 `axis_<name>_summary.json` (rank correlation; share of within-study sample pairs in the order of
@@ -954,7 +954,7 @@ ecoli_atlas drivers $T --models outputs/models --axis work/axes_oxygen/axis_oxyg
 **Within studies** (`--within-study`). A contrast compares two classes that are largely different studies, so its
 path crosses every difference between those studies (medium, strain, protocol) besides the condition, and with few
 studies per class the list is mostly those differences (temperature: copper, cysteine and phosphate operons on top,
-warm and cool sides unrelated, `examples/atlas_axes`). `--within-study` instead starts each study's samples from that
+warm and cool sides unrelated, `examples/atlas_temperature_axis`). `--within-study` instead starts each study's samples from that
 study's own mean profile and regresses a gene's attribution on the samples' position within the study: the rank of
 their class (for `--axis`: of their category, held-out ones included), or a numeric metadata column given with
 `--within-x` (`growth_temperature`: attribution per degree). Only what changes with the condition inside a study
@@ -977,7 +977,7 @@ its own step, so that the studies count the same in `attribution`, and adds to t
 the same sign, with that sign, else 0: a row is as strong as its weakest study) with `shared_rank`, `top_study` and
 `top_study_share` (the study with the largest value and its part of the total: 1 when one study has it alone) and
 `studies_same_change` (studies whose log2 change has the sign of the mean). For a contrast held by a few studies, e.g. a
-mutant against its wild type in three of them (`examples/csrA_knockout`).
+mutant against its wild type in three of them (`examples/atlas_csrA_knockout`).
 
 **GO terms** (`--gsea`): two tests, one for the genes higher in the high class (`direction` up) and one for those
 lower in it (down), each ranking its genes by their signed attribution (seed mean) against the GO sets (see
@@ -1057,6 +1057,28 @@ Members are mapped to the counting annotation by locus tag (b-number), else by s
 annotation under `resources/`). EcoCyc is not fetched (it needs a licence): an EcoCyc export, or any list of gene sets,
 can be given as a table with the same columns (`term`, `namespace`, `name`, `genes` as comma-separated symbols or locus
 tags; the part of `namespace` before its first `_` is the source). The same table works as `--gene-sets` for `--gsea`.
+
+### One folder for several commands (`--prefix`)
+
+`axes`, `drivers`, `responses`, `embed`, `extract`, `compare`, `neighbors`, `figures` and `casestudy` take `--prefix TEXT`:
+every file (and folder) the command writes goes to `--out` under a name that starts with TEXT, so that the steps of one
+analysis can share a folder, each file named after its step. A name that already starts with TEXT is kept
+(`axis_acid_scores.tsv` under `axis_`); one that starts with its first word has that word replaced by TEXT
+(`drivers_axis_acid_within_study.tsv` under `drivers_by_study_` is `drivers_by_study_axis_acid_within_study.tsv`); any other
+name gets TEXT in front (`fig_units_...png` becomes `drivers_by_study_fig_units_...png`). Without `--prefix` nothing changes.
+
+```bash
+ecoli_atlas axes      --models outputs/models --metadata levels.tsv --axis acid:acid:neutral,acid --out atlas --prefix axis_
+ecoli_atlas drivers   $T --models outputs/models --axis atlas/axis_acid_summary.json --within-study --by-study --out atlas --prefix drivers_by_study_
+ecoli_atlas responses $T --models outputs/models --axis atlas/axis_acid_summary.json --drivers atlas --drivers-prefix drivers_by_study_ \
+    --out atlas --prefix responses_
+```
+
+The commands that read another command's folder find the prefixed files: `responses --drivers DIR --drivers-prefix TEXT`
+(the prefix that `drivers` run was given); `axes --query`, `compare --embeddings` and `view --embeddings` take the folder of
+an `embed` output written with `--prefix embed_`, or the embedding file itself under any prefix
+(`atlas/extract_GSE1_embedding.tsv`: the calls and seeds beside it carry the same one). The examples use this
+(`examples/README.md`).
 
 ### `responses`: how the genes change along an axis
 

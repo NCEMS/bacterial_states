@@ -90,3 +90,15 @@ def test_responses_command(trained, train_args, atlas_files, tmp_path):
         assert (out / f"{name}.png").stat().st_size > 3000
     summary = json.loads((out / "responses_phase.json").read_text())
     assert summary["high"] == "stationary" and len(summary["studies"]) >= 2 and "responding_genes_by_reading" in summary
+    # one folder for several commands: the drivers' tables under their prefix, the responses under theirs
+    from ecoli_atlas.outputs import prefixed_name
+    shared = tmp_path / "atlas"
+    shared.mkdir()
+    for f in drv.iterdir():
+        f.rename(shared / prefixed_name("drivers_by_study_", f.name))
+    assert main(["responses", *base, "--out", str(shared), "--prefix", "responses_", "--drivers", str(shared),
+                 "--drivers-prefix", "drivers_by_study_", "--boot", "50"]) == 0
+    again = pd.read_csv(shared / "responses_phase.tsv", sep="\t")
+    assert again["attribution"].to_numpy() == pytest.approx(genes["attribution"].to_numpy(), nan_ok=True)
+    assert (shared / "responses_response_units_phase.tsv").exists() and (shared / "responses_fig_response_vs_attribution_phase.png").exists()
+    assert all(p.name.startswith(("responses_", "drivers_by_study_")) for p in shared.iterdir())
