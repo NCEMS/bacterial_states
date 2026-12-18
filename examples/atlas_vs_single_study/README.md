@@ -9,8 +9,8 @@ do the genes of one study hold in the next, can a sample be placed without a con
 score for one condition also follow others?
 
 ```bash
-bash ../atlas_temperature_axis/run.sh axes             # once: these two axes are the atlas's scores
-bash ../atlas_oxygen_axis/run.sh axes                  #       for two of the conditions
+bash ../temperature_axis/run.sh axes             # once: these two axes are the atlas's scores
+bash ../oxygen_axis/run.sh axes                  #       for two of the conditions
 conda activate ecoli_ingest; bash run.sh deseq         # DESeq2 on every study alone -> atlas/deseq_<condition>/
 conda activate ecoli_atlas;  bash run.sh               # the comparison and the figure -> atlas/tables_*, atlas/figures_*
 ```
@@ -36,8 +36,8 @@ Three sources are compared:
   has to beat: it needs no model, only somebody who collects and analyses all the studies.
 - **atlas**: for genes, the model's decoder (the new study's low samples moved along the direction of the embedding
   that the other studies show for the condition); for samples, the atlas's own score for the condition, made without
-  the sample's study (the phase call out of fold, or the axis of [atlas_temperature_axis](../atlas_temperature_axis/README.md) or
-  [atlas_oxygen_axis](../atlas_oxygen_axis/README.md)).
+  the sample's study (the phase call out of fold, or the axis of [temperature_axis](../temperature_axis/README.md) or
+  [oxygen_axis](../oxygen_axis/README.md)).
 
 Writes `atlas/tables_<condition>_{genes,samples,specificity}.tsv`, `atlas/tables_<condition>_summary.txt` and
 `atlas/figures_fig_atlas_vs_single_study` (a column per condition, a point per held-out study, the line at the mean).

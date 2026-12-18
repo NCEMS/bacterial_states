@@ -32,7 +32,7 @@ This works on Linux and on macOS, both Apple Silicon and Intel (macOS 12 or late
 same commands. bioconda builds vg and Centrifuge for Linux only, so `environment.yaml` also lists
 the [barricklab channel](https://github.com/barricklab/conda), which has macOS builds of the same
 versions (vg 1.63.1 and Centrifuge 1.0.4.2); on Linux both still come from bioconda. The
-[GSE271069 example](../examples/ingest_atlas_GSE271069_nutrient_stress_time_course/README.md) was run on both
+[GSE271069 example](../examples/GSE271069_nutrient_stress_time_course/README.md) was run on both
 platforms. If mamba reports that `vg=1.63.1` does not exist on a Mac, clear its cached channel
 index (`mamba clean --index-cache`) and try again.
 
@@ -90,7 +90,7 @@ resources/
 ├── annotation/GCF_000005845.2_ASM584v2_counting_v2.rfam_merge_report.tsv  # fate of every Rfam hit
 ├── annotation/GCF_000005845.2_ASM584v2_genomic.fna           # NC_000913.3; GC bias in the QC record
 ├── annotation/GCF_000005845.2_ASM584v2_genomic.gbff          # NCBI GenBank of NC_000913.3 (not used by the workflow;
-│                                                             #   breseq in examples/atlas_lab_strain_exponential_LB_variation_genotype_followup)
+│                                                             #   breseq in examples/lab_strain_exponential_LB_variation_genotype_followup)
 ├── centrifuge/p_compressed+h+v.{1,2,3}.cf                    # not needed with centrifuge: false
 └── container/ecoli_ingest.sif                                # optional (install path B)
 ```

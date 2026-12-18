@@ -524,6 +524,60 @@ request). (7) STILL TO DO: rerun every example on the new bundle (SLURM for driv
 (each README carries a status note saying its numbers are of the earlier bundle); `work/three_way/run_model.sh` still uses the old names and layout.
 Run on the new model so far, on the work node: the axis steps of oxygen, acid and csrA, csrA neighbours, and `run.sh atlas` of GSE147611.
 
+Example folders renamed again (2026-12-17, user decision, after the `atlas/` and `ingest/` folders made the prefixes redundant): NO `atlas_` / `ingest_atlas_`
+prefix. Current names: `oxygen_axis`, `carbon_source_glycerol`, `carbon_source_organic_acid`, `carbon_source_other_sugar` (each against glucose; they replace
+`carbon_source_axis` and `glycerol_axis`, user decision: other sugars lay halfway along the sugar / non-sugar axis, 0.43, though fitted as sugar), `temperature_axis`, `low_pH_growth` (was `acid_axis`), `heat_shock_treatment` (was `heat_shock`), `csrA_knockouts` (plural),
+`model_figures`, `lab_strain_exponential_LB_variation`, `lab_strain_exponential_LB_variation_genotype_followup`, `atlas_vs_single_study` (kept: "atlas" is its
+subject, not a prefix), `GSE128997_uti`, `GSE224463_rpoS_stress_time_courses`, `GSE147611_greAB_deletion`, `GSE271069_nutrient_stress_time_course`,
+`GSE67402_growth_starvation_time_course`. Every older example name in this file refers to these.
+
+Driver figures (user decision 2026-12-17, replacing the pale bars of 2026-12-16): in `fig_drivers_*`, `fig_units_*` and the drivers' `fig_modules_*` a bar is
+coloured by the change in the data on a shaded scale (`figures/plotting.change_colours`: red up, blue down, full colour at 3 log2 for genes and units and at 2
+for a module's `mean_log2fc`), no bar is pale, and the ranges have caps (`plotting.range_bars`); the responses figures keep red / blue by sign, with caps. Why:
+a positive attribution with a negative change (the glycolate, propionate and acetate modules "towards glucose") read as if reversed; it is not (the fall of
+those genes moves the score towards glucose).
+
+`carbon_source` example, FINAL form of 2026-12-17 (user decisions in this order; it supersedes the three-axes note below): one axis, the quality of the
+carbon source, acetate + pyruvate = 0 and glucose = 1 (`carbon_quality` of `scripts/carbon_levels.py`; compounds read from the evidence quotes by keyword,
+`scripts/carbon_common.py`), fitted on exponential cultures of WILD-TYPE / REFERENCE strains in defined minimal medium (15 poor in 7 studies, 183 glucose in 55;
+every pair in order in the 5 paired studies), every other carbon source only scored (`run.sh overview`: glucose 6-phosphate 1.03, GlcNAc 0.90, gluconate 0.83,
+sorbitol 0.72, fructose 0.69, xylose 0.66, glycerol 0.50, fumarate 0.28, glucarate 0.26, succinate 0.21, pyruvate 0.18, ribose 0.12, acetate 0.10, galactose
+0.01), `run.sh colinearity` (each compound against its own study's glucose cultures, embedding cosine and expression correlation, pairs of different studies
+only, heat maps ordered by clustering), drivers (glc, gcl, glxR, allB, prp, xyl, rbs operons low and the ribosomal operon high towards glucose) and responses
+(Crp z -12.9). Why wild type only: "untreated" does not exclude mutants; GSE156143 has a crp cyaA strain and GSE64848 delta-crp strains among their glucose
+cultures, which made the three paired glycerol contrasts disagree (cosines 0.30 / 0.18 / -0.54; wild type only 0.54), and 86 of 137 glycerol samples are one
+engineered-strain study. Tried and dropped: sugar against non-sugar, glucose against any other source, a separate glycerol axis (14 wild-type glycerol
+cultures; poor sources score as high on it), four acids as the low end (same axis: cosine 0.99), galactose in the low end (user: awkward).
+Neighbours and the call weights (same day): on the examples the new model's neighbours are not clearly better (phase mixed; medium agreement worse in several
+groups of GSE224463 and GSE271069; csrA mutants find no csrA mutant of another study with either model). Scan without training
+(`work/neighbor_weights/bench.py`, `grid.tsv`: call columns of the saved embeddings rescaled, 8 seeds, 46 weight sets, 11 label sets): kNN phase / medium / lab
+strain 0.89 / 0.83 / 0.90 at the shipped 3 / 1.5 / 2.5; 0.93 / 0.94 / 0.99 at 4 / 3 / 4; 0.93 / 0.98 / 0.98 at 4 / 4 / 4; the untrained labels (oxygen, carbon
+source, temperature class, treatment, base medium, strain, perturbed gene, whole condition) hardly move over the grid, so the scan cannot say when a weight is
+too large. Training of the two sets: jobs 23126336 (`outputs/sweeps/models_cv_g48_sp4_sm3_sl4`) and 23126337 (`models_cv_g48_sp4_sm4_sl4`), `--hparams
+work/neighbor_weights/<name>.json`, logs `work/neighbor_weights/train_*.log`. The user asked that the session evaluate them when done, then cancel its
+interactive job; nothing is to be adopted without the user (a new shipped bundle = new release asset and checksum).
+
+Carbon-source examples and low pH (2026-12-17, run on the work node; `work/examples_rerun/carbon.sh`, `work/axis_without_calls/three_carbon_axes.tsv|png`).
+Three axes, each glucose (628 samples, 69 studies) against one source, minimal medium, exponential: glycerol (137 / 8; pairs in order 0.92, 3 paired studies),
+organic acid (59 / 10; 1.00, 7), other sugar (63 / 10; 0.87, 8). Drivers: glycerol = the glp operons; organic acid = sdh, glc, gar, prp, lsr; other sugar =
+xyl, ara, mgl, lac, gal. The three scores are not three dimensions: among minimal exponential cultures one direction holds 75% of their variance (all three
+rise off glucose; Crp is the top module of each), a second 16% (glycerol against the rest), the third 8%. The organic-acid and other-sugar axes are nearly one
+(r 0.74), and organic-acid cultures score higher on the other-sugar axis (1.12) than the other sugars do (0.68); only glycerol is specific (86% of glycerol
+samples highest on their own axis; organic acid 22%, other sugar 76%). READMEs of the three still to write. `low_pH_growth`: GSE219022 (a 30 min shift) is out
+of the pairs (user decision); four studies, four folds, every pair in order in 8 / 8 seeds, steps 0.65 / 0.58 / 1.09 / 1.57; the shift study, only scored,
+still steps +0.46 with all pairs in order; cosine with the five-study direction 0.92. Its README still describes five studies.
+
+Rerun and growth state in the axes (2026-12-17, on the work node; `work/examples_rerun/rerun.sh`, `status.tsv`: all 23 steps ok on the new model; READMEs of
+the four split axis examples have the new numbers, the other READMEs still the earlier bundle's with their status note). Axes and drivers keep the phase and
+medium components (the whole embedding, no `--blocks`); the fits put 0.91-1.00 of their squared weight on the residual block. Among baseline samples the score
+follows the calls little for oxygen / carbon / glycerol (|r| up to 0.09 with phase or medium) but the temperature score follows P(stationary) at r -0.35 among
+the 37 C samples (earlier model -0.12). The residual block alone predicts the phase label at AUROC 0.93 (medium 0.83), and wider call blocks do not change that
+(0.82-0.93 for 4 to 16 phase columns, one seed each): width cannot take growth state out of the residual. Projection test (`work/axis_without_calls/run.py`,
+`summary.tsv`, 8 seeds): with 5 phase and 5 medium directions projected out of the residual block (phase no longer predictable from it) the axes hold (pairs in
+order temperature 0.98 -> 0.98 with the held-out 15 C / 44 C medians unchanged, acid 1.00, heat 0.91 -> 0.90, glycerol 0.94 -> 0.91, oxygen 0.96 -> 0.92, carbon
+0.88 -> 0.85), so they are not read from the phase or medium directions; but the temperature score still follows P(stationary) among the 37 C samples (-0.29 ->
+-0.26), so that association is not carried by the directions that separate the labelled phases. Not adopted, nothing in the package.
+
 Future items named by the user on 2026-12-17 (not started): (a) the number of columns of each call block chosen separately (phase, medium, lab strain),
 once the replicate penalty on the blocks is settled (`hparams.block_penalty`, trial of that day: the penalty of the residual block in the fit of every block
 encoder, weight x the targets' factors; sweeps `outputs/sweeps/models_g48_b<columns>_p<block penalty>[_f03]`); (b) training on data resampled so that the

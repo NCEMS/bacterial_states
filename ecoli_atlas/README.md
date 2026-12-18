@@ -193,7 +193,7 @@ ecoli_atlas train $T --out work/one_model --splits atlas_data/atlas_v2_splits.cs
 
 # a new study split only (splits.csv), then the figures of the data
 ecoli_atlas train $T --out work/new_split --split-only
-ecoli_atlas figures --metadata atlas_data/metadata_v2.tsv --splits outputs/models --out examples/atlas_model_figures/figures
+ecoli_atlas figures --metadata atlas_data/metadata_v2.tsv --splits outputs/models --out examples/model_figures/figures
 
 # evaluate a bundle again; embed new samples
 ecoli_atlas evaluate $T --models outputs/models --out work/evaluation
@@ -625,7 +625,7 @@ k-th neighbour within the same distance of every atlas sample to the samples of 
 `--blocks phase,residual` restricts the distances to those blocks; `--metric` is cosine (default) or
 euclidean. Without `--metadata` / `--group-by` / `--plots` only the tables are written.
 `--exclude-study GSE` (repeatable) leaves that study's atlas samples out of every table: when the new samples come from
-a study the atlas holds already (a TEST study recounted, as in `examples/ingest_atlas_GSE147611_greAB_deletion`), their own atlas
+a study the atlas holds already (a TEST study recounted, as in `examples/GSE147611_greAB_deletion`), their own atlas
 copies would otherwise be their nearest neighbours.
 
 ### `extract`: atlas studies as new samples
@@ -639,7 +639,7 @@ writes those of the named studies in the layout of `embed` (`embedding.tsv`, `pr
 each sample's study and split, `extract.json`; with `--seeds` also `seeds/seed_<n>/` and `predictions_seeds.tsv`), so
 `axes --query`, `compare` and the call figures can be used on a study the atlas holds. Give the study to their
 `--exclude-study`, or its own atlas rows are its nearest neighbours (`axes` refuses query samples that are also atlas
-samples). Example: `examples/atlas_GSE224463_rpoS_stress_time_courses`.
+samples). Example: `examples/GSE224463_rpoS_stress_time_courses`.
 
 ### `neighbors`: studies of the atlas against the rest of it
 
@@ -737,7 +737,7 @@ source, genotype class, stress family and strain group of the samples in the spl
 With `--models` and the three tables, also the model figures (`--only` selects by the names below):
 
 ```bash
-ecoli_atlas figures $T --models outputs/models --out examples/atlas_model_figures/figures [--only NAMES] [--strict]
+ecoli_atlas figures $T --models outputs/models --out examples/model_figures/figures [--only NAMES] [--strict]
 ```
 
 | Name | Files | What it shows |
@@ -818,7 +818,7 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
   `--equal-studies` as well, every study counts the same in the fit whatever the size of its contrast and its number
   of samples (its centred samples are divided by the typical distance of its category means from its centre, and every
   category of every study has the same total weight). `drivers --axis` reads both options from the summary and refits
-  the axis the same way on every seed (`examples/atlas_csrA_knockout`).
+  the axis the same way on every seed (`examples/csrA_knockouts`).
 - A category can group several values of the column: `label=value1+value2`, e.g.
   `--axis carbon:carbon_source:sugar=glucose+other_sugar,non_sugar=glycerol+organic_acid`. The score table then
   keeps each sample's own value (`value`) and the summary has the median of every value (`value_medians`), so the
@@ -852,9 +852,10 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
   figures. `--query` samples must then be embedded with `embed --seeds`; with `--series` the share of seeds making each
   call is also drawn as one stacked bar per sample (`fig_heads_seed_votes`).
 
-Axes for conditions the model has no call for (oxygen, sugar against non-sugar carbon sources and glycerol, the last two in
-defined minimal media) and their drivers are the examples `examples/atlas_oxygen_axis/`, `atlas_carbon_source_axis/` and `atlas_glycerol_axis/` (`bash run.sh` in
-each, in the `ecoli_atlas` environment; `MODELS=<bundle>` for another bundle; everything in the example's `atlas/` folder).
+Axes for conditions the model has no call for and their drivers are the examples `examples/oxygen_axis/`,
+`examples/temperature_axis/` and `examples/carbon_source/` (the quality of the carbon source, from acetate and pyruvate to
+glucose in defined minimal medium); `bash run.sh` in each, in the `ecoli_atlas` environment (`MODELS=<bundle>` for another
+bundle; everything in the example's `atlas/` folder).
 
 Output per axis: `axis_<name>_scores.tsv` (category, role, both scores per sample),
 `axis_<name>_summary.json` (rank correlation; share of within-study sample pairs in the order of
@@ -871,7 +872,7 @@ the high class.
 
 ```bash
 ecoli_atlas drivers $T --models outputs/sweeps/models_ordinal --out work/drivers_ordinal   # all seeds of the sweep
-ecoli_atlas drivers $T --models outputs/models --head medium --gsea --out examples/atlas_model_figures/drivers/medium
+ecoli_atlas drivers $T --models outputs/models --head medium --gsea --out examples/model_figures/drivers/medium
 ```
 
 - **Method:** integrated gradients of the head's score (`phase_logit` for the phase head) along the
@@ -903,7 +904,8 @@ ecoli_atlas drivers $T --models outputs/models --head medium --gsea --out exampl
   in one draw, each with replacement, and takes the mean over what was drawn, as the reported attribution is the mean
   over all seeds and studies: `joint_sd`, `joint_lo` and `joint_hi` (the 2.5% and 97.5% points), `joint_same_sign`
   and `joint_in_top`. This is the uncertainty of the reported value from both sources, and the line drawn on the bars
-  of `fig_drivers_*` and `fig_units_*`; a bar whose range holds 0 is drawn pale. Nothing is left out of a table or a
+  of `fig_drivers_*` and `fig_units_*`, with a cap at both ends: whether a range holds 0 is read off the line. The bars are
+  coloured by the change in the data (red higher in the high class, blue lower, the deeper the larger the log2 change). Nothing is left out of a table or a
   figure by these columns.
 
 `units_<head>_<low>_to_<high>.tsv` (one row per unit) and `drivers_<head>_<low>_to_<high>.tsv` (one
@@ -931,7 +933,7 @@ attribution is, the split between units that are up and down, the rank correlati
 attributions between seeds, the top units of each kind that hold in at least three of four
 seeds, and the number of units among the top rows in at least three of four seeds and in at least
 three quarters of the study draws. `fig_units_*` and `fig_drivers_*` show the top `--top` rows of each direction with the
-2.5% to 97.5% range of the seed and study draws as a line; a row whose range holds 0 is drawn pale.
+2.5% to 97.5% range of the seed and study draws as a capped line; the colour of a bar is the row's change in the data.
 
 **Drivers of an axis** (`--axis axis_<name>_summary.json`): the same for a dimension made by
 `axes` on this bundle. The score is the axis's score (`--axis-score ordinal`, default, or `anchor`),
@@ -954,7 +956,7 @@ ecoli_atlas drivers $T --models outputs/models --axis work/axes_oxygen/axis_oxyg
 **Within studies** (`--within-study`). A contrast compares two classes that are largely different studies, so its
 path crosses every difference between those studies (medium, strain, protocol) besides the condition, and with few
 studies per class the list is mostly those differences (temperature: copper, cysteine and phosphate operons on top,
-warm and cool sides unrelated, `examples/atlas_temperature_axis`). `--within-study` instead starts each study's samples from that
+warm and cool sides unrelated, `examples/temperature_axis`). `--within-study` instead starts each study's samples from that
 study's own mean profile and regresses a gene's attribution on the samples' position within the study: the rank of
 their class (for `--axis`: of their category, held-out ones included), or a numeric metadata column given with
 `--within-x` (`growth_temperature`: attribution per degree). Only what changes with the condition inside a study
@@ -977,7 +979,7 @@ its own step, so that the studies count the same in `attribution`, and adds to t
 the same sign, with that sign, else 0: a row is as strong as its weakest study) with `shared_rank`, `top_study` and
 `top_study_share` (the study with the largest value and its part of the total: 1 when one study has it alone) and
 `studies_same_change` (studies whose log2 change has the sign of the mean). For a contrast held by a few studies, e.g. a
-mutant against its wild type in three of them (`examples/atlas_csrA_knockout`).
+mutant against its wild type in three of them (`examples/csrA_knockouts`).
 
 **GO terms** (`--gsea`): two tests, one for the genes higher in the high class (`direction` up) and one for those
 lower in it (down), each ranking its genes by their signed attribution (seed mean) against the GO sets (see
@@ -1034,7 +1036,9 @@ little anti-conservative and heavy-tailed (a few genes carry large attributions)
 same for `net` with the seeds and the studies drawn again together (`--joint-boot`); `top_study_share` is the largest
 study's part of the summed absolute net values of the studies (`top_study` its name, within studies), recorded to show
 a module that one study carries and not used to leave any out. `z_lo` and `z_hi` are `joint_lo` and `joint_hi` on
-the scale of `z_net`, the line on the bars of the figures (a bar whose line holds 0 is drawn pale). A RegulonDB regulator's activated and repressed targets
+the scale of `z_net`, the capped line on the bars of the figures. A bar is coloured by the mean change of the module's
+members in the data (`mean_log2fc`: red up, blue down), so that a bar towards the high class in blue is a module whose fall
+moves the score there. A RegulonDB regulator's activated and repressed targets
 are scored as one regulon, since an attribution has no direction of regulation; `--directed-regulons` keeps the two
 sets of the module table apart. `mean_log2fc` and `frac_same_dir` give the members' change in the data;
 `lead_genes` the members with the largest attributions. Modules of 3 to 500 model genes are scored
@@ -1102,7 +1106,7 @@ replacement for the range (`--boot`, 1000 draws).
 |---|---|
 | `responses_<label>.tsv` | one row per gene, largest absolute response first: `response`, `response_lo` / `response_hi` (2.5% and 97.5% points over the study draws), `response_sd`, `boot_same_sign`, `direction`, `studies_same_sign`, `top_study` / `top_study_share` (the largest study's part, recorded and never a filter), `response_<study>` |
 | `response_units_<label>.tsv` | the same per expression unit: the mean response of its genes |
-| `fig_responses_<label>`, `fig_response_units_<label>` | the largest responses up and down with their ranges; a bar whose range holds 0 is pale |
+| `fig_responses_<label>`, `fig_response_units_<label>` | the largest responses up and down with their ranges (capped lines) |
 | `response_modules_<label>.tsv`, `fig_response_modules_<label>_<source>` | with `--modules`: the modules by their response, with the direction of their members |
 | `fig_response_vs_attribution_<label>`, `fig_response_vs_attribution_modules_<label>` | with `--drivers DIR` (the output of `drivers` for the same axis or head): every gene, and every module, at its response and its attribution; the tables then have `attribution` and `reading` (towards or against the high class) |
 | `responses_<label>.json` | studies, numbers of genes with a range that excludes 0, and with `--drivers` how the responding genes are read |
