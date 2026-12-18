@@ -29,6 +29,11 @@ def test_the_factor_scales_the_block_and_nothing_else_of_the_calls(atlas_files, 
     assert np.allclose(b["z"][:, 2:4], a["z"][:, 2:4], atol=1e-5)                # medium and lab strain as they were
     for h in ("phase", "medium", "lab_strain"):
         assert np.allclose(a["probs"][h], b["probs"][h], atol=1e-6)              # the calls do not change
+    # the factor is applied to the written embedding only: the residual block and the decoded counts are those of the fit without it
+    assert np.allclose(b["z"][:, 4:], a["z"][:, 4:], atol=1e-4)
+    import torch
+    dec = lambda o: o[1].decode(torch.tensor(o[0]["z"]), o[2].C).detach().numpy()
+    assert np.allclose(dec(out["plain"]), dec(out["scaled"]), atol=1e-3)
     _, model, data, cfg = out["scaled"]
     save_bundle(tmp_path / "b", model, data, cfg, "cpu", 5)
     blocks = json.loads((tmp_path / "b" / "manifest.json").read_text())["embedding_blocks"]
@@ -42,6 +47,7 @@ def test_the_option_is_checked():
     assert HParams().with_block_scale("phase=4, lab_strain=2").block_scale == {"phase": 4.0, "medium": 1.5, "lab_strain": 2.0}
     old = HParams.from_manifest({"res_dim": 24})                    # a bundle made before the factors and the shared dispersion
     assert old.block_scale == {} and old.dispersion == "gene" and HParams().dispersion == "shared"
+    assert old.block_scale_trained and not HParams().block_scale_trained   # earlier bundles: the factors were part of the fit
     assert HParams(block_dims={"phase": 2, "medium": 1, "lab_strain": 3}, block_scale={"lab_strain": 2}).block_scale_vector() == [1.0, 1.0, 1.0, 2.0, 2.0, 2.0]
     for bad in ("residual=2", "phase=0", "phase=x"):
         with pytest.raises(ValueError):

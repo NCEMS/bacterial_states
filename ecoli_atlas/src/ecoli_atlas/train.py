@@ -257,7 +257,8 @@ def run_epochs(model, params: list, data: TrainingData, cfg: TrainConfig, device
                     terms[h] = (weighted_ordinal_loss(out["cum"][h], lab, w, weighting[h][1]) if h in out["cum"]
                                 else weighted_cross_entropy(out["logits"][h], lab, w, weighting[h][1]))
                     loss = loss + hp.head_w * terms[h]
-            d = cos_dist(out["mu"])
+            # distances without the calls' factors (models.AtlasModel.unweighted): the factors are for the written embedding
+            d = cos_dist(model.unweighted(out["mu"]) if hasattr(model, "unweighted") else out["mu"])
             g = gse[rt].to(device)
             terms["push"] = within_study_push(d, g, ident["cond_id"][rt].to(device), ident["is_annot"][rt].to(device), hp.push_margin)
             terms["pull"] = cross_study_control_pull(d, g, ident["ctrl_cond"][rt].to(device), ident["is_ctrl"][rt].to(device))

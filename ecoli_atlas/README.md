@@ -227,9 +227,13 @@ ecoli_atlas view --models outputs/models --metadata atlas_data/metadata_v2.tsv \
 
 `train --block-scale phase=3,lab_strain=2` sets the weight of a call in distances between samples: a factor on the call's
 standardised block in the embedding (two-stage and one-pass fits; default phase 3, medium 1.5, lab strain 2.5, since one
-column per call among 48 residual columns weighs too little for neighbours to agree on the call). No columns are added and the calls do not change;
-`embedding.tsv` is written with the factors, so neighbours, `compare`, `neighbors` and the viewer weigh the call accordingly,
-while analyses that rescale every column (`axes`) are not affected. The manifest records a factor as `scale` in `embedding_blocks`.
+column per call among 48 residual columns weighs too little for neighbours to agree on the call). The factors are applied
+to the embedding that is written and to nothing else: the fit is the same whatever they are (its alignment terms and the
+decoder take the call blocks at factor 1), no columns are added and the calls do not change. `embedding.tsv` carries
+them, so neighbours, `compare`, `neighbors` and the viewer weigh the call accordingly, while analyses that rescale every
+column (`axes`) are not affected. The manifest records a factor as `scale` in `embedding_blocks`. In bundles made before
+2026-12-18 the factors were part of the fit (`block_scale_trained`; the code keeps treating those bundles that way): with
+heavier call columns the fit made the residual block longer, which took part of the weight back.
 
 The tables, labels, split, cross-validation and evaluation are the same for all of them (the count measures
 left out for `classifier-autoencoder`), so runs on

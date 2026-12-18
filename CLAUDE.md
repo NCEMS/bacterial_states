@@ -571,6 +571,62 @@ the factors of the SHIPPED bundle to 4 / 3 / 4 without training (the factor is a
 manifests' `block_scale` and `embedding_blocks[..].scale` and rewrite `embedding.tsv` of the bundle and of every seed). That gives the larger neighbour gain
 (0.93 / 0.94 / 0.99) and leaves calls, axes, drivers and responses exactly as they are; it still changes the bundle's files, so the release asset and its pinned
 checksum have to be replaced again. Before that, check the 8-seed axis ordering if a retrained bundle is preferred.
+Training weight against use weight (2026-12-18; `work/neighbor_weights/four_way.py`, `four_way.tsv`, 8 seeds; no training): the four bundles trained with call
+weights 1 / 1 / 1 (`models_cv_g48_s01_f003`), 3 / 1.5 / 2.5 (shipped), 4 / 3 / 4 and 4 / 4 / 4, their call columns set to the SAME use weights. The larger the training
+weight, the longer the residual block (mean squared length 123 / 230 / 341 / 366: the within-study push has to make up for the heavier, frozen call columns) and
+the worse everything at any use weight: at use weights 4 / 3 / 4 kNN phase 0.97 / 0.93 / 0.91 / 0.90, medium 0.97 / 0.94 / 0.92 / 0.91, lab strain 1.00 / 0.99 / 0.97 /
+0.97; at 3 / 1.5 / 2.5 phase 0.95 / 0.89 / 0.85 / 0.83. Untrained labels a little better too at the lowest training weight (whole condition 0.113 against 0.108). Axes
+(pairs in order, 8-seed means) level or better: oxygen 0.98 / 0.96 / 0.96 / 0.96, temperature 0.98 all, low pH 1.00 / 1.00 / 0.98 / 0.98, heat 0.90 / 0.91 / 0.86 / 0.85,
+csrA 0.94 / 0.91 / 0.96 / 0.96, carbon quality 1.00 all. So: train WITHOUT weights and set the weights afterwards. To do it in the package the alignment terms
+would be computed on the embedding without the factors (then the defaults reproduce `models_cv_g48_s01_f003`'s networks and only the factors differ). Not
+done; the user decides (a new shipped bundle = new asset and checksum). PACKAGE CHANGE 2026-12-18 (user decision): the call weights apply after training only. `hparams.block_scale_trained` (default False):
+`AtlasModel.unweighted()` takes the factors off for the decoder (`decode` takes the written embedding) and for the alignment terms of `train.run_epochs`, so
+the fit is that of factors 1 / 1 / 1 whatever `block_scale` is; a bundle without the key (all made before) loads with `block_scale_trained` True
+(`LEGACY_HPARAMS`) and behaves as trained. Test in `tests/test_block_scale.py` (residual block and decoded rates equal with and without a factor). The shipped
+bundle in `outputs/models` is still the one TRAINED with 3 / 1.5 / 2.5: a retrain with the new code (= the networks of `models_cv_g48_s01_f003`), the choice of
+the factors for it, the asset and the checksum are open, the user decides. Dispersion and covariate trials (user, 2026-12-18; scratch copy `work/qc_dispersion_trial/code` of the working tree, options NOT in the repository; jobs
+23166515-19, `outputs/sweeps/models_trial_baseline|theta6|theta8|theta12|tiedcov`, 8 seeds with folds, `work/qc_dispersion_trial/<name>.json`, logs in `logs/`):
+(1) `hparams.theta_fixed` holds the shared dispersion at 6, 8 or 12 (fitted: 4.35 in every seed of the shipped model, a tolerated spread of 48% beyond counting
+noise; per gene in the earlier model: median 3.6, 5% of genes below 1.2): is a laxer noise level why large specific changes are decoded too small (asr +5.9
+of +8.9, glpD +3.5 of +5.6)? The user asked for values near the fitted one, not 10 / 20 / 50. (2) `hparams.tied_covariates`: the decoder's linear covariate term
+is also taken off the residual encoder's input (z-scored log2 expression: term / (ln 2 x gene SD); masked entries stay 0; block encoders untouched), one set
+of weights for both sides, in place of the asymmetry (decoder term for 12 covariates, inputs cleaned of GC only, penalty on two values). `baseline` = the same
+copy with neither option, the control (and what a retrained shipped model would be). The user said to wait with repackaging until these and the one-pass
+trial are read. RESULT of the dispersion and covariate trials (`work/qc_dispersion_trial/evaluate.tsv`, `decoded.tsv` = `decoded.py`: the decoder at the saved embeddings,
+differenced within studies, against the examples' observed responses; 8 seeds; neither adopted). `baseline` (the working tree's code, weights after training)
+is what a retrained shipped model would be: residual length 121 (as the no-weight candidate), package kNN phase / medium / lab strain 0.87 / 0.91 / 0.98 with the
+default factors 3 / 1.5 / 2.5 (shipped bundle 0.85 / 0.87 / 0.94), calls identical. (1) Dispersion held at 6 / 8 / 12 against the fitted 4.34: the decoded
+responses hardly move (slope of decoded on observed over the 100 largest responses: low pH 0.76 -> 0.76 / 0.76 / 0.79, heat 0.63 -> 0.65 / 0.66 / 0.67, oxygen
+0.77 -> 0.79 / 0.79 / 0.80, carbon quality 0.93 -> 0.92 / 0.91 / 0.94; asr +6.0 -> +6.2 of +10.1), while the short-feature level between studies rises (0.43 ->
+0.53 / 0.52 / 0.58) and so does the same-study rate (0.34 -> 0.38). A lax dispersion is NOT why large changes are decoded too small. (2) Tied covariates: no
+gain anywhere; GC slope comes into the embedding (within replicates -0.01 -> 0.12, all samples -0.01 -> 0.19: the inputs are already cleaned of GC with the
+mechanistic offset and the tied term takes GC off a second time, a flaw of this trial's design), the short-feature level between studies 0.43 -> 0.56, csrA
+pairs in order 0.94 -> 0.84. The decoder already gives back 63-93% of the largest responses.
+Call-independence trial (user, 2026-12-18, after the one-pass result: keep the blocks, penalise the rest of the embedding for predicting the calls, try an
+adversary too; scratch copy `work/call_independence_trial/code`, options not in the repository; jobs 23167237-41, `outputs/sweeps/models_callindep_ctrl|indep03|
+indep3|adv5|indep3_adv5`): one-pass fit, 4 columns per call, factors 1, the replicate penalty on the whole embedding, the phase-order term added to the one-pass
+loss, and (a) `hparams.indep_w` 0.3 or 3: the mean R2 of every call-block column from the residual block within the batch (linear, `within_group_r2`, targets
+detached) or (b) `hparams.adversary_w` 5: an MLP trained alongside (three steps a batch) to read the call columns from the residual, the encoder penalised by its
+R2 floored at 0; `ctrl` has neither. On the test data the linear penalty took that R2 from 0.44 to 0.04; the adversary alone did not move it in 25 epochs.
+RESULT of the call-independence trial (`work/call_independence_trial/evaluate.tsv`, `probe.tsv` = linear and network probes of the residual with whole studies
+held out, `decoded.tsv`; 8 seeds; against the two-stage `models_trial_baseline`; NOT adopted, the two-stage design with one column per call stays). Only the
+linear penalty at 0.3 does what was asked, and only for a linear readout: phase from the residual AUROC 0.90 -> 0.38 linear but 0.91 -> 0.77 by a network
+(medium 0.83 -> 0.49 / 0.90 -> 0.60, lab strain 0.63 -> 0.44 / 0.74 -> 0.58). Its costs: decoded responses smaller (slope low pH 0.76 -> 0.63, heat 0.63 -> 0.54, asr
++6.0 -> +4.7), phase fold changes on TEST r 0.80 -> 0.75, count fit 6.55 -> 6.66, temperature pairs in order 0.98 -> 0.90 with the held-out 15 C level no longer
+below the cool level (median -0.36 -> -0.01), csrA 0.94 -> 0.84, DNA estimate between replicates -0.01 -> 0.12. At weight 3 the residual block collapses
+(squared length 8 against 121; the calls are 99% of a sample's length) and everything decoded falls further (heat 0.43). The adversary (weight 5) does not
+remove what a linear readout finds (phase 0.94, medium 0.95, lab strain 0.95: more than without it) and costs as much. The control (one-pass, 4 columns, the
+phase-order term added) still orders phases worse than the two-stage fit (0.84 against 0.91 within studies out of fold). Reading: the growth state in the
+residual is not separable from the responses the axes and the decoder use; taking it out takes them with it.
+RESULT of the one-pass trial (`work/one_pass_trial/evaluate.py`, `one_pass.tsv`, 8 seeds; against the two-stage model trained without weights; not adopted):
+it does not do what it was tried for. Phase is predicted from the residual block alone as well or better (AUROC 0.90 two-stage; 0.92-0.94 one-pass at 1, 4 or
+8 columns per call, with or without the penalty on the blocks), medium the same (0.79-0.84 against 0.82). Costs: phase order within studies out of fold 0.91 ->
+0.80-0.84 and along time courses 0.90 -> 0.83-0.86 (the one-pass fit has no phase-order term), phase call on TEST 0.93 -> 0.83-0.88 (out of fold 0.83 -> 0.85-0.88),
+lab-strain call on TEST 0.995 -> 0.97 with wide blocks. Wide blocks without a penalty carry the technical values between replicates (strand purity 0.18-0.19,
+short-feature level 0.13-0.23, DNA estimate 0.37-0.40 from the whole embedding); the penalty on the whole embedding removes that (all below 0). Count fit and
+the axes are about level (heat 0.81-0.90, csrA 0.89-0.97). Its call blocks are not standardised and take 27-31% of a sample's squared length. Details: One-pass trial with wider call blocks (user, same day): jobs 23164852-56,
+`outputs/sweeps/models_onepass_b1|b4|b8|b4_pen|b8_pen` (the `_pen` ones from the scratch copy `work/one_pass_trial/code`, replicate penalty on the whole embedding;
+factors 1 / 1 / 1; `work/one_pass_trial/b<n>.json`).
 
 Carbon-source examples and low pH (2026-12-17, run on the work node; `work/examples_rerun/carbon.sh`, `work/axis_without_calls/three_carbon_axes.tsv|png`).
 Three axes, each glucose (628 samples, 69 studies) against one source, minimal medium, exponential: glycerol (137 / 8; pairs in order 0.92, 3 paired studies),

@@ -170,6 +170,10 @@ class AtlasModel(nn.Module):
         # the calls' weights in distances (hp.block_scale): a factor on the standardised blocks; made from the
         # hyper-parameters, not stored with the weights
         self.register_buffer("block_scale", torch.tensor(hp.block_scale_vector(), dtype=torch.float32), persistent=False)
+        # the factors of every embedding column (1 for the residual block). Unless the factors were part of the fit
+        # (hp.block_scale_trained, earlier bundles) the decoder and the alignment terms take the embedding without them
+        self.register_buffer("embedding_scale", torch.cat([self.block_scale, torch.ones(hp.res_dim)]), persistent=False)
+        self.scale_trained = bool(hp.block_scale_trained)
         self.encoder = mlp(n_features + (n_cov if enc_cov else 0), hp.enc_width, hp.enc_depth, hp.dropout)
         self.to_mu = nn.Linear(hp.enc_width, hp.res_dim)
         self.to_logvar = nn.Linear(hp.enc_width, hp.res_dim)
@@ -212,9 +216,13 @@ class AtlasModel(nn.Module):
         h = self.encoder(torch.cat([x, c], dim=1) if self.enc_cov else x)
         return self.to_mu(h), self.to_logvar(h).clamp(-10.0, 5.0)
 
+    def unweighted(self, z: torch.Tensor) -> torch.Tensor:
+        """The embedding without the calls' factors: what the decoder and the alignment terms of the fit take."""
+        return z if self.scale_trained else z / self.embedding_scale
+
     def decode(self, z: torch.Tensor, c: torch.Tensor) -> torch.Tensor:
-        """log rate per feature (before the size factor)."""
-        return self.gene_bias + self.decoder(z) + covariate_term(self, c)
+        """log rate per feature (before the size factor); ``z`` is the embedding as it is written, factors included."""
+        return self.gene_bias + self.decoder(self.unweighted(z)) + covariate_term(self, c)
 
     def forward(self, x: torch.Tensor, c: torch.Tensor, sample: bool = True, train_blocks: bool = False) -> dict:
         """``mu`` is the embedding (blocks and the mean of the residual); ``kl_mu`` / ``kl_logvar``

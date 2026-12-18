@@ -90,7 +90,7 @@ PENALTY_WEIGHTS = {"strand_purity": 0.1, SHORT_FEATURE_LEVEL: 0.03}
 # they agree as they did with 24 residual columns (2026-12-17)
 BLOCK_SCALE = {"phase": 3.0, "medium": 1.5, "lab_strain": 2.5}
 # What a bundle made before a hyper-parameter existed was trained with
-LEGACY_HPARAMS = {"dispersion": "gene", "block_scale": {}}
+LEGACY_HPARAMS = {"dispersion": "gene", "block_scale": {}, "block_scale_trained": True}
 SHORT_MAX_LENGTH, LONG_MIN_LENGTH, SHORT_MIN_MEAN_COUNT = 200, 600, 20.0    # the two feature sets of the short-feature level
 GC_SCALES = ("learned", "fixed")     # the scale of the decoder's GC term (TrainConfig.gc_scale)
 
@@ -128,6 +128,12 @@ class HParams:
     # `compare`, `neighbors`, the viewer, the alignment terms of the fit) weighs the call accordingly without more columns;
     # the calls themselves and analyses that rescale every column (`axes`) do not change
     block_scale: dict = field(default_factory=lambda: dict(BLOCK_SCALE))
+    # False (default since 2026-12-18): the factors are applied to the embedding that is written and nothing else; the fit
+    # is the same whatever they are (the alignment terms and the decoder take the call blocks at factor 1). True: the
+    # factors were part of the fit, as in bundles made before: with heavier call columns, which are frozen, the
+    # within-study push made the residual block longer (mean squared length 123 at factor 1, 230 at 3 / 1.5 / 2.5, 341 at
+    # 4 / 3 / 4), which took part of the weight back and made the neighbours worse at any weight applied afterwards
+    block_scale_trained: bool = False
 
     @classmethod
     def from_manifest(cls, d: dict) -> "HParams":
