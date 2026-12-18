@@ -52,7 +52,7 @@ BUNDLES = {
     },
     "models": {
         "url": f"{RELEASE_URL}/ecoli_atlas_models_{ATLAS_DATA_VERSION}.tar.gz",
-        "sha256": "a15963c73c2afa043f3907e77a58c3e5e1eb40c6893f6afe3a3ee6f9dd1d1895",
+        "sha256": "6ee54592a2ff1a16e4653491cbba1e51e69afa3a693d15c4573f22f946c34084",
         "size": "320 MB download, 394 MB unpacked",
         "contents": ["models/ (the selected bundle: model.pt, preprocessing.pt, manifest.json, splits.csv, the atlas's "
                      "embedding.tsv, predictions.tsv, missing_genes.tsv, evaluation.json)",

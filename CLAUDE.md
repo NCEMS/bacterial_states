@@ -620,6 +620,16 @@ Default call weights 3 / 3 / 3 (user decision 2026-12-18; `config.BLOCK_SCALE`; 
 `models_trial_baseline` (`work/neighbor_weights/scan_models_trial_baseline.tsv`, 8 seeds): kNN phase / medium / lab strain 0.95 / 0.98 / 0.99, lowest seed 0.93,
 calls 0.22 of the squared length (3 / 1.5 / 2.5: 0.95 / 0.88 / 0.98). This sets what a NEW training writes; `outputs/models` is still the bundle trained with
 3 / 1.5 / 2.5 in the fit, and repackaging stays on hold. Every "default 3 / 1.5 / 2.5" above is history.
+NEW SHIPPED BUNDLE 2026-12-18 (user: "commit the updated 3/3/3 model, push and build a new release_v2 bundle"): `main` pushed at 001cd3b (f1be5f4 weighted
+iModulons, 001cd3b default weights). Release training job 23181291 from the committed defaults (log `work/release_2026-12-18/train_release_23181291.log`,
+selected seed 1) IS `outputs/models` now: trained without weights in the fit, factors 3 / 3 / 3 on the written embedding; the bundle of 2026-12-17 is
+`outputs/archive/models_2026-12-18`. Against it (8 seeds, `work/release_2026-12-18/evaluate.tsv`): calls identical; package kNN phase / medium / lab strain
+0.85 / 0.97 / 0.99 (0.85 / 0.87 / 0.94); calls 0.22 of the squared length (0.09), residual length 124 (230); count fit out of fold 6.560 (6.572); axes level
+(oxygen 0.99, temperature 0.98, carbon and low pH 1.00, heat 0.90, csrA 0.95); leaks unchanged; same-study rate 0.35 (0.32). Split and missing-gene table
+unchanged, so the training-data asset stays. Models asset rebuilt: `work/release_v2/ecoli_atlas_models_v2.tar.gz`, SHA-256 6ee54592..., 320 MB (the one before
+as `.before_2026-12-18.tar.gz`), pinned in `download.py` (UNCOMMITTED). NOT YET DONE, each on the user's word: commit of the checksum, upload to `resources-v2`
+with `--clobber` (and `SHA256SUMS`), moving the tag, push. Until then GitHub `main` pins the earlier asset, which is still the one on the release. The
+examples' neighbour tables of the bundle before are in `work/release_2026-12-18/neighbors_before/`.
 Covariate-term ablation (user question 2026-12-18: does the decoder's linear covariate term earn its place?; scratch copy `work/covariate_ablation/code` of
 c19803d, option `hparams.cov_term` = "all" | "none" | names joined by "+", a mask on the covariates inside `models.covariate_term`; the covariates stay in the
 model because the GC-cleaned inputs read gc_slope and gc_curv, which is why `--covariates` cannot switch the term off): `outputs/sweeps/models_covterm_noterm|
