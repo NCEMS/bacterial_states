@@ -47,10 +47,3 @@ def test_the_option_is_checked():
         with pytest.raises(ValueError):
             HParams().with_block_scale(bad)
 
-
-def test_retired_hyperparameters_load_only_when_off():
-    import pytest
-    from ecoli_atlas.config import HParams
-    assert HParams.from_manifest({"res_dim": 48, "contrast_w": 0.0, "count_loss": "nb", "block_penalty_factors": {}}).res_dim == 48
-    with pytest.raises(ValueError, match="block_penalty"):
-        HParams.from_manifest({"block_penalty": 10.0})

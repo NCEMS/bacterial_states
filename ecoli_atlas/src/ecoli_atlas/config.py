@@ -40,9 +40,6 @@ CLASSIFIER_AUTOENCODER = {
     "epochs": 60, "weight_decay": 1e-5, "push_margin": 0.5,
 }
 INPUT_SCALES = ("log", "cpm")
-# Hyper-parameters of trials that are no longer in the code, with the value that meant "off". A bundle that records one
-# at this value loads as before; with another value it needs the code it was trained with
-RETIRED_HPARAMS = {"contrast_w": 0.0, "count_loss": "nb", "block_penalty": 0.0, "block_penalty_factors": {}}
 
 # The covariates the model takes (TrainConfig.covariates; data.covariate_frame computes these and
 # more). Technical values of the library and the sequencing run only (user decision 2026-11-21).
@@ -134,13 +131,8 @@ class HParams:
 
     @classmethod
     def from_manifest(cls, d: dict) -> "HParams":
-        """The hyper-parameters a bundle records. Retired ones (``RETIRED_HPARAMS``) are dropped when they were off."""
-        d = {k: (dict(v) if isinstance(v, dict) else v) for k, v in LEGACY_HPARAMS.items()} | dict(d)
-        for name, off in RETIRED_HPARAMS.items():
-            if name in d and d.pop(name) != off:
-                raise ValueError(f"the bundle was trained with {name}, which this version does not have "
-                                 "(it needs the code it was trained with)")
-        return cls(**d)
+        """The hyper-parameters a bundle records; one it does not record has the value of the time (``LEGACY_HPARAMS``)."""
+        return cls(**({k: (dict(v) if isinstance(v, dict) else v) for k, v in LEGACY_HPARAMS.items()} | dict(d)))
 
     @property
     def z_dim(self) -> int:
@@ -358,4 +350,4 @@ class TrainConfig:
             if k in kw:
                 kw[k] = tuple(kw[k])
         hp_known = {f.name for f in fields(HParams)}
-        return cls(hparams=HParams.from_manifest({k: v for k, v in (d.get("hparams") or {}).items() if k in hp_known or k in RETIRED_HPARAMS}), **kw)
+        return cls(hparams=HParams.from_manifest({k: v for k, v in (d.get("hparams") or {}).items() if k in hp_known}), **kw)
