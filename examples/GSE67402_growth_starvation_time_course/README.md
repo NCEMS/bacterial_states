@@ -155,14 +155,14 @@ gives the range over the replicates of the bundle's model (seed 1) and of the me
 
 | Look at | What it shows |
 |---|---|
-| `atlas/axis_fig_axes_phase_by_medium.png` | the atlas on both dimensions, coloured by growth phase (left) and by medium class (right); the 26 samples on top, joined in time order per replicate and shaded by time, white at 3 h to black at two weeks (the bar beside each panel) |
-| `atlas/axis_fig_axis_phase_distributions.png`, `fig_axis_medium_distributions.png` | the score of every atlas sample by category (grey: training samples; black: samples the model was not fitted on; red bar: the median) |
-| `atlas/axis_fig_axis_phase_series.png`, `fig_axis_medium_series.png` | each dimension against time (the time points as categories, the replicates side by side, one colour each), each seed's score as a small dot |
+| `atlas/axis_phase_by_medium.png` | the atlas on both dimensions, coloured by growth phase (left) and by medium class (right); the 26 samples on top, joined in time order per replicate and shaded by time, white at 3 h to black at two weeks (the bar beside each panel) |
+| `atlas/axis_phase_distributions.png`, `axis_medium_distributions.png` | the score of every atlas sample by category (grey: training samples; black: samples the model was not fitted on; red bar: the median) |
+| `atlas/axis_phase_series.png`, `axis_medium_series.png` | each dimension against time (the time points as categories, the replicates side by side, one colour each), each seed's score as a small dot |
 | `atlas/axis_*_scores.tsv` | the scores of every sample (`role` = query for the new ones), with the median, min and max over the seeds |
 | `atlas/axis_*_seed_scores.tsv` | every seed's score of every sample |
-| `atlas/axis_fig_heads_series.png` | the three calls (probabilities from `atlas/embed_predictions.tsv`, 0-1) against time, the replicates side by side at each time point, each seed's call as a small dot |
-| `atlas/axis_fig_heads_seed_votes.png` | how many of the eight seeds make each call: one bar per sample, red = share of seeds calling stationary / minimal / lab, blue = the rest |
-| `atlas/axis_fig_heads_phase_by_medium.png` | P(stationary) against P(minimal): the atlas (GSE67402 left out) coloured by its labels, the 26 samples on top, shaded by time as in the first map |
+| `atlas/axis_heads_series.png` | the three calls (probabilities from `atlas/embed_predictions.tsv`, 0-1) against time, the replicates side by side at each time point, each seed's call as a small dot |
+| `atlas/axis_heads_seed_votes.png` | how many of the eight seeds make each call: one bar per sample, red = share of seeds calling stationary / minimal / lab, blue = the rest |
+| `atlas/axis_heads_phase_by_medium.png` | P(stationary) against P(minimal): the atlas (GSE67402 left out) coloured by its labels, the 26 samples on top, shaded by time as in the first map |
 
 The samples start among the atlas's exponential samples in minimal media, move up the growth-phase dimension between
 6 and 8 h and further over the first day, and move down the medium dimension between 8 and 24 h, where they stay: the
@@ -177,8 +177,8 @@ point; seed 1 0.77-0.92), and the drop with starvation is clear in every seed bu
 (two weeks: 0.16-0.54 for the others, 0.68 for seed 5). The range over the seeds of one sample is 0.12-0.56 on the
 growth-phase dimension and 0.28-0.74 on the medium dimension.
 
-**The calls on their 0-1 scale.** `axes` also draws the calls of section 2 (`fig_heads_series`,
-`fig_heads_phase_by_medium`) when `--query` is an `embed` folder with its `predictions.tsv`. They are the
+**The calls on their 0-1 scale.** `axes` also draws the calls of section 2 (`axis_heads_series`,
+`axis_heads_phase_by_medium`) when `--query` is an `embed` folder with its `predictions.tsv`. They are the
 probabilities the heads give, not dimensions fitted on ordered categories:
 
 | Hours | P(stationary) | P(minimal) |
@@ -190,7 +190,7 @@ probabilities the heads give, not dimensions fitted on ordered categories:
 | 168 | 1.00 | 0.00 |
 | 336 | 0.99-1.00 | 0.00 |
 
-Both calls saturate at most time points, and so do most seeds (the small dots of `fig_heads_series`): the spread is in the number of seeds
+Both calls saturate at most time points, and so do most seeds (the small dots of `axis_heads_series`): the spread is in the number of seeds
 on each side of 0.5 more than in the probabilities. Every sample from 8 h on has P(stationary) 0.98 or more, so the probabilities do not show the further
 movement over the first day that the phase dimension shows (seed median 0.64-0.70 at 8 h to 0.84-0.85 at 24 h). The medium
 call stays at 1.00 through 8 h, is on the boundary at 24 h and rich from 48 h (the one-week and two-week

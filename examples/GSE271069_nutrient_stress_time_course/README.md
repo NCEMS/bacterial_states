@@ -78,9 +78,9 @@ GSE271069` leaves the study's own atlas samples (a TEST study, projected, not fi
 the fit of the two dimensions. `axes` places the samples on the atlas's growth-phase and medium dimensions (mid
 exponential about 0.15 and stationary 1.1; complex 0 and defined minimal 1), one line per replicate along the time
 points (`order` of `samples.csv`, labelled with its `timepoint` column by `--series-labels`), with the figures
-of the [GSE67402 example](../GSE67402_growth_starvation_time_course/README.md): `fig_heads_seed_votes`,
-`fig_heads_series`, `fig_axis_phase_series`, `fig_axis_medium_series` and the two maps `fig_heads_phase_by_medium`
-and `fig_axes_phase_by_medium`.
+of the [GSE67402 example](../GSE67402_growth_starvation_time_course/README.md): `axis_heads_seed_votes`,
+`axis_heads_series`, `axis_phase_series`, `axis_medium_series` and the two maps `axis_heads_phase_by_medium`
+and `axis_phase_by_medium`.
 
 **Calls and dimensions** (run 2026-12-13; both replicates; seeds = how many of the eight make the call) against the
 curated labels of the study, which were inferred from the GEO text and the time-point names, not stated:

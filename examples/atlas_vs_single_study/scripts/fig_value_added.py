@@ -1,4 +1,4 @@
-"""atlas/figures_fig_atlas_vs_single_study: the tables of scripts/compare.py as one figure. A column per condition, a row per
+"""atlas/figures_atlas_vs_single_study: the tables of scripts/compare.py as one figure. A column per condition, a row per
 measure; one point per held-out study (for a single-study source: the mean over the other studies), the line is the
 mean over the held-out studies, written above the panel. Every panel has the same axis, 0 to 1.
 
@@ -77,6 +77,6 @@ fig.suptitle("Each study held out in turn as the new study; everything that pred
              "(atlas: the model's decoder for genes; its call or axis for samples and specificity)", fontsize=10.5)
 fig.subplots_adjust(left=0.10 if len(names) < 4 else 0.075, right=0.985, top=0.895, bottom=0.065, hspace=0.24, wspace=0.07)
 for ext in ("png", "pdf"):
-    fig.savefig(OUT / f"figures_fig_atlas_vs_single_study.{ext}", dpi=160)
-pd.DataFrame(med).to_csv(OUT / "figures_fig_atlas_vs_single_study.tsv", sep="\t", index=False, float_format="%.3f")
+    fig.savefig(OUT / f"figures_atlas_vs_single_study.{ext}", dpi=160)
+pd.DataFrame(med).to_csv(OUT / "figures_atlas_vs_single_study.tsv", sep="\t", index=False, float_format="%.3f")
 print(pd.DataFrame(med).pivot_table(index=["measure", "source"], columns="condition", values="mean")[names].round(2).to_string())

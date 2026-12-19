@@ -26,11 +26,11 @@ view_page() {
 head_drivers() {
   # the genes that move each call, averaged over the seeds; curated modules (regulons, iModulons, KEGG) when their table
   # is there (ecoli_atlas download modules)
-  local MOD=$DATA/modules/modules.tsv MODULES=""
-  if [ -f "$MOD" ]; then MODULES="--modules $MOD"; else echo "no $MOD (ecoli_atlas download modules): drivers without modules" >&2; fi
+  local MOD=$DATA/modules/modules.tsv MODULES="--go"
+  if [ -f "$MOD" ]; then MODULES="--modules $MOD --go"; else echo "no $MOD (ecoli_atlas download modules): GO terms only" >&2; fi
   for head in phase medium lab_strain; do
-    $ROOT/bin/ecoli_atlas drivers $T --time-series $DATA/time_courses.tsv --models "$MODELS" --head $head --gsea $MODULES \
-      --out "$OUT" --prefix drivers_${head}_ --formats pdf,png
+    $ROOT/bin/ecoli_atlas drivers $T --time-series $DATA/time_courses.tsv --models "$MODELS" --head $head $MODULES \
+      --out "$OUT" --formats pdf,png
   done
 }
 if [ "${1:-}" = view ]; then view_page; exit 0; fi

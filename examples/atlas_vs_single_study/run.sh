@@ -5,7 +5,7 @@
 # Two steps, because DESeq2 (R) is in the inGEST environment and the model in the ATLAS one (inGEST itself is not run):
 #   conda activate ecoli_ingest; bash run.sh deseq       # DESeq2 on every study alone -> atlas/deseq_<condition>/
 #   conda activate ecoli_atlas;  bash run.sh             # the comparison and the figure -> atlas/tables_*, atlas/figures_*
-# Needs the axes of ../temperature_axis and ../oxygen_axis (bash run.sh axes in each, with their default
+# Needs the axes of ../axis_temperature and ../axis_oxygen (bash run.sh axes in each, with their default
 # output folder): they are the atlas's scores for two of the conditions.
 #   MODELS=<bundle> for another bundle; ATLAS_OUT=<folder> for another output folder (default: atlas/)
 #   bash run.sh figure   draws the figure again from the tables
@@ -16,7 +16,7 @@ MODELS=${MODELS:-$ROOT/outputs/models}
 OUT=${ATLAS_OUT:-atlas}
 A="--data $DATA --models $MODELS --axes .."
 for a in temperature oxygen; do
-  [ -f ../${a}_axis/atlas/axis_${a}_scores.tsv ] || { echo "run.sh: no ../${a}_axis/atlas/axis_${a}_scores.tsv: run 'bash ../${a}_axis/run.sh axes' first" >&2; exit 1; }
+  [ -f ../axis_${a}/atlas/axis_${a}_scores.tsv ] || { echo "run.sh: no ../axis_${a}/atlas/axis_${a}_scores.tsv: run 'bash ../axis_${a}/run.sh axes' first" >&2; exit 1; }
 done
 case "${1:-}" in
   deseq)

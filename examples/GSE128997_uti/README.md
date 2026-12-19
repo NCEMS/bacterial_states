@@ -31,9 +31,9 @@ through time.
 | Growth-phase dimension (median; mid exponential about 0.15, stationary about 1.15) | 0.29 | 0.17 |
 
 - **Medium.** All eight seeds call every sample from a patient rich. The urine cultures are called minimal, seven of
-  them by all eight seeds and six with split votes (`atlas/axis_fig_heads_seed_votes`): urine is neither a broth nor
+  them by all eight seeds and six with split votes (`atlas/axis_heads_seed_votes`): urine is neither a broth nor
   a defined minimal medium. On the medium dimension the sample from the patient is below its own culture in 13 of 13
-  patients (`fig_axes_phase_by_medium`: thirteen nearly parallel lines from the defined-minimal samples of the atlas
+  patients (`axis_phase_by_medium`: thirteen nearly parallel lines from the defined-minimal samples of the atlas
   down into the complex-medium ones).
 - **Growth phase.** Both sides are exponential (one urine culture, HM01, is called stationary by the bundle and by 3
   of the 8 seeds), and the sample from the patient is further towards exponential growth than its culture in 13 of 13

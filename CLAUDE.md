@@ -630,6 +630,49 @@ unchanged, so the training-data asset stays. Models asset rebuilt: `work/release
 as `.before_2026-12-18.tar.gz`), pinned in `download.py` (UNCOMMITTED). NOT YET DONE, each on the user's word: commit of the checksum, upload to `resources-v2`
 with `--clobber` (and `SHA256SUMS`), moving the tag, push. Until then GitHub `main` pins the earlier asset, which is still the one on the release. The
 examples' neighbour tables of the bundle before are in `work/release_2026-12-18/neighbors_before/`.
+GO terms as modules, sources by kind (user decisions 2026-12-18; uncommitted until the user says): the examples no longer run `drivers --gsea` (the
+`gsea_<contrast>_up|down` tables and figures; deleted from the `atlas/` folders; the option stays in the package, and the LB example's own `figures_gsea_batch_*`
+panel is another analysis). In their place `drivers --go` / `responses --go` (with or without `--modules`; `modules.go_module_table`, `read_module_tables`) score the
+package's GO terms like any module, and a module's `source` (`modules.source_of`) is the kind for KEGG and GO: `kegg_pathway`, `kegg_module`,
+`go_biological_process`, `go_molecular_function`, `go_cellular_component`, beside `regulondb` and `imodulon`; FDR, the in-top shares and the figures
+(`fig_modules_<contrast>_<source>`) are per source, so there is no pooled `_kegg` figure any more. Every example's `MODULES` is `--modules <table> --go`.
+OUTPUT FILE NAMES (user decisions 2026-12-18, plan `~/.claude/plans/linear-beaming-bentley-of-849dd003-...md`; uncommitted until the user says). THIS SUPERSEDES
+every output file name in the notes above (and the `drivers_whole_` / `drivers_by_study_` prefixes). One pattern, written by the package itself:
+`<step>[_<variant>]_<subject>_<content>[_<detail>].<ext>`; no `fig_` (a figure has the name of the table it draws), the subject without `axis_`, a step's JSON is
+`..._summary.json`, no reading of the old names. `drivers` names its variant itself: `drivers_across_atlas_<axis or head>_{genes,units,modules}.tsv` (a contrast
+of two classes; the contrast is in the JSON and the titles, in the name as `_<low>_to_<high>` only when one run makes several) and
+`drivers_within_study_<..>_...` (`--within-study`), figures `..._genes`, `..._units`, `..._modules_<source>`, `..._gsea_up|down`. `responses`:
+`responses_<..>_{genes,units,modules}.tsv`, `responses_<..>_modules_<source>`, `responses_<..>_vs_drivers_units|modules`, `responses_<..>_summary.json`; it finds
+the drivers by those names (`--drivers-prefix` only for runs written under another prefix). `axes`: figures `axis_<name>_distributions|series`,
+`axis_<x>_by_<y>`, `axis_heads_*`. `neighbors`: `pairs.tsv` (was `neighbors.tsv`; `compare` keeps `neighbors.tsv`); `extract`: `summary.json`; `figures`:
+`metrics.json` and panel figures without `fig_`. Examples: no `--prefix` on drivers and no `--drivers-prefix`; heat shock's second fit is `axis_within_study_*`;
+levels tables `axis_<name>_metadata.tsv`; csrA DESeq2 files `deseq_<study>_{counts,samples,results}.tsv`; overview and colinearity figures without `fig_`.
+Axis example folders renamed (user decision 2026-12-18; `git mv`, uncommitted until the user says): `axis_oxygen` (was `oxygen_axis`), `axis_temperature`
+(`temperature_axis`), `axis_carbon_source_quality` (`carbon_source`), `axis_heat_shock` (`heat_shock_treatment`), `axis_csrA_knockout` (`csrA_knockouts`).
+`axis_acid` (`low_pH_growth`; the user's name for it). Every older example name in this file refers to these.
+`atlas_vs_single_study` on the bundle of 2026-12-18 (user request; README rewritten, uncommitted; the same comparison on each of the 8 seeds in
+`work/avs_seeds/`, `by_seed.tsv`). Genes: the atlas is ahead of the meta-analysis for phase in every study and seed (0.63 against 0.56), and on average for
+temperature (0.34-0.38 against 0.30) and oxygen (0.33-0.37 against 0.32), not study by study (p 0.23, 0.31). Placing without a control: ahead below 37 C (0.86
+against 0.74) and for low-oxygen samples (0.81 against 0.71); NOT above 37 C any more (0.79 against 0.85; 24-column model 0.99) nor for phase. Specificity is
+NOT a steady gain: |r| of the atlas score with phase or medium is 0.28 / 0.13 / 0.28 on average (meta 0.61 / 0.37 / 0.61) but ranges over the seeds 0.09-0.48
+(temperature) and 0.14-0.45 (oxygen), and it moved as much between the last three bundles (oxygen 0.26, 0.09, 0.42); on the shipped seed the oxygen score
+follows the phase call at 0.42. Do not quote one seed's specificity as a property of the model.
+`atlas_vs_meta_analysis` (was `atlas_vs_single_study`; user decisions 2026-12-19, plan `~/.claude/plans/linear-beaming-bentley-of-849dd003-...md`; uncommitted
+until the user says; it supersedes the note above on the example's figure). Figure of TWO rows (`scripts/fig_summary.py`, was `fig_value_added.py`): genes =
+share of the held-out study's strong genes with the direction right (one other study, meta-analysis, atlas decoder: all from the same studies); samples =
+AUROC without a control (one other study, meta-analysis, the embedding axis fitted on the same studies, and set apart the whole-atlas axis or call).
+`run.sh` runs the comparison on every seed (`atlas/seeds/seed_<n>/`, `SEEDS=0` off): shipped seed full circles, the others small; a study's atlas value is
+its mean over the seeds; letters from paired signed-rank tests over the held-out studies, Holm within a panel (`leakage.holm`, `compact_letters`); 5 studies
+cannot reach 0.05. `compare.py` writes `r_strong` and `r_all` (was `r`). Specificity and the correlations are in the README and
+`figures_atlas_vs_meta_analysis.tsv`, not drawn. RESULT: the atlas beats the meta-analysis only for growth-phase genes (0.85 against 0.82, 9 of 10 studies,
+Holm p 0.006); temperature genes 0.73 against 0.69 (p 0.19); samples: the same-studies axis is higher on average everywhere (0.88 / 0.99 / 0.91 against 0.78 /
+0.96 / 0.82) but not after correction; the whole-atlas axis places samples NO better than the same-studies axis (phase 0.95 against 0.99 in 10 of 10, oxygen
+0.83 against 0.91 in 5 of 5). Do not claim the atlas beats a meta-analysis beyond growth-phase genes.
+Later the same day (user decisions): temperature in this example is COOL (15 to 30 C) AGAINST 37 C, two classes like the other conditions (8 studies); pairs
+above 37 C are out (until then every neighbouring pair of temperatures was one contrast per 10 C, which took the heat response for the cold response
+continued); panels that cannot be tested (5 studies) carry no letters; the panel titles name the two states; the README tables have conditions as rows. With
+it: temperature genes 0.62 / 0.67 / 0.71 (one study, meta-analysis, atlas; no differences, atlas against meta-analysis in 5 of 8 studies), samples 0.68 a /
+0.78 ab / 0.87 b / 0.89 b (the two atlas scores ahead of a single study only); the numbers in the note above for temperature are of the earlier definition.
 Covariate-term ablation (user question 2026-12-18: does the decoder's linear covariate term earn its place?; scratch copy `work/covariate_ablation/code` of
 c19803d, option `hparams.cov_term` = "all" | "none" | names joined by "+", a mask on the covariates inside `models.covariate_term`; the covariates stay in the
 model because the GC-cleaned inputs read gc_slope and gc_curv, which is why `--covariates` cannot switch the term off): `outputs/sweeps/models_covterm_noterm|

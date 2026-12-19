@@ -62,8 +62,8 @@ ecoli_atlas compare --embeddings atlas --models $M --atlas-metadata ../../atlas_
 `embed` writes the embedding, the three calls (`atlas/embed_predictions.tsv`) and the sample table; it printed no
 warnings (1.8-2.5 million reads on CDS features per library, no genomic DNA, every GC fit present). `compare` finds
 each sample's 15 nearest atlas samples and summarises them per sample (`atlas/compare_summary.tsv`, `compare_neighbors.tsv`)
-and per condition (`group_summary.tsv`, `group_neighbors.tsv`, `fig_head_by_group`, `fig_neighbor_labels`,
-`fig_query_distances`).
+and per condition (`group_summary.tsv`, `group_neighbors.tsv`, `head_by_group`, `neighbor_labels`,
+`query_distances`).
 
 **`--exclude-study GSE147611`.** The atlas holds these six libraries already (projected, not fitted: a TEST study),
 so without the option each sample's nearest atlas sample is its own atlas copy, at distance 0 (the recount here

@@ -6,7 +6,7 @@
 > 2026-12-17 and are replaced when the example is rerun on the current one. This example
 > keeps two subfolders in `atlas/` instead of a prefix on every file: its scripts share the two folders.
 
-The [lab_strain_exponential_LB_variation](../lab_strain_exponential_LB_variation/README.md) example (fig_batch_tracking) shows that
+The [lab_strain_exponential_LB_variation](../lab_strain_exponential_LB_variation/README.md) example (batch_tracking) shows that
 LB exponential cultures of the lab strains follow the growth rate for most regulons, but the flagellar regulons (FlhDC,
 FliA) are on in some studies and off in others. This example takes the reads of those samples (116 when they were sequenced, 8 of them in studies the parent
 example has since left out), calls their
@@ -37,7 +37,7 @@ environment), bowtie2, R and breseq 0.40 on PATH.
 ## Method
 
 - **Samples** (`samples.tsv`, `reads.tsv`): the LB, mid-exponential, untreated wild-type lab-strain samples of
-  fig_batch_tracking, plus two controls from the read-based examples (GSE271069 MG1655, GSE147611 W3110).
+  batch_tracking, plus two controls from the read-based examples (GSE271069 MG1655, GSE147611 W3110).
 - **breseq** (`scripts/breseq.sh`): consensus mode, `-t` (RNA-seq coverage does not follow breseq's coverage model),
   `--junction-score-cutoff 0`. Chosen on a test of 11 samples: polymorphism mode added thousands of noise calls per
   sample, and consensus mode agreed best between replicates. Five large libraries (`junction_k50` in `reads.tsv`) cap
@@ -88,8 +88,8 @@ environment), bowtie2, R and breseq 0.40 on PATH.
 |---|---|
 | `fig_regulon_FlhDC`, `fig_regulon_FliA` | each sample's regulon against the ribosomal proteins; fill = genotype group, black ring = IS1H present (with a cross: flhD 5' end and promoter deleted) |
 | `fig_is1h_FlhDC`, `fig_is1h_FliA` | residual by IS1H state (`stats_is1h.tsv`: all nine regulons, K-12 and MG1655 only) |
-| `fig_genotype_grid` | one row per study and genotype group: IS1H, IS1I, IS5U, glpR, gatC and the FlhDC residual (`genotype_grid.tsv`) |
-| `fig_flhDC_locus` | motA, flhDC, IS1H and uspC with the flhDC transcription start seen in the reads, and the GSE328962 deletion |
+| `genotype_grid` | one row per study and genotype group: IS1H, IS1I, IS5U, glpR, gatC and the FlhDC residual (`genotype_grid.tsv`) |
+| `flhDC_locus` | motA, flhDC, IS1H and uspC with the flhDC transcription start seen in the reads, and the GSE328962 deletion |
 
 - Eight libraries of GSE126081 (GSM3591258-3591260, GSM3591271, GSM3591314-3591317) hold the reads of more than one
   strain and are dropped: 78-100% of another sample's fixed sites are at intermediate fractions in them (e.g. MC4100
