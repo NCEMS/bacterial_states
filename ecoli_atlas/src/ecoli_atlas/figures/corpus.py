@@ -50,5 +50,5 @@ def fig_corpus_composition(frame: pd.DataFrame, out_dir, formats) -> dict:
         ax.set_title(f"{pretty(col)}\n(n={t['n']})", fontsize=11)
     fig.suptitle(f"{len(frame)} samples in {frame['GSE'].nunique()} studies", fontsize=12)
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_corpus_composition", formats)
+    savefig(fig, out_dir, "corpus_composition", formats)
     return {"n_samples": int(len(frame)), "composition": tables}

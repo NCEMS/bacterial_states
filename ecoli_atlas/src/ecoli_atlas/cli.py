@@ -396,6 +396,7 @@ def cmd_drivers(args) -> int:
     tables, _, splits = _training_inputs(args, cfg)
     data = build_training(tables, bundles[0].fs, cfg, splits)           # the same for every seed of a sweep: one split
     label = f"axis_{axis['name']}" if axis else args.head
+    subject = axis["name"] if axis else args.head           # in the file names: drivers_<variant>_<subject>_<content>
     classes = axis["categories"] if axis else data.fit_classes[args.head]
     if axis:
         category = axis["category"].reindex([str(i) for i in data.ids]).fillna("").to_numpy()
@@ -432,18 +433,19 @@ def cmd_drivers(args) -> int:
         feat = read_feature_table(args.features)
         logx = data.expression
         unit = expression_units(feat, data.fs.ids, logx[data.tr_rows], data.splits["gse"].to_numpy()[data.tr_rows], min_r=args.unit_r)
-        if args.modules:                # curated modules: read once, matched to the model features by symbol or locus tag
-            from .modules import membership, read_module_table, whole_regulons
+        mod_label = " + ".join(x for x in (str(args.modules) if args.modules else "", "the package's GO terms" if args.go else "") if x)
+        if args.modules or args.go:     # curated modules: read once, matched to the model features by symbol or locus tag
+            from .modules import membership, read_module_tables, whole_regulons
             f_sym = feat["Symbol"].reindex(data.fs.ids).fillna("").astype(str).to_numpy()
             f_lt = (feat["Locus_Tag"].reindex(data.fs.ids).fillna("").astype(str).to_numpy() if "Locus_Tag" in feat.columns
                     else np.array([""] * data.fs.n))
-            mods = read_module_table(args.modules)
+            mods = read_module_tables(args.modules, args.go)
             if not args.directed_regulons:       # an attribution has no direction of regulation: a regulator's targets as one set
                 mods = whole_regulons(mods)
             mod_table, mod_G = membership(mods, f_sym, f_lt, args.module_min, args.module_max, weighted=not args.unweighted_modules)
             if not len(mod_table):
-                raise ValueError(f"{args.modules}: no module has {args.module_min}-{args.module_max} genes of the model")
-            _info(f"{len(mod_table)} modules of {args.modules} with {args.module_min}-{args.module_max} model features"
+                raise ValueError(f"{mod_label}: no module has {args.module_min}-{args.module_max} genes of the model")
+            _info(f"{len(mod_table)} modules of {mod_label} with {args.module_min}-{args.module_max} model features"
                   + (f"; {int(mod_table['weighted'].sum())} scored with their gene weights" if mod_table["weighted"].any() else ""))
         n_units = len(np.unique(unit))
         _info(f"{data.fs.n} features in {n_units} expression units ({int((np.bincount(np.unique(unit, return_inverse=True)[1]) > 1).sum())} with more than one gene)")
@@ -452,6 +454,7 @@ def cmd_drivers(args) -> int:
         formats = tuple(f for f in args.formats.split(",") if f)
         apply_style()
         summaries = []
+        variant_stem = f"drivers_{'within_study' if position is not None else 'across_atlas'}_{subject}"
         for low, high in contrasts:
             per_gene, per_unit, per_summary, per_study = [], [], [], []
             for p, b in zip(paths, bundles):
@@ -507,12 +510,12 @@ def cmd_drivers(args) -> int:
                             "units_shared": int((units["shared"] != 0).sum()),
                             "units_one_study": int((units["top_study_share"] >= 0.8).sum()),
                             "top_units_shared": list(units.sort_values("shared_rank")["unit"].head(args.top))}
-            name = f"{label}_within_study" if position is not None else f"{label}_{low}_to_{high}"
-            genes.to_csv(out / f"drivers_{name}.tsv", sep="\t", index=False, float_format="%.5g")
-            units.to_csv(out / f"units_{name}.tsv", sep="\t", index=False, float_format="%.5g")
-            stem = name if position is not None else None          # within studies: the files are not named after two classes
-            fig_drivers(genes, label, low, high, out, formats, top=args.top, stem=stem)
-            fig_drivers(units, label, low, high, out, formats, top=args.top, label="unit", name="units", stem=stem)
+            # the contrast is in the tables' columns, the JSON and the figure titles; in the name only to tell several apart
+            name = variant_stem + (f"_{low}_to_{high}" if len(contrasts) > 1 else "")
+            genes.to_csv(out / f"{name}_genes.tsv", sep="\t", index=False, float_format="%.5g")
+            units.to_csv(out / f"{name}_units.tsv", sep="\t", index=False, float_format="%.5g")
+            fig_drivers(genes, label, low, high, out, formats, top=args.top, file=f"{name}_genes")
+            fig_drivers(units, label, low, high, out, formats, top=args.top, label="unit", name="units", file=f"{name}_units")
             summary = dict(per_summary[0])
             if by_study:
                 summary["by_study"] = by_study
@@ -530,22 +533,22 @@ def cmd_drivers(args) -> int:
                     except ValueError as e:                     # too few genes of one direction for any set
                         summary["gsea"][d] = {"skipped": str(e)}
                         continue
-                    res.to_csv(out / f"gsea_{name}_{d}.tsv", sep="\t", index=False, float_format="%.5g")
+                    res.to_csv(out / f"{name}_gsea_{d}.tsv", sep="\t", index=False, float_format="%.5g")
                     fig_gsea_bars(res, f"GO terms of the {label} drivers, {low} → {high}: genes {word} in {high} ({int(sub.sum())})",
-                                  out, f"fig_gsea_{name}_{d}", formats, top=args.top, both=True,
+                                  out, f"{name}_gsea_{d}", formats, top=args.top, both=True,
                                   up_label=f"{word} in {high}, change moves the score towards {high}",
                                   down_label=f"{word} in {high}, change moves the score towards {low}")
                     summary["gsea"][d] = info
-            if args.modules:                # curated modules scored with the attributions of every seed and study
+            if args.modules or args.go:     # curated modules scored with the attributions of every seed and study
                 from .figures.modules import fig_modules
                 from .modules import score_modules, summary as module_summary
                 fc = genes.set_index("feature")["log2fc"].reindex(data.fs.ids).to_numpy()
                 mres = score_modules(np.stack(per_study), unit, mod_table, mod_G, f_sym, fc, n_null=args.module_null,
                                      top_k=args.top_units // 4 or 1, n_joint=args.joint_boot,
                                      study_names=per_summary[0].get("studies"))
-                mres.to_csv(out / f"modules_{name}.tsv", sep="\t", index=False, float_format="%.5g")
-                fig_modules(mres, f"Modules of the {label} drivers, {low} → {high}", high, low, out, f"fig_modules_{name}", formats)
-                summary["modules"] = {"table": str(args.modules), "null_draws": args.module_null,
+                mres.to_csv(out / f"{name}_modules.tsv", sep="\t", index=False, float_format="%.5g")
+                fig_modules(mres, f"Modules of the {label} drivers, {low} → {high}", high, low, out, f"{name}_modules", formats)
+                summary["modules"] = {"table": mod_label, "null_draws": args.module_null,
                                       "regulons": "by direction" if args.directed_regulons else "whole", "namespaces": module_summary(mres)}
             for k in ("score_gap_high_minus_baseline", "sum_of_attributions"):
                 summary[k] = float(np.mean([s[k] for s in per_summary]))
@@ -588,7 +591,7 @@ def cmd_drivers(args) -> int:
               "unit_min_correlation": args.unit_r, "contrasts": summaries}
     if axis:
         report["axis"] = {"summary": str(args.axis), "name": axis["name"], "column": axis["column"], "score": axis["method"]}
-    _write_json(report, out / f"drivers_{label}.json")
+    _write_json(report, out / f"{variant_stem}_summary.json")
     _info(f"wrote the driver tables and figures to {out}")
     return 0
 
@@ -622,11 +625,13 @@ def cmd_responses(args) -> int:
             category = axis["category"].reindex([str(i) for i in data.ids]).fillna("").to_numpy()
             position = pd.Series(category).map({c: i for i, c in enumerate(order)}).to_numpy(dtype=float)
             label, low, high = f"axis_{axis['name']}", order[0], order[-1]
+            subject = axis["name"]                   # in the file names: responses_<subject>_<content>
         else:
             classes = data.fit_classes[args.head]
             y = data.y_fit[args.head]
             position = np.where(y >= 0, y, np.nan).astype(float)
             label, low, high = args.head, classes[0], classes[-1]
+            subject = args.head
         if args.within_x:
             if args.within_x not in data.meta.columns:
                 raise ValueError(f"--within-x: the metadata has no column {args.within_x!r}")
@@ -657,21 +662,21 @@ def cmd_responses(args) -> int:
         if dd:        # the tables of `drivers` for the same axis or head: within studies, or its contrast of the end classes
             from .outputs import prefixed_name
             dfile = lambda name: dd / prefixed_name(args.drivers_prefix or "", name)      # as `drivers --prefix` named them
-            stem = next((n for n in (f"{label}_within_study", f"{label}_{low}_to_{high}") if dfile(f"drivers_{n}.tsv").exists()), None)
+            candidates = (f"drivers_within_study_{subject}", f"drivers_across_atlas_{subject}", f"drivers_across_atlas_{subject}_{low}_to_{high}")
+            stem = next((n for n in candidates if dfile(f"{n}_genes.tsv").exists()), None)
             if stem is None:
-                raise ValueError(f"--drivers {dd}: no {dfile(f'drivers_{label}_within_study.tsv').name} or "
-                                 f"{dfile(f'drivers_{label}_{low}_to_{high}.tsv').name}")
-            genes = with_attribution(genes, pd.read_csv(dfile(f"drivers_{stem}.tsv"), sep="\t"), "feature")
-            units = with_attribution(units, pd.read_csv(dfile(f"units_{stem}.tsv"), sep="\t"), "unit_id")
-        genes.to_csv(out / f"responses_{label}.tsv", sep="\t", index=False, float_format="%.5g")
-        units.to_csv(out / f"response_units_{label}.tsv", sep="\t", index=False, float_format="%.5g")
+                raise ValueError(f"--drivers {dd}: no " + " or ".join(dfile(f"{n}_genes.tsv").name for n in candidates))
+            genes = with_attribution(genes, pd.read_csv(dfile(f"{stem}_genes.tsv"), sep="\t"), "feature")
+            units = with_attribution(units, pd.read_csv(dfile(f"{stem}_units.tsv"), sep="\t"), "unit_id")
+        genes.to_csv(out / f"responses_{subject}_genes.tsv", sep="\t", index=False, float_format="%.5g")
+        units.to_csv(out / f"responses_{subject}_units.tsv", sep="\t", index=False, float_format="%.5g")
         head_title = f"Responses along {label}, {low} → {high}"
-        fig_responses(genes, f"{head_title}: genes", high, out, f"fig_responses_{label}", formats, top=args.top, per=per)
-        fig_responses(units, f"{head_title}: expression units", high, out, f"fig_response_units_{label}", formats, top=args.top,
+        fig_responses(genes, f"{head_title}: genes", high, out, f"responses_{subject}_genes", formats, top=args.top, per=per)
+        fig_responses(units, f"{head_title}: expression units", high, out, f"responses_{subject}_units", formats, top=args.top,
                       label="unit", per=per)
         if dd:
             fig_response_vs_attribution(genes, f"Response and attribution of every gene, {label} ({low} → {high})", high, low, out,
-                                        f"fig_response_vs_attribution_{label}", formats, per=per)
+                                        f"responses_{subject}_vs_drivers_units", formats, per=per)
         ok = (genes["response_lo"] > 0) | (genes["response_hi"] < 0)
         summary = {"label": label, "low": low, "high": high, "per": per, "studies": studies, "n_samples": int(n_used),
                    "study_draws": args.boot, "genes": int(len(genes)), "units": int(len(units)),
@@ -682,40 +687,41 @@ def cmd_responses(args) -> int:
         if dd:
             both = genes.dropna(subset=["attribution"])
             g_ok = ok.reindex(both.index)
-            summary["drivers"] = str(dfile(f"drivers_{stem}.tsv"))
+            summary["drivers"] = str(dfile(f"{stem}_genes.tsv"))
             summary["responding_genes_by_reading"] = {f"{d}_{r}": int((g_ok & (both["direction"] == d) & (both["reading"] == r)).sum())
                                                       for d in ("up", "down") for r in ("towards", "against")}
             summary["rank_correlation_of_absolute_response_and_absolute_attribution"] = float(
                 both["response"].abs().corr(both["attribution"].abs(), method="spearman"))
-        if args.modules:   # modules with the direction of their members: repressed targets and negative-weight genes count -1
+        if args.modules or args.go:   # modules with the direction of their members: repressed targets and negative-weight genes count -1
             from .figures.modules import fig_modules
-            from .modules import read_module_table, score_signed_modules, signed_membership
+            from .modules import read_module_tables, score_signed_modules, signed_membership
+            mod_label = " + ".join(x for x in (str(args.modules) if args.modules else "", "the package's GO terms" if args.go else "") if x)
             f_lt = (feat["Locus_Tag"].reindex(ids).fillna("").astype(str).to_numpy() if "Locus_Tag" in feat.columns
                     else np.array([""] * len(ids)))
-            raw = read_module_table(args.modules)
-            if "genes_negative" not in raw.columns:
+            raw = read_module_tables(args.modules, args.go)
+            if args.modules and "genes_negative" not in raw.columns:
                 _info(f"note: {args.modules} has no genes_negative column (built before 2026-12-16): every iModulon member counts +1; "
                       "`ecoli_atlas download modules` builds it again with the gene weights' signs")
             mod_table, S = signed_membership(raw, sym, f_lt, args.module_min, args.module_max, weighted=not args.unweighted_modules)
             if not len(mod_table):
-                raise ValueError(f"{args.modules}: no module has {args.module_min}-{args.module_max} genes of the model")
+                raise ValueError(f"{mod_label}: no module has {args.module_min}-{args.module_max} genes of the model")
             mres = score_signed_modules(F, unit, mod_table, S, sym, n_null=args.module_null, n_boot=args.boot, study_names=studies)
-            if dd and dfile(f"modules_{stem}.tsv").exists():
-                dm = pd.read_csv(dfile(f"modules_{stem}.tsv"), sep="\t").drop_duplicates("term").set_index("term")
+            if dd and dfile(f"{stem}_modules.tsv").exists():
+                dm = pd.read_csv(dfile(f"{stem}_modules.tsv"), sep="\t").drop_duplicates("term").set_index("term")
                 mres = mres.join(dm[["z_net", "fdr_net"]].rename(columns={"fdr_net": "attribution_fdr"}), on="term")
                 fig_module_response_vs_attribution(mres, f"Response and attribution of every module, {label} ({low} → {high})", high, low,
-                                                   out, f"fig_response_vs_attribution_modules_{label}", formats)
-            mres.to_csv(out / f"response_modules_{label}.tsv", sep="\t", index=False, float_format="%.5g")
-            fig_modules(mres, f"Responses of the modules along {label}, {low} → {high}", high, low, out, f"fig_response_modules_{label}",
+                                                   out, f"responses_{subject}_vs_drivers_modules", formats)
+            mres.to_csv(out / f"responses_{subject}_modules.tsv", sep="\t", index=False, float_format="%.5g")
+            fig_modules(mres, f"Responses of the modules along {label}, {low} → {high}", high, low, out, f"responses_{subject}_modules",
                         formats, value="z", colours=f"red: more active in {high} (activated targets up, repressed down), blue: less",
                         xlabel="z of the module's response", draws="study draws")
-            summary["modules"] = {"table": str(args.modules), "null_draws": args.module_null,
+            summary["modules"] = {"table": mod_label, "null_draws": args.module_null,
                                   "passing_fdr_0.05": {sv: int(((mres["source"] == sv) & (mres["fdr"] < 0.05)).sum())
                                                        for sv in sorted(mres["source"].unique())}}
     except (ValueError, ImportError, OSError, KeyError) as e:
         _info(f"error: {e}")
         return 2
-    _write_json(summary, out / f"responses_{label}.json")
+    _write_json(summary, out / f"responses_{subject}_summary.json")
     n_ok = summary["genes_with_a_range_that_excludes_0"]
     _info(f"{label}: {n_used} samples in {len(studies)} studies with two or more positions ({per}); {n_ok['up']} genes go up and "
           f"{n_ok['down']} down with a range over the study draws that excludes 0")
@@ -893,7 +899,7 @@ def cmd_neighbors(args) -> int:
     except ValueError as exc:
         _info(f"error: {exc}")
         return 1
-    _info(f"wrote neighbors.tsv, summary.tsv ({report['n_query']} query samples) and study_summary.tsv "
+    _info(f"wrote pairs.tsv, summary.tsv ({report['n_query']} query samples) and study_summary.tsv "
           f"({len(report['found'])} studies) to {args.out}")
     return 0
 
@@ -1016,10 +1022,10 @@ def cmd_figures(args) -> int:
     ok = True
     if model_names:
         metrics, ok = _model_figures(args, model_names, out, formats)
-        path = out / "figure_metrics.json"          # a run of some figures (--only) keeps the entries of the others
+        path = out / "metrics.json"          # a run of some figures (--only) keeps the entries of the others
         earlier = json.loads(path.read_text()) if path.exists() else {}
         _write_json((earlier if earlier.get("models") == metrics["models"] else {}) | metrics, path)
-    _info(f"wrote {', '.join(names)} to {out}" + ("" if ok else "; a figure failed or a check against the bundle did not pass (figure_metrics.json)"))
+    _info(f"wrote {', '.join(names)} to {out}" + ("" if ok else "; a figure failed or a check against the bundle did not pass (metrics.json)"))
     return 0 if ok or not args.strict else 1
 
 
@@ -1189,7 +1195,7 @@ def cmd_axes(args) -> int:
                 _info(f"error: --seeds: the embedding of {d.name} lacks samples of the bundle's embedding")
                 return 1
             seed_Z[d.name] = e.to_numpy(dtype=np.float64)
-        if query_ids:                            # each seed's calls of the query samples, for fig_heads_series
+        if query_ids:                            # each seed's calls of the query samples, for the figure axis_heads_series
             seed_heads = {}
             for d in dirs:
                 f = qfile(SEEDS_DIR) / d.name / "predictions.tsv"
@@ -1469,7 +1475,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="drivers within studies instead of a contrast of classes: the path starts at each study's own mean profile "
                     "and a gene's attribution is regressed on its samples' class rank within the study (for --axis: the rank of "
                     "the category, held-out ones included), so that what differs between the studies of two classes does not "
-                    "enter; studies with two or more classes are used, each once. Writes drivers_<head>_within_study.tsv, units_..")
+                    "enter; studies with two or more classes are used, each once. Writes drivers_within_study_<head or axis>_genes.tsv, _units.tsv, ..; a contrast of two classes writes drivers_across_atlas_..")
     sp.add_argument("--within-x", metavar="COLUMN",
                     help="with --within-study: regress on this numeric metadata column instead of the class rank "
                     "(e.g. growth_temperature: attribution per degree)")
@@ -1480,9 +1486,9 @@ def build_parser() -> argparse.ArgumentParser:
                     "values when all have the same sign, else 0) with `shared_rank`, `top_study` / `top_study_share` (the study "
                     "with the largest value and its part of the total) and `studies_same_change`")
     sp.add_argument("--gsea", action="store_true", help="also the GO-term enrichment of the genes ranked by attribution "
-                    "(gsea_<contrast>.tsv, fig_gsea_<contrast>; needs gseapy)")
-    sp.add_argument("--modules", metavar="TSV", help="also score curated gene modules (modules_<contrast>.tsv, "
-                    "fig_modules_<contrast>_<source>): a module table from `ecoli_atlas download modules` (regulons, iModulons, KEGG) "
+                    "(.._gsea_up.tsv, .._gsea_down.tsv and their figures; needs gseapy)")
+    sp.add_argument("--modules", metavar="TSV", help="also score curated gene modules (.._modules.tsv, "
+                    "figures .._modules_<source>): a module table from `ecoli_atlas download modules` (regulons, iModulons, KEGG) "
                     "or any table with term, namespace, name, genes")
     sp.add_argument("--directed-regulons", action="store_true", help="with --modules: keep a regulator's activated and "
                     "repressed targets as two sets, as the module table has them (default: one set of all its targets)")
@@ -1493,6 +1499,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")
     add_device(sp)
+    sp.add_argument("--go", action="store_true", help="score the GO terms shipped with the package as modules too, with or without "
+                    "--modules: one table row per term and one figure per ontology (go_biological_process, go_molecular_function, "
+                    "go_cellular_component); KEGG pathways and KEGG modules are likewise ranked and drawn apart")
     sp.add_argument("--unweighted-modules", action="store_true", help="with --modules: count every member of an iModulon the same "
                     "(default: by its gene weight, where the module table has the weights)")
     sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. drivers_), so "
@@ -1503,7 +1512,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "within studies (the data alone, no attribution)",
                         description="The response of every gene: the slope of its log2 expression on the samples' position (the rank of "
                         "their class or category, or --within-x) inside every study with two or more positions, and the mean of the "
-                        "studies. Writes responses_<label>.tsv (genes), response_units_<label>.tsv and their figures, with the 2.5% to "
+                        "studies. Writes responses_<head or axis>_genes.tsv, _units.tsv and their figures, with the 2.5% to "
                         "97.5% range over draws of the studies. No model is run: --models gives the feature set and the preprocessing.")
     add_tables(sp)
     sp.add_argument("--models", required=True, help="model bundle (for the feature set and the preprocessing of the counts)")
@@ -1514,9 +1523,9 @@ def build_parser() -> argparse.ArgumentParser:
                     "(e.g. growth_temperature), for the samples that have a class or category")
     sp.add_argument("--drivers", metavar="DIR", help="the output directory of `ecoli_atlas drivers` for the same axis or head: adds "
                     "`attribution` and `reading` to the tables and draws the response against the attribution "
-                    "(fig_response_vs_attribution_<label>, and for --modules fig_response_vs_attribution_modules_<label>)")
-    sp.add_argument("--modules", metavar="TSV", help="also score curated gene modules by their response (response_modules_<label>.tsv, "
-                    "fig_response_modules_<label>_<source>): a regulator's repressed targets and an iModulon's negative-weight genes "
+                    "(responses_.._vs_drivers_units, and for --modules responses_.._vs_drivers_modules)")
+    sp.add_argument("--modules", metavar="TSV", help="also score curated gene modules by their response (responses_.._modules.tsv, "
+                    "figures responses_.._modules_<source>): a regulator's repressed targets and an iModulon's negative-weight genes "
                     "count with the opposite sign, so that a positive value is a more active regulator or iModulon")
     sp.add_argument("--module-null", type=int, default=10000, metavar="N", help="null draws of the module scores (10000)")
     sp.add_argument("--module-min", type=int, default=3, help="smallest module scored, in model genes (3)")
@@ -1526,6 +1535,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--unit-r", type=float, default=0.6, help="within-study correlation at which neighbouring genes are joined into a unit")
     sp.add_argument("--out", required=True)
     sp.add_argument("--formats", default="pdf,png")
+    sp.add_argument("--go", action="store_true", help="score the GO terms shipped with the package as modules too, with or without "
+                    "--modules: one table row per term and one figure per ontology (go_biological_process, go_molecular_function, "
+                    "go_cellular_component); KEGG pathways and KEGG modules are likewise ranked and drawn apart")
     sp.add_argument("--unweighted-modules", action="store_true", help="with --modules: count every member of an iModulon the same "
                     "(default: by its gene weight, where the module table has the weights)")
     sp.add_argument("--prefix", metavar="TEXT", help="write every file to --out under a name that starts with TEXT (e.g. responses_), so "
@@ -1686,7 +1698,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "they span more than 20-fold, else linear")
     sp.add_argument("--query", help="new samples to place on the axes: an `embed` output directory (or its embedding.tsv) made with the "
                     "same bundle; they are only scored, by the model of all fitted samples, and drawn over the map of two axes. With the "
-                    "directory's predictions.tsv the calls (probabilities, 0-1) are drawn too: fig_heads_series, fig_heads_phase_by_medium")
+                    "directory's predictions.tsv the calls (probabilities, 0-1) are drawn too: axis_heads_series, axis_heads_phase_by_medium")
     sp.add_argument("--query-study", default="query", help="study label of the --query samples (default: query)")
     sp.add_argument("--exclude-study", action="append", metavar="GSE",
                     help="leave the atlas samples of this study out of the fits and the tables (repeatable), e.g. the study the "
@@ -1757,7 +1769,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--models", required=True, help="model bundle")
     sp.add_argument("--oxygen-studies", default=",".join(OXYGEN_CASE_STUDIES), help="comma-separated studies of the oxygen case study")
     sp.add_argument("--gsea", action="store_true", help="oxygen, uti: preranked GSEA of the genes along the axis against GO terms "
-                    "(<name>_gsea_go.tsv, fig_<name>_gsea_go)")
+                    "(<name>_gsea_go.tsv and its figure)")
     sp.add_argument("--modules", metavar="TSV", help="oxygen, uti: the same against a curated module table (atlas_data/modules/modules.tsv "
                     "from `ecoli_atlas download modules`: KEGG pathways and modules, RegulonDB regulons, iModulons; <name>_gsea_modules.tsv, one figure per database)")
     sp.add_argument("--n-perm", type=int, default=1000, help="permutations of the paired tests")

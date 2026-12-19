@@ -12,7 +12,7 @@ CHANGE_LIMIT = 3.0          # log2 fold change at which a bar has the full colou
 
 
 def fig_drivers(table: pd.DataFrame, head: str, low: str, high: str, out_dir, formats, top: int = 25,
-                label: str = "symbol", name: str = "drivers", stem: str | None = None) -> None:
+                label: str = "symbol", name: str = "drivers", stem: str | None = None, file: str | None = None) -> None:
     """The genes whose change moves the score most towards the high class. Left: those that are
     higher in the high class; right: those that are lower. Bars are the attribution, coloured by the
     change in the data (red: higher in the high class, blue: lower; the deeper the larger the log2 fold
@@ -61,4 +61,4 @@ def fig_drivers(table: pd.DataFrame, head: str, low: str, high: str, out_dir, fo
     fig.tight_layout()
     bar = fig.colorbar(mappable, ax=list(axes), shrink=0.5, pad=0.02, extend="both")
     bar.set_label(f"log2 change in the data, {low} → {high}", fontsize=10)
-    savefig(fig, out_dir, f"fig_{name}_{stem}" if stem else f"fig_{name}_{head}_{low}_to_{high}", formats)
+    savefig(fig, out_dir, file or (f"{name}_{stem}" if stem else f"{name}_{head}_{low}_to_{high}"), formats)      # file: the whole file stem

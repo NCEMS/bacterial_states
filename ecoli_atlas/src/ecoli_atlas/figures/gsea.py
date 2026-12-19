@@ -147,10 +147,10 @@ def fig_gsea_batch(ctx, out_dir, formats, permutations: int = 10000, gene_sets=N
     laboratory strains (``pca.lab_subsets``: MG1655, BW25113 and the other K-12, B, C and W strains; exponential,
     untreated wild type, LB), pooled: genes by the SD of their per-study means (each strain of a study apart). A gene called missing from a sample's
     strain is left out of that sample's study mean (a strain's deletions would otherwise top the ranking). Writes `gsea_batch.tsv` and
-    `fig_gsea_batch_go` (the ``top`` GO terms by NES). ``sides="one"`` (default): which processes are the most
+    `gsea_batch_go` (the ``top`` GO terms by NES). ``sides="one"`` (default): which processes are the most
     study-variable; "two" also gives the least variable ones, with negative NES, in a second panel. With ``modules``
     (a module table of `ecoli_atlas download modules`) the same test of its sets: `gsea_batch_modules.tsv` and one bar
-    figure per database of ``module_databases``, `fig_gsea_batch_<database>`. RegulonDB is tested as whole regulons
+    figure per database of ``module_databases``, `gsea_batch_<database>`. RegulonDB is tested as whole regulons
     (``modules.whole_regulons``: activated and repressed targets together), since the ranking has no direction."""
     from ..gsea import run
     from .pca import batch_ranking, lab_subsets
@@ -172,7 +172,7 @@ def fig_gsea_batch(ctx, out_dir, formats, permutations: int = 10000, gene_sets=N
     except ValueError as e:                              # e.g. too few ranked genes for any set (small test tables)
         return summary | {"skipped": str(e)}
     res.to_csv(f"{out_dir}/gsea_batch.tsv", sep="\t", index=False, float_format="%.5g")
-    fig_gsea_by_database(res.assign(database="GO"), title, out_dir, "fig_gsea_batch", formats, top=top,
+    fig_gsea_by_database(res.assign(database="GO"), title, out_dir, "gsea_batch", formats, top=top,
                          up_label="most study-variable", down_label="least study-variable", down=both)
     summary["go"] = info
     if modules:
@@ -185,7 +185,7 @@ def fig_gsea_batch(ctx, out_dir, formats, permutations: int = 10000, gene_sets=N
         minfo["gene_sets"] = f"{modules} (RegulonDB: whole regulons)"
         mres.to_csv(f"{out_dir}/gsea_batch_modules.tsv", sep="\t", index=False, float_format="%.5g")
         summary["modules"] = minfo
-        summary["module_figures"] = fig_gsea_by_database(mres, title, out_dir, "fig_gsea_batch", formats, top=top,
+        summary["module_figures"] = fig_gsea_by_database(mres, title, out_dir, "gsea_batch", formats, top=top,
                                                          up_label="most study-variable", down_label="least study-variable",
                                                          databases=list(module_databases), down=both)
     return summary

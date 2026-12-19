@@ -205,7 +205,7 @@ def example_genes(R: np.ndarray, cols: np.ndarray, feature, sym, k: int = MAX_EX
     return np.concatenate([order[known], order[~known]])[:k]
 
 
-def plot_batch_clusters(R, clusters, groups, labels, study_labels, out_dir, formats, Cm, name="fig_batch_clusters"):
+def plot_batch_clusters(R, clusters, groups, labels, study_labels, out_dir, formats, Cm, name="batch_clusters"):
     """The heat map (features by cluster and group x studies, both ordered by average linkage) with the correlation
     of the cluster means beside it."""
     import matplotlib.pyplot as plt
@@ -249,7 +249,7 @@ def plot_batch_clusters(R, clusters, groups, labels, study_labels, out_dir, form
 
 
 def fig_batch_clusters(ctx, out_dir, formats, modules=None) -> dict:
-    """Writes `fig_batch_clusters`, `batch_clusters.tsv`, `batch_cluster_genes.tsv`, `batch_cluster_correlations.tsv`
+    """Writes `batch_clusters`, `batch_clusters.tsv`, `batch_cluster_genes.tsv`, `batch_cluster_correlations.tsv`
     and, with the module table (``modules``), `batch_cluster_overlap.tsv` and the clusters' names."""
     rows, sidx, study_labels = sample_rows(ctx)
     if len(study_labels) < 6:

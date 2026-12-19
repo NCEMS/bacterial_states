@@ -13,7 +13,7 @@ def test_split_only_then_figures(train_args, atlas_files, tmp_path):
     assert sorted(p.name for p in out.iterdir()) == ["splits.csv"]
     figs = tmp_path / "figs"
     assert main(["figures", "--metadata", str(atlas_files["metadata"]), "--splits", str(out), "--out", str(figs), "--formats", "png"]) == 0
-    assert (figs / "fig_split_balance.png").stat().st_size > 10000 and (figs / "fig_corpus_composition.png").stat().st_size > 10000
+    assert (figs / "split_balance.png").stat().st_size > 10000 and (figs / "corpus_composition.png").stat().st_size > 10000
     table = pd.read_csv(figs / "split_balance.tsv", sep="\t")
     samples = table[(table["unit"] == "samples") & (table["label"] == "phase")]
     splits = pd.read_csv(out / "splits.csv", index_col=0)
@@ -36,11 +36,11 @@ def test_model_figures(trained, train_args, tmp_path):
     assert main(args) == 0
     for name in ("split_balance", "corpus_composition", "pca_mg1655_batch", "pca_bw_batch", "pca_strain_all_complex", "batch_genes",
                  "head_test_eval", "head_scores", "head_gene_correlates", "study_leakage", "threshold_curves", "atlas_umap", "atlas_umap3d"):
-        assert (figs / f"fig_{name}.png").stat().st_size > 3000, name
+        assert (figs / f"{name}.png").stat().st_size > 3000, name
     coords = pd.read_csv(figs / "atlas_map.tsv", sep="\t", index_col=0)
     assert {"umap1", "umap2", "umap3d_1", "umap3d_2", "umap3d_3", "gse", "split", "phase_score"} <= set(coords.columns)
     assert coords[["umap1", "umap3d_3"]].notna().all().all()
-    m = json.loads((figs / "figure_metrics.json").read_text())
+    m = json.loads((figs / "metrics.json").read_text())
     assert m["embedding_check"]["max_abs_diff"] < 1e-4                      # the bundle's embedding.tsv is made again
     assert m["test_metrics_vs_manifest"] and all(v["agree"] for v in m["test_metrics_vs_manifest"].values())
     assert {"input", "blocks", "embedding"} <= set(m["study_leakage"]["rates"]) <= {"input", "blocks", "embedding", "corrected", "decoded"}
@@ -84,7 +84,7 @@ def test_case_studies(trained, train_args, atlas_files, tmp_path):
     meta.loc[meta.index[rows[::2]], "oxygen"] = "anaerobic"
     res = run_oxygen(ctx, out, ("png",), studies=[test_studies[0]])
     assert res["n_samples"] == len(rows) and res["per_study"][test_studies[0]]["n_low"] == len(rows[::2])
-    assert 0 <= res["auroc_leave_one_out"] <= 1 and (out / "fig_oxygen_lda_projection.png").exists()
+    assert 0 <= res["auroc_leave_one_out"] <= 1 and (out / "oxygen_lda_projection.png").exists()
     try:
         run_oxygen(ctx, out, ("png",), studies=[train_study])
         raise AssertionError("a training study must be refused")
@@ -103,8 +103,8 @@ def test_case_studies(trained, train_args, atlas_files, tmp_path):
     meta.loc[meta.index[tr[1::2]], "amino_acids_supplied"] = "false"
     res = run_glu_cas(ctx, out, ("png",), study="GSE00", n_perm=20)
     assert res["fitted_by_the_model"] == (ctx.split[tr] == 1).any() and res["lda"]["treatments"] == {"CAS": 5, "GLU": 5}
-    assert res["paired"]["n_pairs"] == 2 and (out / "fig_glu_cas_lda_projection.png").exists()
-    assert not list(out.glob("*axis_genes*.png")) and not (out / "fig_glu_cas_axis.png").exists() and not (out / "fig_uti_axis.png").exists()
+    assert res["paired"]["n_pairs"] == 2 and (out / "glu_cas_lda_projection.png").exists()
+    assert not list(out.glob("*axis_genes*.png")) and not (out / "glu_cas_axis.png").exists() and not (out / "uti_axis.png").exists()
     assert (out / "uti_axis_genes.tsv").exists() and (out / "glu_cas_gene_correlations.tsv").exists()   # the gene tables stay
 
 
@@ -124,11 +124,11 @@ def test_case_study_pathway_analysis(tmp_path):
     assert t.loc["kegg:top", "nes"] > 0 > t.loc["imodulon:bottom", "nes"] and t.loc["imodulon:bottom", "namespace"] == "imodulon_x"
     assert t.loc["kegg:top", "database"] == "KEGG pathway" and t.loc["imodulon:bottom", "database"] == "iModulon"
     assert "gsea_modules" in res and "gsea_go" not in res                 # one figure per database
-    assert (tmp_path / "fig_oxygen_gsea_kegg_pathway.png").exists() and (tmp_path / "fig_oxygen_gsea_imodulon.png").exists()
+    assert (tmp_path / "oxygen_gsea_kegg_pathway.png").exists() and (tmp_path / "oxygen_gsea_imodulon.png").exists()
 
 
 def test_batch_tracking_plot(tmp_path):
-    """fig_batch_tracking from a per-study table: panels ordered by the between-study spread summed over the strains,
+    """batch_tracking from a per-study table: panels ordered by the between-study spread summed over the strains,
     one y span for every panel, r of each set with the x axis (phase score or ribosomal proteins); other lab strains as a
     third group; the top sets from the batch GSEA tables."""
     from ecoli_atlas.figures.batch_tracking import plot_batch_tracking, spreads, top_sets
@@ -140,7 +140,7 @@ def test_batch_tracking_plot(tmp_path):
     res = plot_batch_tracking(t, tmp_path, ("png",), {"regulondb:RpoS+": "RpoS (activated)"}, x="ribosome")
     assert list(res["sets"]) == list(spreads(t, ["regulondb:RpoS+", "regulondb:Crp+", "regulondb:FliA+"]).index)
     assert list(res["sets"])[0] == "regulondb:FliA+" and res["sets"]["regulondb:RpoS+"]["r"] < -0.9
-    assert res["y_span_log2"] == pytest.approx(8.0) and (tmp_path / "fig_batch_tracking.png").exists()
+    assert res["y_span_log2"] == pytest.approx(8.0) and (tmp_path / "batch_tracking.png").exists()
     assert res["sets"]["regulondb:RpoS+"]["r2"] > 0.95 and res["sets"]["regulondb:FliA+"]["r2"] < 0.3
     assert res["sets"]["regulondb:RpoS+"]["residual_sd"] < 0.2 < res["sets"]["regulondb:FliA+"]["residual_sd"]
     assert top_sets(tmp_path) is None                                        # no GSEA table

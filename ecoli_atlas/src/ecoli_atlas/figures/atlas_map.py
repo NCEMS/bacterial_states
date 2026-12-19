@@ -90,16 +90,16 @@ def _draw(df: pd.DataFrame, xcol: str, ycol: str, xlabel: str, ylabel: str, supt
 
 
 def fig_atlas_umap(ctx, out_dir, formats) -> dict:
-    """UMAP of the whole atlas embedding (``fig_atlas_umap``); writes the coordinates (``atlas_map.tsv``)."""
+    """UMAP of the whole atlas embedding (``atlas_umap``); writes the coordinates (``atlas_map.tsv``)."""
     df = _coords(ctx)
     df.to_csv(f"{out_dir}/{COORDS_FILE}", sep="\t", float_format="%.5g")
     _draw(df, "umap1", "umap2", "UMAP 1", "UMAP 2", f"Atlas embedding, UMAP ({len(df)} samples, {df['gse'].nunique()} studies)",
-          out_dir, "fig_atlas_umap", formats)
+          out_dir, "atlas_umap", formats)
     return {"n_samples": int(len(df)), "n_studies": int(df["gse"].nunique()), "umap_seed": UMAP_SEED}
 
 
 def fig_atlas_umap3d(ctx, out_dir, formats) -> dict:
-    """The three pairwise views of a 3-D UMAP of the whole atlas embedding (``fig_atlas_umap3d``): one row per pair of
+    """The three pairwise views of a 3-D UMAP of the whole atlas embedding (``atlas_umap3d``): one row per pair of
     axes; columns: the three calls' labels and the largest studies. Writes the coordinates (``atlas_map.tsv``)."""
     import matplotlib.pyplot as plt
     df = _coords(ctx)
@@ -130,5 +130,5 @@ def fig_atlas_umap3d(ctx, out_dir, formats) -> dict:
                 a.get_legend().remove()                 # one legend per column, in the first row
     fig.suptitle(f"Atlas embedding, three views of a 3-D UMAP ({len(df)} samples, {df['gse'].nunique()} studies)", fontsize=13)
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_atlas_umap3d", formats)
+    savefig(fig, out_dir, "atlas_umap3d", formats)
     return {"n_samples": int(len(df)), "n_studies": int(df["gse"].nunique()), "umap_seed": UMAP_SEED}

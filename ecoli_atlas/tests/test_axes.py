@@ -124,8 +124,8 @@ def test_cli_writes_tables_and_figures(tmp_path):
     args = ["axes", "--models", str(models), "--metadata", str(tmp_path / "meta.tsv"), "--out", str(out), "--formats", "png", "--where", "treated=false"]
     assert main(args + ["--axis", "letter:letter:a,b,c,d,e", "--axis", "size:size:small,large", "--holdout", "e", "--series", str(tmp_path / "series.tsv")]) == 0
     names = {p.name for p in out.iterdir()}
-    assert {"axis_letter_scores.tsv", "axis_letter_summary.json", "fig_axis_letter_distributions.png", "fig_axis_letter_series.png",
-            "axis_size_scores.tsv", "fig_axes_letter_by_size.png"} <= names
+    assert {"axis_letter_scores.tsv", "axis_letter_summary.json", "axis_letter_distributions.png", "axis_letter_series.png",
+            "axis_size_scores.tsv", "axis_letter_by_size.png"} <= names
     scores = pd.read_csv(out / "axis_letter_scores.tsv", sep="\t", index_col=0)
     assert len(scores) == len(frame) and set(scores["role"].dropna()) == {"fitted", "holdout"}
     summary = json.loads((out / "axis_letter_summary.json").read_text())
@@ -171,8 +171,8 @@ def test_cli_scores_new_samples(tmp_path):
     assert not set(g01) & set(s.index)                                   # the excluded study is gone
     new = s.loc[list(q.index)]
     assert (new["role"] == "query").all() and (new["gse"] == "NEW").all() and new["ordinal"].notna().all()
-    assert {"fig_axis_letter_series.png", "fig_axes_letter_by_copy.png", "fig_heads_series.png",
-            "fig_heads_phase_by_medium.png"} <= {p.name for p in out.iterdir()}
+    assert {"axis_letter_series.png", "axis_letter_by_copy.png", "axis_heads_series.png",
+            "axis_heads_phase_by_medium.png"} <= {p.name for p in out.iterdir()}
     # one folder for several commands: the query read from files written with --prefix embed_, the axes written with --prefix axis_
     shared = tmp_path / "atlas"
     shared.mkdir()
@@ -182,13 +182,13 @@ def test_cli_scores_new_samples(tmp_path):
     both[both.index("--out") + 1], both[both.index("--query") + 1] = str(shared), str(shared)
     assert main(both + ["--prefix", "axis_"]) == 0
     names = {p.name for p in shared.iterdir()}
-    assert {"axis_letter_scores.tsv", "axis_fig_axis_letter_series.png", "axis_fig_heads_series.png", "embed_embedding.tsv"} <= names
+    assert {"axis_letter_scores.tsv", "axis_letter_series.png", "axis_heads_series.png", "embed_embedding.tsv"} <= names
     assert all(n.startswith(("axis_", "embed_")) for n in names)
     assert pd.read_csv(shared / "axis_letter_scores.tsv", sep="\t", index_col=0).loc[list(q.index), "ordinal"].to_numpy() == pytest.approx(
         new["ordinal"].to_numpy())
     for x_axis in ("categorical", "linear", "log"):                 # every x axis of the series figures
         assert main(args + ["--series-x", x_axis, "--out", str(tmp_path / f"x_{x_axis}")]) == 0
-        assert (tmp_path / f"x_{x_axis}" / "fig_axis_letter_series.png").exists()
+        assert (tmp_path / f"x_{x_axis}" / "axis_letter_series.png").exists()
     # --series-labels: a column of the sample table names the positions; an unknown column is refused
     from ecoli_atlas.cli import _series_table
     from ecoli_atlas.figures.axes import _ticks

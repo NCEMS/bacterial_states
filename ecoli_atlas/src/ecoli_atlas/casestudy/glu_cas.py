@@ -93,7 +93,7 @@ def run_glu_cas(ctx, out_dir, formats=("pdf", "png"), study: str = GLU_CAS_STUDY
     for sp in ("top", "right", "left"):
         ax.spines[sp].set_visible(False)
     fig.tight_layout()
-    savefig(fig, out, "fig_glu_cas_lda_projection", formats)
+    savefig(fig, out, "glu_cas_lda_projection", formats)
 
     pd.DataFrame({"gene": rho.index, "spearman_rho": rho.values}).sort_values("spearman_rho", ascending=False)\
         .to_csv(out / "glu_cas_gene_correlations.tsv", sep="\t", index=False, float_format="%.6f")

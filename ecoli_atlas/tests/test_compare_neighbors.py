@@ -89,7 +89,7 @@ def test_compare_tables(atlas, embedded, tmp_path):
     assert list(plain["nearest_atlas_sample"]) == QUERY and (plain["nearest_distance"] < 1e-4).all()
     assert {"top_study", "phase_knn_vote", "phase_knn_frac", "phase_encoder_pred", "phase_agree", "medium_knn_vote", "lab_strain_knn_vote",
             "residual_knn_dist", "phase_knn_dist", "novelty_knn_dist", "novelty_percentile"} <= set(plain.columns)
-    assert not (tmp_path / "plain" / "group_summary.tsv").exists() and not list((tmp_path / "plain").glob("fig_*"))
+    assert not (tmp_path / "plain" / "group_summary.tsv").exists() and not list((tmp_path / "plain").glob("*.png"))
     nb = pd.read_csv(tmp_path / "plain" / "neighbors.tsv", sep="\t")
     assert len(nb) == 7 * 5 and {"gse", "phase", "strain_group", "atlas_phase_pred"} <= set(nb.columns)
     D = query_distances(query, atlas)
@@ -113,7 +113,7 @@ def test_compare_tables(atlas, embedded, tmp_path):
     assert np.isclose(g.loc[24, "phase_prob_stationary"], calls.loc[members, "phase_prob_stationary"].mean(), atol=1e-5)
     assert np.isclose(g.loc[24, "within_group_distance"], D.loc[members[0], members[1]], atol=1e-5)
     assert np.isnan(g["distance_to_previous"].iloc[0]) and g["distance_to_previous"].iloc[1:].notna().all()
-    assert {p.stem for p in out.glob("fig_*.png")} == {"fig_query_distances", "fig_head_by_group", "fig_neighbor_labels"}     # no UMAP requested
+    assert {p.stem for p in out.glob("*.png")} == {"query_distances", "head_by_group", "neighbor_labels"}     # no UMAP requested
     with pytest.raises(ValueError, match="metadata lacks rows"):
         compare(query, atlas, tmp_path / "x", k=5, metadata=qmeta.iloc[:-1], group_by="time_h")
     with pytest.raises(ValueError, match="need --metadata"):
@@ -142,8 +142,8 @@ def test_compare_command(trained, atlas_files, embedded, tmp_path):
     assert rc == 0
     g = pd.read_csv(tmp_path / "out" / "group_summary.tsv", sep="\t", index_col=0)
     assert list(g.index) == ["depleted", "total"] and np.isnan(g.loc["total", "within_group_distance"])
-    assert (tmp_path / "out" / "fig_neighbor_labels.png").exists() and not (tmp_path / "out" / "fig_neighbor_labels.pdf").exists()
-    assert (tmp_path / "out" / "fig_umap_groups.png").exists() and len(pd.read_csv(tmp_path / "out" / "umap_atlas.tsv", sep="\t")) == 119
+    assert (tmp_path / "out" / "neighbor_labels.png").exists() and not (tmp_path / "out" / "neighbor_labels.pdf").exists()
+    assert (tmp_path / "out" / "umap_groups.png").exists() and len(pd.read_csv(tmp_path / "out" / "umap_atlas.tsv", sep="\t")) == 119
     with pytest.raises(SystemExit, match="lacks column"):
         main(base + ["--out", str(tmp_path / "bad"), "--metadata", str(embedded["meta"]), "--group-by", "nope"])
     # the pooled neighbours of each group, by study (and strain, treatment, ... where the atlas metadata has them)
@@ -190,7 +190,7 @@ def test_neighbors_command(trained, atlas_files, atlas, tmp_path):
                "--out", str(out), "-k", "5", "--umap"])
     assert rc == 0
     summary = pd.read_csv(out / "summary.tsv", sep="\t", index_col=0)
-    nb = pd.read_csv(out / "neighbors.tsv", sep="\t")
+    nb = pd.read_csv(out / "pairs.tsv", sep="\t")
     study = pd.read_csv(out / "study_summary.tsv", sep="\t", index_col=0)
     assert len(summary) == 20 and len(nb) == 20 * 5 and set(study.index) == {test_study, train_study}
     assert set(summary.loc[summary["query_gse"] == test_study, "query_split_bucket"]) <= {"test", "projected"}
@@ -205,7 +205,7 @@ def test_neighbors_command(trained, atlas_files, atlas, tmp_path):
     # own-study neighbours can only be equal or closer; the sample itself stays excluded
     assert main(["neighbors", test_study, "--models", str(trained), "--out", str(tmp_path / "w"), "-k", "3", "--within-study"]) == 0
     s2 = pd.read_csv(tmp_path / "w" / "summary.tsv", sep="\t", index_col=0)
-    nb2 = pd.read_csv(tmp_path / "w" / "neighbors.tsv", sep="\t")
+    nb2 = pd.read_csv(tmp_path / "w" / "pairs.tsv", sep="\t")
     assert not (nb2["atlas_sample"] == nb2["query"]).any() and (nb2["gse"] == test_study).any()
     assert main(["neighbors", test_study, "--models", str(trained), "--out", str(tmp_path / "w2"), "-k", "3"]) == 0
     s3 = pd.read_csv(tmp_path / "w2" / "summary.tsv", sep="\t", index_col=0)

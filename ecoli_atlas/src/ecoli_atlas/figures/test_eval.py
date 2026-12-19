@@ -45,7 +45,7 @@ def fig_head_test_eval(ctx, out_dir, formats) -> dict:
     for ax in axes[len(heads):]:
         ax.axis("off")
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_head_test_eval", formats)
+    savefig(fig, out_dir, "head_test_eval", formats)
     return metrics
 
 

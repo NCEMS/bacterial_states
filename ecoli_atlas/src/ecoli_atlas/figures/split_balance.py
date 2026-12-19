@@ -70,5 +70,5 @@ def fig_split_balance(labels: pd.DataFrame, splits: pd.DataFrame, out_dir, forma
             if i == 0:
                 ax.legend(fontsize=8, bbox_to_anchor=(1.05, 1), loc="upper left")
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_split_balance", formats)
+    savefig(fig, out_dir, "split_balance", formats)
     return table

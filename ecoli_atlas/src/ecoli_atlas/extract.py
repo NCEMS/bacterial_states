@@ -65,5 +65,5 @@ def extract_studies(models, studies: list, out, seeds: bool = False) -> dict:
             per_seed[d.name] = p
         seed_prediction_summary(per_seed).to_csv(out / SEED_PREDICTIONS_FILE, sep="\t", float_format="%.6g")
         summary["seeds"] = list(per_seed)
-    (out / "extract.json").write_text(json.dumps(summary, indent=1))
+    (out / "summary.json").write_text(json.dumps(summary, indent=1))
     return summary

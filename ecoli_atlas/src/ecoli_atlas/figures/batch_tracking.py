@@ -2,7 +2,7 @@
 state of each study.
 
 The sets are the ``TOP`` RegulonDB regulons (whole: activated and repressed targets together) with the largest NES (FDR < 0.05) in the pooled batch GSEA of the module
-table (`gsea_batch_modules.tsv` of the `gsea` panel, `fig_gsea_batch_regulondb`), or ``DEFAULT_SETS`` without it.
+table (`gsea_batch_modules.tsv` of the `gsea` panel, `gsea_batch_regulondb`), or ``DEFAULT_SETS`` without it.
 The studies are those of ``pca.lab_subsets``: exponential, untreated wild type, LB; MG1655, BW25113 and, as a third
 group, the other laboratory strains (``pca.LAB_GROUPS``). One point per study: the set's mean log2 expression against the
 mean log2 expression of the ribosomal proteins (``x="ribosome"``, the default; a growth-rate marker) or the study's
@@ -299,7 +299,7 @@ def spreads(t: pd.DataFrame, cols) -> pd.DataFrame:
 
 
 def plot_batch_tracking(t: pd.DataFrame, out_dir, formats, names: dict | None = None, nes: pd.DataFrame | None = None,
-                        x: str = "ribosome", name: str = "fig_batch_tracking",
+                        x: str = "ribosome", name: str = "batch_tracking",
                         what_sets: str = "the most study-variable RegulonDB sets") -> dict:
     """The figure from the table of ``study_table`` (also `batch_tracking.tsv`): one panel per set column (every column
     but ``NOT_SETS``) against column ``x`` (``X_AXES``), in the order of ``nes`` (``top_sets``), else by ``spreads``.
@@ -356,7 +356,7 @@ def plot_batch_tracking(t: pd.DataFrame, out_dir, formats, names: dict | None = 
 
 
 def fig_batch_tracking(ctx, out_dir, formats, modules=None, x: str = "ribosome", features=None) -> dict:
-    """Writes `fig_batch_tracking` and `batch_tracking.tsv`; needs the module table (``modules``). Run after the `gsea`
+    """Writes `batch_tracking` and `batch_tracking.tsv`; needs the module table (``modules``). Run after the `gsea`
     panel to take its top RegulonDB sets. With ``features`` (the counting feature table) the regulons are also compared
     with random sets (``variation_null``)."""
     if not modules:

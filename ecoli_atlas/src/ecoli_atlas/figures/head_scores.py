@@ -54,6 +54,6 @@ def fig_head_scores(ctx, out_dir, formats) -> dict:
         ax.legend(fontsize=7, loc="best")
         result[h] = res
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_head_scores", formats)
+    savefig(fig, out_dir, "head_scores", formats)
     table.to_csv(f"{out_dir}/{SCORES_FILE}", sep="\t", float_format="%.5g")
     return result

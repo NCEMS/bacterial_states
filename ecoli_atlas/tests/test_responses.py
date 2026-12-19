@@ -81,30 +81,30 @@ def test_responses_command(trained, train_args, atlas_files, tmp_path):
                  "--module-null", "200", "--joint-boot", "50", "--study-boot", "20"]) == 0
     assert main(["responses", *base, "--out", str(out), "--drivers", str(drv), "--modules", str(tmp_path / "m.tsv"),
                  "--module-null", "200", "--boot", "100"]) == 0
-    genes = pd.read_csv(out / "responses_phase.tsv", sep="\t")
-    units = pd.read_csv(out / "response_units_phase.tsv", sep="\t")
+    genes = pd.read_csv(out / "responses_phase_genes.tsv", sep="\t")
+    units = pd.read_csv(out / "responses_phase_units.tsv", sep="\t")
     assert (genes["response_lo"] <= genes["response_hi"]).all() and genes["rank"].tolist() == list(range(1, len(genes) + 1))
     assert {"attribution", "reading", "top_study_share"} <= set(genes.columns) and set(genes["reading"]) <= {"towards", "against", ""}
     assert len(units) <= len(genes) and {"unit", "genes", "attribution"} <= set(units.columns)
     # the responses are the fold changes of the within-study drivers
-    d = pd.read_csv(drv / "drivers_phase_within_study.tsv", sep="\t").set_index("feature")["log2fc"]
+    d = pd.read_csv(drv / "drivers_within_study_phase_genes.tsv", sep="\t").set_index("feature")["log2fc"]
     assert genes.set_index("feature")["response"].to_numpy() == pytest.approx(d.reindex(genes["feature"]).to_numpy(), abs=2e-4)
-    mods = pd.read_csv(out / "response_modules_phase.tsv", sep="\t")
+    mods = pd.read_csv(out / "responses_phase_modules.tsv", sep="\t")
     assert {"z", "z_lo", "z_hi", "z_net", "n_plus", "n_minus"} <= set(mods.columns) and len(mods) == 2
-    for name in ("fig_responses_phase", "fig_response_units_phase", "fig_response_vs_attribution_phase",
-                 "fig_response_vs_attribution_modules_phase", "fig_response_modules_phase_test"):
+    for name in ("responses_phase_genes", "responses_phase_units", "responses_phase_vs_drivers_units",
+                 "responses_phase_vs_drivers_modules", "responses_phase_modules_test"):
         assert (out / f"{name}.png").stat().st_size > 3000
-    summary = json.loads((out / "responses_phase.json").read_text())
+    summary = json.loads((out / "responses_phase_summary.json").read_text())
     assert summary["high"] == "stationary" and len(summary["studies"]) >= 2 and "responding_genes_by_reading" in summary
     # one folder for several commands: the drivers' tables under their prefix, the responses under theirs
     from ecoli_atlas.outputs import prefixed_name
     shared = tmp_path / "atlas"
     shared.mkdir()
     for f in drv.iterdir():
-        f.rename(shared / prefixed_name("drivers_by_study_", f.name))
+        f.rename(shared / prefixed_name("drivers_within_study_", f.name))
     assert main(["responses", *base, "--out", str(shared), "--prefix", "responses_", "--drivers", str(shared),
-                 "--drivers-prefix", "drivers_by_study_", "--boot", "50"]) == 0
-    again = pd.read_csv(shared / "responses_phase.tsv", sep="\t")
+                 "--drivers-prefix", "drivers_within_study_", "--boot", "50"]) == 0
+    again = pd.read_csv(shared / "responses_phase_genes.tsv", sep="\t")
     assert again["attribution"].to_numpy() == pytest.approx(genes["attribution"].to_numpy(), nan_ok=True)
-    assert (shared / "responses_response_units_phase.tsv").exists() and (shared / "responses_fig_response_vs_attribution_phase.png").exists()
-    assert all(p.name.startswith(("responses_", "drivers_by_study_")) for p in shared.iterdir())
+    assert (shared / "responses_phase_units.tsv").exists() and (shared / "responses_phase_vs_drivers_units.png").exists()
+    assert all(p.name.startswith(("responses_", "drivers_within_study_")) for p in shared.iterdir())

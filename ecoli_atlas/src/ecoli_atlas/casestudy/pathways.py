@@ -25,11 +25,11 @@ def pathway_analysis(rho: pd.Series, out: Path, name: str, high: str, low: str, 
             continue
         res, info = run_gsea(ranking, path, permutations=permutations, sides=sides)   # a module table is not a GO table: kept whole
         res.to_csv(out / f"{name}_gsea_{key}.tsv", sep="\t", index=False, float_format="%.5g")
-        if key == "modules":                     # one figure per database: fig_<name>_gsea_<database>
-            fig_gsea_by_database(res, f"sets along the {axis} axis", out, f"fig_{name}_gsea", formats, top=TOP,
+        if key == "modules":                     # one figure per database: <name>_gsea_<database>
+            fig_gsea_by_database(res, f"sets along the {axis} axis", out, f"{name}_gsea", formats, top=TOP,
                                  up_label=f"towards {high}", down_label=f"towards {low}", databases=MODULE_DATABASES)
         else:
-            fig_gsea_bars(res, f"{what} along the {axis} axis", out, f"fig_{name}_gsea_{key}", formats, top=TOP, both=True,
+            fig_gsea_bars(res, f"{what} along the {axis} axis", out, f"{name}_gsea_{key}", formats, top=TOP, both=True,
                           up_label=f"towards {high}", down_label=f"towards {low}")
         result[f"gsea_{key}"] = info
         log(f"[{name}] {what}: {info['terms_tested']} tested, FDR < 0.05: {info['fdr_below_0.05']['up']} towards {high}, "

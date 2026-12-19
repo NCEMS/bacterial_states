@@ -1,9 +1,9 @@
 """Figures for `ecoli_atlas compare`: how the new samples relate to each other and to the atlas.
 
-  fig_query_distances   heatmap of the distances between the new samples
-  fig_umap_groups       atlas UMAP with the new samples coloured by group (needs ``--umap``)
-  fig_head_by_group   predicted class probability per head along the ordered groups
-  fig_neighbor_labels   what the atlas neighbours of each group are (curated labels, studies)
+  query_distances       heatmap of the distances between the new samples
+  umap_groups           atlas UMAP with the new samples coloured by group (needs ``--umap``)
+  head_by_group         predicted class probability per head along the ordered groups
+  neighbor_labels       what the atlas neighbours of each group are (curated labels, studies)
 
 The last two need groups (``--group-by``). Colours: one blue ramp for ordered (numeric) groups, a
 fixed categorical order otherwise; at most eight categories get a colour, the rest are "other".
@@ -241,12 +241,12 @@ def write_all(out_dir, atlas, neighbors: pd.DataFrame, summary: pd.DataFrame, di
             written.append(name)
 
     if len(distances) > 1:
-        save(plot_query_distances(distances, labels, order, group_name), "fig_query_distances")
+        save(plot_query_distances(distances, labels, order, group_name), "query_distances")
     if atlas_xy is not None and query_xy is not None:
         traj = (labels is not None and is_ordered(order)) if trajectory is None else trajectory
-        save(plot_umap_groups(atlas_xy, query_xy, color, color_order, color_name, labels, order, traj), "fig_umap_groups")
+        save(plot_umap_groups(atlas_xy, query_xy, color, color_order, color_name, labels, order, traj), "umap_groups")
     if labels is not None:
         if predictions is not None:
-            save(plot_head_by_group(predictions, labels, order, heads, group_name), "fig_head_by_group")
-        save(plot_neighbor_labels(neighbors, atlas, labels, order, heads, group_name), "fig_neighbor_labels")
+            save(plot_head_by_group(predictions, labels, order, heads, group_name), "head_by_group")
+        save(plot_neighbor_labels(neighbors, atlas, labels, order, heads, group_name), "neighbor_labels")
     return written

@@ -8,7 +8,7 @@ alone are in the numbers, not in the figure nor in the pairwise tests. None of t
 (`figures --recombat`; ``figures.recombat``) a last bar is the expression after reComBat, which is given the studies,
 TEST ones included: a reference, drawn hatched.
 
-The figure has no error bars; `figure_metrics.json` has the intervals: percentile bootstrap intervals over the TEST studies (``study_boot``: ``N_BOOT`` resamples of whole
+The figure has no error bars; `metrics.json` has the intervals: percentile bootstrap intervals over the TEST studies (``study_boot``: ``N_BOOT`` resamples of whole
 studies with replacement, each taking all of a drawn study's samples; the statistic is the mean over the samples
 drawn), since the samples of a study are not independent. A difference between two arms is resampled the same way on
 the samples both arms have a value for. The neighbours are not found again in a resample.
@@ -16,7 +16,7 @@ the samples both arms have a value for. The neighbours are not found again in a 
 Letters over the bars (compact letter display): every pair of the bars drawn is tested on the paired difference of the
 samples' values, with a two-sided p from ``N_BOOT_TEST`` resamples of whole studies (twice the smaller share of
 resampled mean differences on either side of 0), Holm-corrected over the pairs; two bars that share a letter do not
-differ at ``ALPHA``. `figure_metrics.json` has every pair (``pairwise``: difference, p, Holm p)."""
+differ at ``ALPHA``. `metrics.json` has every pair (``pairwise``: difference, p, Holm p)."""
 from __future__ import annotations
 
 import numpy as np
@@ -204,5 +204,5 @@ def fig_study_leakage(ctx, out_dir, formats, recombat: bool = False) -> dict:
     ax.set_ylim(0, max(max(means), chance) + 0.05)
     ax.grid(alpha=0.3, axis="y")
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_study_leakage", formats)
+    savefig(fig, out_dir, "study_leakage", formats)
     return st

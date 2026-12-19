@@ -6,9 +6,9 @@ from ecoli_atlas.outputs import embed_output, prefixed_name, run_prefixed
 
 def test_names_under_a_prefix():
     assert prefixed_name("axis_", "axis_acid_scores.tsv") == "axis_acid_scores.tsv"                  # has it already
-    assert prefixed_name("axis_", "fig_axis_acid_distributions.png") == "axis_fig_axis_acid_distributions.png"
-    assert prefixed_name("drivers_by_study_", "drivers_axis_acid_within_study.tsv") == "drivers_by_study_axis_acid_within_study.tsv"
-    assert prefixed_name("drivers_by_study_", "units_axis_acid.tsv") == "drivers_by_study_units_axis_acid.tsv"
+    assert prefixed_name("compare_", "head_by_group.png") == "compare_head_by_group.png"            # the step in front
+    assert prefixed_name("axis_within_study_", "axis_heat_scores.tsv") == "axis_within_study_heat_scores.tsv"      # a variant of the step
+    assert prefixed_name("extract_GSE1_", "summary.json") == "extract_GSE1_summary.json"
     assert prefixed_name("", "x.tsv") == "x.tsv"
 
 

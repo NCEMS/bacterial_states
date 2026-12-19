@@ -75,5 +75,5 @@ def fig_threshold_curves(cv: pd.DataFrame, out_dir, formats) -> dict:
     for ax in axes[len(heads):]:
         ax.axis("off")
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_threshold_curves", formats)
+    savefig(fig, out_dir, "threshold_curves", formats)
     return result

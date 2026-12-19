@@ -2,8 +2,8 @@
 
 A command given ``--prefix drivers_`` writes its files as usual into a working folder inside ``--out`` and they are then
 moved to ``--out`` under prefixed names. A name that already starts with the prefix keeps it; a name that starts with
-the prefix's first word has that word replaced by the prefix (``drivers_x.tsv`` with ``drivers_by_study_`` becomes
-``drivers_by_study_x.tsv``); any other name gets the prefix in front (``fig_units_x.png`` -> ``drivers_fig_units_x.png``).
+the prefix's first word has that word replaced by the prefix (``axis_x.tsv`` with ``axis_within_study_`` becomes
+``axis_within_study_x.tsv``); any other name gets the prefix in front (``summary.tsv`` -> ``compare_summary.tsv``).
 Folders a command writes (the per-seed folder of `embed --seeds`) are renamed the same way; what is inside them is not.
 """
 from __future__ import annotations

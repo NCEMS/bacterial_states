@@ -8,7 +8,8 @@ import pandas as pd
 from .plotting import GREY, range_bars, savefig
 
 UP, DOWN = "#b2182b", "#2166ac"
-SOURCE_COLOURS = {"regulondb": "#1b7837", "imodulon": "#762a83", "kegg": "#d95f02"}
+SOURCE_COLOURS = {"regulondb": "#1b7837", "imodulon": "#762a83", "kegg": "#d95f02", "kegg_pathway": "#d95f02", "kegg_module": "#a6761d",
+                  "go_biological_process": "#1f78b4", "go_molecular_function": "#6baed6", "go_cellular_component": "#08519c"}
 
 
 def fig_responses(table: pd.DataFrame, title: str, high: str, out_dir, name: str, formats, top: int = 25, label: str = "symbol",

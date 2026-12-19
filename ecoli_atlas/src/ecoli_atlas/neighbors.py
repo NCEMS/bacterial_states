@@ -6,7 +6,7 @@ the model's call, and a novelty score; a per-study table summarises each GSE. Sa
 are excluded by default (``--within-study`` keeps them).
 
 Outputs
-  neighbors.tsv       one row per (query sample, rank): atlas sample, distance, its metadata, split bucket, calls
+  pairs.tsv           one row per (query sample, rank): atlas sample, distance, its metadata, split bucket, calls
   summary.tsv         one row per query sample
   study_summary.tsv   one row per GSE
   umap_atlas.tsv, umap.png   with --umap: a UMAP of the whole atlas with the query studies coloured
@@ -113,7 +113,7 @@ def run_neighbors(gses, models_dir, out_dir, metadata=None, k: int = 15, metric:
     nb.insert(1, "query_gse", nb["query"].map(q_gse))
     nb.insert(2, "query_split_bucket", nb["query"].map(bucket))
     nb["atlas_split_bucket"] = nb["atlas_sample"].map(bucket)
-    nb.to_csv(out / "neighbors.tsv", sep="\t", index=False)
+    nb.to_csv(out / "pairs.tsv", sep="\t", index=False)
 
     summary = pd.DataFrame(index=pd.Index(query.index, name="sample"))
     summary["query_gse"] = q_gse.reindex(summary.index).values

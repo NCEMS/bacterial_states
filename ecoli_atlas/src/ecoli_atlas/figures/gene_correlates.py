@@ -54,7 +54,7 @@ def fig_head_gene_correlates(ctx, out_dir, formats) -> dict:
         result[h] = {"target": f"P({pos})", f"toward_{pos}": list(corr.tail(N_EACH).iloc[::-1].index),
                      f"toward_{neg}": list(corr.head(N_EACH).index), "n_genes": int(len(corr))}
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_head_gene_correlates", formats)
+    savefig(fig, out_dir, "head_gene_correlates", formats)
     out = Path(out_dir)
     write_correlation_txt(corrs, out / TXT_FILE)
     pd.concat([pd.DataFrame({"head": h, "gene": c.index, "feature": pd.Series(ctx.data.fs.ids, index=ctx.gene_names).reindex(c.index).to_numpy(),

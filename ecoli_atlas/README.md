@@ -621,7 +621,7 @@ the output directory of `embed`.
 | `summary.tsv` | per new sample: nearest atlas sample, most frequent study among the neighbours, the neighbours' vote on every call (`<call>_knn_vote`, `_knn_frac`, `_knn_n_labelled`) and whether the model's own call agrees (`<call>_agree`), mean neighbour distance within every block (`<block>_knn_dist`), novelty |
 | `query_distances.tsv` | distances between the new samples |
 | `group_neighbors.tsv` | with `--metadata` and `--group-by`: the pooled neighbours of each group by atlas study, strain, genotype class, treatment, growth phase and base medium (the last five with `--atlas-metadata`): number and share of the group's neighbours, how many of its samples have one there, mean distance |
-| `group_summary.tsv`, `fig_*` | with `--metadata` and `--group-by`: one row per group (calls, votes, top studies, distance within the group and to the previous group) and the figures `fig_query_distances`, `fig_head_by_group`, `fig_neighbor_labels`, with `--umap` also `fig_umap_groups` |
+| `group_summary.tsv`, `*` | with `--metadata` and `--group-by`: one row per group (calls, votes, top studies, distance within the group and to the previous group) and the figures `query_distances`, `head_by_group`, `neighbor_labels`, with `--umap` also `umap_groups` |
 | `umap_atlas.tsv`, `umap_query.tsv`, `umap.png` | with `--umap`: a UMAP fitted on the atlas with the new samples projected onto it |
 
 The votes use the curated labels of the atlas samples (the labels the calls were trained on);
@@ -736,8 +736,8 @@ GEO text.
 ### `figures`
 
 Without a bundle, two figures of the data, from the metadata and a `splits.csv`:
-`fig_split_balance` (class proportions of the three labels per fold and TEST, by samples and by
-studies, with `split_balance.tsv`) and `fig_corpus_composition` (pies of phase, medium, carbon
+`split_balance` (class proportions of the three labels per fold and TEST, by samples and by
+studies, with `split_balance.tsv`) and `corpus_composition` (pies of phase, medium, carbon
 source, genotype class, stress family and strain group of the samples in the split).
 
 With `--models` and the three tables, also the model figures (`--only` selects by the names below):
@@ -748,19 +748,19 @@ ecoli_atlas figures $T --models outputs/models --out examples/model_figures/figu
 
 | Name | Files | What it shows |
 |---|---|---|
-| `pca_batch` | `fig_pca_mg1655_batch`, `fig_pca_bw_batch`, `fig_pca_strain_all_complex`, `pca_log_expression_coords.tsv` | PCA of the log2 normalised expression (no model): MG1655 and BW25113 in one condition (exponential, untreated wild type, LB: one medium, `pca.MATCHED_MEDIUM`) coloured by study, and the rich-medium samples by strain |
-| `batch_genes` | `fig_batch_genes`, `batch_genes.tsv` | the genes that differ most between studies within those two subsets |
-| `gsea` | `fig_gsea_batch_go`, `gsea_batch.tsv` | GO-term enrichment (one-sided by default) of one pooled between-study ranking: every LB exponential, untreated wild-type study of a laboratory strain (MG1655, BW25113 and the other K-12, B, C and W strains; each strain of a study apart), genes ranked by the SD of their per-study means, a gene left out of the studies whose strain lacks it (missing-gene calls); bars of the 20 terms with the largest NES (see [Gene-set enrichment](#gene-set-enrichment)). With `--modules TSV` also the module table: `gsea_batch_modules.tsv` and one bar figure per database, `fig_gsea_batch_{regulondb,kegg_pathway,kegg_module}`; RegulonDB as whole regulons (activated and repressed targets together, `modules.whole_regulons`), since the ranking has no direction |
-| `batch_tracking` | `fig_batch_tracking`, `batch_tracking.tsv`, `batch_tracking_sets.tsv`, `batch_tracking_regulons.tsv` | with `--modules`, after `gsea`: per study of the same lab-strain subsets (MG1655, BW25113, other lab strains as a third colour), the 9 RegulonDB regulons with the largest NES in `gsea_batch_modules.tsv`, in that order, against the ribosomal proteins (a growth-rate marker; `--tracking-x phase`: the study's mean phase ordinal score), one y span for every panel, R² and residual SD of one line: which study differences follow the growth rate and which do not. `batch_tracking_regulons.tsv`: every RegulonDB regulon of the GSEA table (its NES and FDR, `enriched` = FDR < 0.05, `shown`) with the slope of the same line, its 95% CI, R², t-test p and Benjamini-Hochberg q over all regulons (`q_slope`); the counts (regulons, enriched, enriched without a slope) are in `figure_metrics.json`. Regulons are whole (activated and repressed targets averaged, no sign). With `--features`, every regulon of >= 10 genes is also compared with 2,000 random sets that replace each of its expression units (operons, as `drivers` makes them) by one of the same size class and expression decile: `sd_ratio` and `residual_ratio` (the SD of the study means, and around the line, over the random median) with one-sided p and BH q |
-| `batch_clusters` | `fig_batch_clusters`, `batch_clusters.tsv`, `batch_cluster_genes.tsv`, `batch_cluster_correlations.tsv`, `batch_cluster_overlap.tsv` | the genes of the same studies grouped by how they vary together, with the databases only naming the groups (regulons share most of their targets, so `batch_tracking` shows the same variation several times). Features with a mean log2 expression >= 4.4 over the studies, without the ribosomal proteins and those with more than half of their spread in one study; the line against the ribosomal proteins taken off; the 400 with the largest SD left, average linkage on 1 - r cut at r = 0.41, clusters of >= 5 genes; clusters whose means correlate at \|r\| >= 0.5 form a group. Heat map (genes x studies) with the correlation of the cluster means; `batch_cluster_genes.tsv` has every clustered gene with its cluster, group and the heat map's values (one column per study), `batch_cluster_correlations.tsv` the correlation matrix. `batch_clusters.tsv`, per cluster: the between-study SD of its mean around the growth line, the replicate SD (samples around their study mean, growth taken off within studies too), the study SD (replicate noise of the study means taken off) and their ratio (about 1: differs between cultures of one study as much as between studies; several-fold: a property of the study), both growth slopes, the median feature length, the genes. With `--modules`, names from RegulonDB (whole regulons) and the iModulons, apart: a set names a cluster with >= 3 shared genes that are >= 20% of the cluster or >= 50% of the set, at a hypergeometric BH q < 0.01; `batch_cluster_overlap.tsv` has every pair with >= 2 shared genes; a cluster with no passing set is unnamed |
-| `head_test_eval` | `fig_head_test_eval`, `phase_misclassified.tsv` | confusion matrix of each call on TEST; the samples whose phase call is wrong |
-| `head_scores` | `fig_head_scores`, `head_scores.tsv` | each head's score (the log-odds of its call, i.e. its one-dimensional block) by class, training pool and TEST, with the AUROC of each split |
-| `head_gene_correlates` | `fig_head_gene_correlates`, `head_gene_correlations.{txt,tsv}` | Spearman rho of every gene's expression with each head's probability (the `.txt` lists the top 50 each way, for gene-set enrichment) |
-| `study_leakage` | `fig_study_leakage` | share of a TEST sample's 25 nearest neighbours from its own study: in the z-scored expression the model is given, in its corrected counts (put through the same transform as the encoder input, so they differ from it by the correction alone) and in the embedding; the decoded counts and the call blocks alone are in `figure_metrics.json` only. Bars without error bars; the metrics have 95% percentile bootstrap intervals from resampling whole TEST studies (2,000 resamples; the samples of a study are not independent) and the paired differences between the arms, resampled the same way. Letters over the bars (compact letter display): every pair of bars is tested on the paired difference (two-sided bootstrap p over studies, 20,000 resamples, Holm over the pairs); bars sharing a letter do not differ at 0.05 (`pairwise` in the metrics). No arm uses the study of a TEST sample. A lower share is not better as such: studies differ in biology, and the decoded counts lose some of it. `--recombat` adds a hatched reference bar, the expression after reComBat (bioconda `recombat`, in the training environment only, so not in the image; `figures/recombat.py`): batch = study, design = the three calls' labels, fitted over every atlas sample, so it is given the study of the TEST samples and cannot be made for one new sample |
-| `threshold_curves` | `fig_threshold_curves`, `cv_predictions.tsv` | balanced accuracy against the threshold on the out-of-fold probabilities |
-| `atlas_umap`, `atlas_umap3d` | `fig_atlas_umap`, `fig_atlas_umap3d`, `atlas_map.tsv` | every sample of the tables on a UMAP of the embedding (that of `neighbors --umap`: all columns, cosine, 30 neighbours, min_dist 0.3, seed 77; needs umap-learn; six panels: split, the three calls' labels, the phase score, the 10 largest studies) and on the three pairwise views of a 3-D UMAP with the same settings, which is the layout "UMAP, whole embedding" of the `view` page (columns: the three calls' labels and the 10 largest studies) |
+| `pca_batch` | `pca_mg1655_batch`, `pca_bw_batch`, `pca_strain_all_complex`, `pca_log_expression_coords.tsv` | PCA of the log2 normalised expression (no model): MG1655 and BW25113 in one condition (exponential, untreated wild type, LB: one medium, `pca.MATCHED_MEDIUM`) coloured by study, and the rich-medium samples by strain |
+| `batch_genes` | `batch_genes`, `batch_genes.tsv` | the genes that differ most between studies within those two subsets |
+| `gsea` | `gsea_batch_go`, `gsea_batch.tsv` | GO-term enrichment (one-sided by default) of one pooled between-study ranking: every LB exponential, untreated wild-type study of a laboratory strain (MG1655, BW25113 and the other K-12, B, C and W strains; each strain of a study apart), genes ranked by the SD of their per-study means, a gene left out of the studies whose strain lacks it (missing-gene calls); bars of the 20 terms with the largest NES (see [Gene-set enrichment](#gene-set-enrichment)). With `--modules TSV` also the module table: `gsea_batch_modules.tsv` and one bar figure per database, `gsea_batch_{regulondb,kegg_pathway,kegg_module}`; RegulonDB as whole regulons (activated and repressed targets together, `modules.whole_regulons`), since the ranking has no direction |
+| `batch_tracking` | `batch_tracking`, `batch_tracking.tsv`, `batch_tracking_sets.tsv`, `batch_tracking_regulons.tsv` | with `--modules`, after `gsea`: per study of the same lab-strain subsets (MG1655, BW25113, other lab strains as a third colour), the 9 RegulonDB regulons with the largest NES in `gsea_batch_modules.tsv`, in that order, against the ribosomal proteins (a growth-rate marker; `--tracking-x phase`: the study's mean phase ordinal score), one y span for every panel, R² and residual SD of one line: which study differences follow the growth rate and which do not. `batch_tracking_regulons.tsv`: every RegulonDB regulon of the GSEA table (its NES and FDR, `enriched` = FDR < 0.05, `shown`) with the slope of the same line, its 95% CI, R², t-test p and Benjamini-Hochberg q over all regulons (`q_slope`); the counts (regulons, enriched, enriched without a slope) are in `metrics.json`. Regulons are whole (activated and repressed targets averaged, no sign). With `--features`, every regulon of >= 10 genes is also compared with 2,000 random sets that replace each of its expression units (operons, as `drivers` makes them) by one of the same size class and expression decile: `sd_ratio` and `residual_ratio` (the SD of the study means, and around the line, over the random median) with one-sided p and BH q |
+| `batch_clusters` | `batch_clusters`, `batch_clusters.tsv`, `batch_cluster_genes.tsv`, `batch_cluster_correlations.tsv`, `batch_cluster_overlap.tsv` | the genes of the same studies grouped by how they vary together, with the databases only naming the groups (regulons share most of their targets, so `batch_tracking` shows the same variation several times). Features with a mean log2 expression >= 4.4 over the studies, without the ribosomal proteins and those with more than half of their spread in one study; the line against the ribosomal proteins taken off; the 400 with the largest SD left, average linkage on 1 - r cut at r = 0.41, clusters of >= 5 genes; clusters whose means correlate at \|r\| >= 0.5 form a group. Heat map (genes x studies) with the correlation of the cluster means; `batch_cluster_genes.tsv` has every clustered gene with its cluster, group and the heat map's values (one column per study), `batch_cluster_correlations.tsv` the correlation matrix. `batch_clusters.tsv`, per cluster: the between-study SD of its mean around the growth line, the replicate SD (samples around their study mean, growth taken off within studies too), the study SD (replicate noise of the study means taken off) and their ratio (about 1: differs between cultures of one study as much as between studies; several-fold: a property of the study), both growth slopes, the median feature length, the genes. With `--modules`, names from RegulonDB (whole regulons) and the iModulons, apart: a set names a cluster with >= 3 shared genes that are >= 20% of the cluster or >= 50% of the set, at a hypergeometric BH q < 0.01; `batch_cluster_overlap.tsv` has every pair with >= 2 shared genes; a cluster with no passing set is unnamed |
+| `head_test_eval` | `head_test_eval`, `phase_misclassified.tsv` | confusion matrix of each call on TEST; the samples whose phase call is wrong |
+| `head_scores` | `head_scores`, `head_scores.tsv` | each head's score (the log-odds of its call, i.e. its one-dimensional block) by class, training pool and TEST, with the AUROC of each split |
+| `head_gene_correlates` | `head_gene_correlates`, `head_gene_correlations.{txt,tsv}` | Spearman rho of every gene's expression with each head's probability (the `.txt` lists the top 50 each way, for gene-set enrichment) |
+| `study_leakage` | `study_leakage` | share of a TEST sample's 25 nearest neighbours from its own study: in the z-scored expression the model is given, in its corrected counts (put through the same transform as the encoder input, so they differ from it by the correction alone) and in the embedding; the decoded counts and the call blocks alone are in `metrics.json` only. Bars without error bars; the metrics have 95% percentile bootstrap intervals from resampling whole TEST studies (2,000 resamples; the samples of a study are not independent) and the paired differences between the arms, resampled the same way. Letters over the bars (compact letter display): every pair of bars is tested on the paired difference (two-sided bootstrap p over studies, 20,000 resamples, Holm over the pairs); bars sharing a letter do not differ at 0.05 (`pairwise` in the metrics). No arm uses the study of a TEST sample. A lower share is not better as such: studies differ in biology, and the decoded counts lose some of it. `--recombat` adds a hatched reference bar, the expression after reComBat (bioconda `recombat`, in the training environment only, so not in the image; `figures/recombat.py`): batch = study, design = the three calls' labels, fitted over every atlas sample, so it is given the study of the TEST samples and cannot be made for one new sample |
+| `threshold_curves` | `threshold_curves`, `cv_predictions.tsv` | balanced accuracy against the threshold on the out-of-fold probabilities |
+| `atlas_umap`, `atlas_umap3d` | `atlas_umap`, `atlas_umap3d`, `atlas_map.tsv` | every sample of the tables on a UMAP of the embedding (that of `neighbors --umap`: all columns, cosine, 30 neighbours, min_dist 0.3, seed 77; needs umap-learn; six panels: split, the three calls' labels, the phase score, the 10 largest studies) and on the three pairwise views of a 3-D UMAP with the same settings, which is the layout "UMAP, whole embedding" of the `view` page (columns: the three calls' labels and the 10 largest studies) |
 
-`figure_metrics.json` holds the numbers of every figure and two checks against the bundle: the
+`metrics.json` holds the numbers of every figure and two checks against the bundle: the
 embedding made from the tables against `embedding.tsv`, and the TEST metrics against the manifest
 (`--strict` exits 1 when one of them differs or a figure fails). `threshold_curves` reads
 `cv_predictions.tsv` from the bundle (`train --cv`); for a bundle without it the study folds are
@@ -782,15 +782,15 @@ sample and gene tables and `<name>_metrics.json`; `casestudy_metrics.json` colle
   `uti_axis_genes.tsv`; with `--gsea` / `--modules` their pathway analysis as for `oxygen` (positive NES = towards UTI).
 - `oxygen` (default GSE189154; `--oxygen-studies`): aerobic against anaerobic or microaerobic,
   untreated samples of studies outside the training pool. One discriminant
-  (`fig_oxygen_lda_projection`; the genes along it in `oxygen_axis_genes.tsv`); the AUROC is given in sample and with
+  (`oxygen_lda_projection`; the genes along it in `oxygen_axis_genes.tsv`); the AUROC is given in sample and with
   every sample scored by an axis fitted without it. Pathway analysis of the genes along the axis (preranked GSEA of their
   mean within-study rho, two-sided, positive NES = towards low oxygen): `--gsea` against the GO terms
-  (`oxygen_gsea_go.tsv`, `fig_oxygen_gsea_go`), `--modules atlas_data/modules/modules.tsv` against KEGG pathways and
+  (`oxygen_gsea_go.tsv`, `oxygen_gsea_go`), `--modules atlas_data/modules/modules.tsv` against KEGG pathways and
   modules, RegulonDB regulons and iModulons (`oxygen_gsea_modules.tsv`, with `database` and `category` columns; one
-  figure per database, `fig_oxygen_gsea_<database>`); `--gene-sets`,
+  figure per database, `oxygen_gsea_<database>`); `--gene-sets`,
   `--gsea-permutations` as for `drivers`.
 - `glu-cas` (GSE271069): glucose against casamino acids, paired by growth phase
-  (`fig_glu_cas_lda_projection`; the genes along the axis in `glu_cas_gene_correlations.tsv`). The study is a
+  (`glu_cas_lda_projection`; the genes along the axis in `glu_cas_gene_correlations.tsv`). The study is a
   forced TEST study; the metrics say whether the bundle was fitted on its samples (`fitted_by_the_model`).
 
 ### `axes`: ordered categories as dimensions of the embedding
@@ -824,7 +824,7 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
   `--equal-studies` as well, every study counts the same in the fit whatever the size of its contrast and its number
   of samples (its centred samples are divided by the typical distance of its category means from its centre, and every
   category of every study has the same total weight). `drivers --axis` reads both options from the summary and refits
-  the axis the same way on every seed (`examples/csrA_knockouts`).
+  the axis the same way on every seed (`examples/axis_csrA_knockout`).
 - A category can group several values of the column: `label=value1+value2`, e.g.
   `--axis carbon:carbon_source:sugar=glucose+other_sugar,non_sugar=glycerol+organic_acid`. The score table then
   keeps each sample's own value (`value`) and the summary has the median of every value (`value_medians`), so the
@@ -850,16 +850,16 @@ ecoli_atlas axes --models outputs/models --metadata atlas_data/metadata_v2.tsv \
   over the map of two axes, joined along their series. `--query-study` names their study (default
   `query`); `--exclude-study GSE` leaves an atlas study out of the fits and the tables, e.g. the study the
   new samples come from (the worked example `examples/GSE67402_*` does both). With the `predictions.tsv` of the
-  `embed` folder the calls are drawn too, on their 0-1 scale: `fig_heads_series` (along `--series`) and
-  `fig_heads_phase_by_medium` (P(stationary) against P(minimal), the atlas from the bundle's `predictions.tsv` behind).
+  `embed` folder the calls are drawn too, on their 0-1 scale: `axis_heads_series` (along `--series`) and
+  `axis_heads_phase_by_medium` (P(stationary) against P(minimal), the atlas from the bundle's `predictions.tsv` behind).
 - `--seeds` fits every axis again on the embedding of each `seed_<n>` model of the bundle (same samples, same
   scaling) and adds `ordinal_seed_median/min/max`, `anchor_seed_median/min/max` and `n_seeds` to the score tables,
   `axis_<name>_seed_scores.tsv` (every seed's ordinal score) and every seed's score as a small dot in the series
   figures. `--query` samples must then be embedded with `embed --seeds`; with `--series` the share of seeds making each
-  call is also drawn as one stacked bar per sample (`fig_heads_seed_votes`).
+  call is also drawn as one stacked bar per sample (`axis_heads_seed_votes`).
 
-Axes for conditions the model has no call for and their drivers are the examples `examples/oxygen_axis/`,
-`examples/temperature_axis/` and `examples/carbon_source/` (the quality of the carbon source, from acetate and pyruvate to
+Axes for conditions the model has no call for and their drivers are the examples `examples/axis_oxygen/`,
+`examples/axis_temperature/` and `examples/axis_carbon_source_quality/` (the quality of the carbon source, from acetate and pyruvate to
 glucose in defined minimal medium); `bash run.sh` in each, in the `ecoli_atlas` environment (`MODELS=<bundle>` for another
 bundle; everything in the example's `atlas/` folder).
 
@@ -867,8 +867,8 @@ Output per axis: `axis_<name>_scores.tsv` (category, role, both scores per sampl
 `axis_<name>_summary.json` (rank correlation; share of within-study sample pairs in the order of
 their categories, over all pairs and as the mean over studies, also per pair of categories;
 category medians; thresholds; the held-out categories; all of it also for the samples the
-embedding never fitted), `fig_axis_<name>_distributions`, `fig_axis_<name>_series`, and for two
-axes `fig_axes_<a>_by_<b>`.
+embedding never fitted), `axis_<name>_distributions`, `axis_<name>_series`, and for two
+axes `axis_<a>_by_<b>`.
 
 ### `drivers`: the genes that move a call
 
@@ -910,12 +910,15 @@ ecoli_atlas drivers $T --models outputs/models --head medium --gsea --out exampl
   in one draw, each with replacement, and takes the mean over what was drawn, as the reported attribution is the mean
   over all seeds and studies: `joint_sd`, `joint_lo` and `joint_hi` (the 2.5% and 97.5% points), `joint_same_sign`
   and `joint_in_top`. This is the uncertainty of the reported value from both sources, and the line drawn on the bars
-  of `fig_drivers_*` and `fig_units_*`, with a cap at both ends: whether a range holds 0 is read off the line. The bars are
+  of `drivers_*` and `units_*`, with a cap at both ends: whether a range holds 0 is read off the line. The bars are
   coloured by the change in the data (red higher in the high class, blue lower, the deeper the larger the log2 change). Nothing is left out of a table or a
   figure by these columns.
 
-`units_<head>_<low>_to_<high>.tsv` (one row per unit) and `drivers_<head>_<low>_to_<high>.tsv` (one
-row per model feature), strongest first:
+Every file of a run starts with `drivers_across_atlas_<head or axis>` (a contrast of two classes) or
+`drivers_within_study_<head or axis>` (`--within-study`), followed by what it holds; a table and its figure have the same
+name. The two classes are in the JSON and in the figure titles, and in the name (`..._<low>_to_<high>_...`) only when one
+run makes several contrasts. `..._units.tsv` (one row per unit) and `..._genes.tsv` (one row per model feature),
+strongest first:
 
 | Column | Meaning |
 |---|---|
@@ -934,11 +937,11 @@ The sign of the attribution is not the direction of the gene: a ribosomal protei
 in stationary phase and so raises the phase score has a positive attribution and direction `down`.
 A negative attribution is a gene whose change pulls the score back towards the low class.
 
-`drivers_<head>.json` has, per contrast, the sample and study numbers, how concentrated the
+`..._summary.json` has, per contrast, the sample and study numbers, how concentrated the
 attribution is, the split between units that are up and down, the rank correlation of the unit
 attributions between seeds, the top units of each kind that hold in at least three of four
 seeds, and the number of units among the top rows in at least three of four seeds and in at least
-three quarters of the study draws. `fig_units_*` and `fig_drivers_*` show the top `--top` rows of each direction with the
+three quarters of the study draws. `units_*` and `drivers_*` show the top `--top` rows of each direction with the
 2.5% to 97.5% range of the seed and study draws as a capped line; the colour of a bar is the row's change in the data.
 
 **Drivers of an axis** (`--axis axis_<name>_summary.json`): the same for a dimension made by
@@ -950,7 +953,7 @@ on one scale) and the seeds are averaged as for a head; `--one-model` uses the a
 bundle itself. Axis drivers depend more on the seed than head drivers (phase axis, units, one seed
 against another: top-50 overlap 0.72, phase head 0.80), and averaging the 8 seeds brings the phase
 axis's drivers close to the phase head's (top-50 overlap 0.68 with one seed, 0.76 with eight, against a
-ceiling of 0.78). Output names start with `axis_<name>` (`drivers_axis_<name>_<low>_to_<high>.tsv`, ...).
+ceiling of 0.78). The files are named after the axis (`drivers_across_atlas_<name>_genes.tsv`, ...).
 An axis that leans on the residual block also brings in what the residual carries besides the axis
 (culture environment, strain): read its drivers with `study_in_top`.
 
@@ -962,12 +965,12 @@ ecoli_atlas drivers $T --models outputs/models --axis work/axes_oxygen/axis_oxyg
 **Within studies** (`--within-study`). A contrast compares two classes that are largely different studies, so its
 path crosses every difference between those studies (medium, strain, protocol) besides the condition, and with few
 studies per class the list is mostly those differences (temperature: copper, cysteine and phosphate operons on top,
-warm and cool sides unrelated, `examples/temperature_axis`). `--within-study` instead starts each study's samples from that
+warm and cool sides unrelated, `examples/axis_temperature`). `--within-study` instead starts each study's samples from that
 study's own mean profile and regresses a gene's attribution on the samples' position within the study: the rank of
 their class (for `--axis`: of their category, held-out ones included), or a numeric metadata column given with
 `--within-x` (`growth_temperature`: attribution per degree). Only what changes with the condition inside a study
-counts; studies with two or more positions are used, each once. The tables are the same (`drivers_<head>_within_study.tsv`,
-`units_...`, figures, `--gsea`, `--modules`): `attribution` is in score units per unit of position, `log2fc` the mean
+counts; studies with two or more positions are used, each once. The tables are the same (`drivers_within_study_<head or axis>_genes.tsv`,
+`..._units.tsv`, figures, `--gsea`, `--modules`): `attribution` is in score units per unit of position, `log2fc` the mean
 within-study log2 change per unit, `same_sign` the share of the studies with the mean's sign, and the study bootstrap
 draws the studies used. It takes no `--contrast`. The cost is the number of studies: only those that hold two or more
 classes count, and a condition changed within a lab also changes what goes with it there (a temperature change
@@ -985,12 +988,11 @@ its own step, so that the studies count the same in `attribution`, and adds to t
 the same sign, with that sign, else 0: a row is as strong as its weakest study) with `shared_rank`, `top_study` and
 `top_study_share` (the study with the largest value and its part of the total: 1 when one study has it alone) and
 `studies_same_change` (studies whose log2 change has the sign of the mean). For a contrast held by a few studies, e.g. a
-mutant against its wild type in three of them (`examples/csrA_knockouts`).
+mutant against its wild type in three of them (`examples/axis_csrA_knockout`).
 
 **GO terms** (`--gsea`): two tests, one for the genes higher in the high class (`direction` up) and one for those
 lower in it (down), each ranking its genes by their signed attribution (seed mean) against the GO sets (see
-[Gene-set enrichment](#gene-set-enrichment)): `gsea_<contrast>_up.tsv` / `_down.tsv` and `fig_gsea_<contrast>_up` /
-`_down`, each with the terms whose genes' change moves the score towards the high class on the left and towards the
+[Gene-set enrichment](#gene-set-enrichment)): `..._gsea_up.tsv` / `..._gsea_down.tsv` and their figures, each with the terms whose genes' change moves the score towards the high class on the left and towards the
 low class on the right; the counts and top terms per direction in the JSON (`gsea`). A ribosomal protein term, for
 example, is in the `down` test (lower in stationary phase) on the side that moves the score towards stationary. Split
 this way, a term says both which way its genes change and what that change does to the call.
@@ -1031,8 +1033,12 @@ comma-separated symbols), e.g. the module table of `download modules` below.
 ### Curated gene modules
 
 `drivers --modules TSV` scores curated gene modules (regulons, iModulons, pathways) with the drivers' attributions,
-for a head or an axis: `modules_<contrast>.tsv`, one figure per source with its 20 first modules (`fig_modules_<contrast>_<source>`) and the top modules per source in the JSON
-(`modules`). A module's `net` is the sum of its members' attributions, averaged over the seeds and the high-class
+for a head or an axis: `..._modules.tsv`, one figure per source with its 20 first modules (`..._modules_<source>`) and the top modules per source in the JSON
+(`modules`). A source is a database, and for a database whose kinds of sets overlap each other a kind: `regulondb`,
+`imodulon`, `kegg_pathway`, `kegg_module`. `--go` (with or without `--modules`; also on `responses`) scores the GO
+terms shipped with the package the same way, each ontology a source of its own (`go_biological_process`,
+`go_molecular_function`, `go_cellular_component`); GO terms have no direction, so every member counts +1 in
+`responses`. GO terms repeat each other (a term and its parents), so one finding can take several rows of a figure. A module's `net` is the sum of its members' attributions, averaged over the seeds and the high-class
 studies: its part of the score gap (positive = it moves the score towards the high class). It is compared with random
 modules of the same size drawn as whole expression units, so co-transcribed genes are not counted as independent
 (`--module-null`, 10,000 draws): `z_net`, `p_net`, and `fdr_net` (Benjamini-Hochberg within a source). The null is a
@@ -1074,14 +1080,20 @@ tags; the part of `namespace` before its first `_` is the source). The same tabl
 every file (and folder) the command writes goes to `--out` under a name that starts with TEXT, so that the steps of one
 analysis can share a folder, each file named after its step. A name that already starts with TEXT is kept
 (`axis_acid_scores.tsv` under `axis_`); one that starts with its first word has that word replaced by TEXT
-(`drivers_axis_acid_within_study.tsv` under `drivers_by_study_` is `drivers_by_study_axis_acid_within_study.tsv`); any other
-name gets TEXT in front (`fig_units_...png` becomes `drivers_by_study_fig_units_...png`). Without `--prefix` nothing changes.
+(`axis_heat_scores.tsv` under `axis_within_study_` is `axis_within_study_heat_scores.tsv`); any other
+name gets TEXT in front (`summary.tsv` under `compare_` is `compare_summary.tsv`). Without `--prefix` nothing changes.
+`axes`, `drivers` and `responses` start their file names with `axis_`, `drivers_across_atlas_` / `drivers_within_study_` and
+`responses_` themselves and need no prefix to share a folder.
+
+**File names.** Every output follows `<step>[_<variant>]_<subject>_<content>[_<detail>]`: the step (the command), a
+variant where a step is run in two ways (`across_atlas`, `within_study`), the subject (the axis or the call, a study), what
+the file holds (`genes`, `units`, `modules`, `scores`, `summary`) and a detail such as a module source. A figure has the
+name of the table it draws, with its own extension.
 
 ```bash
 ecoli_atlas axes      --models outputs/models --metadata levels.tsv --axis acid:acid:neutral,acid --out atlas --prefix axis_
-ecoli_atlas drivers   $T --models outputs/models --axis atlas/axis_acid_summary.json --within-study --by-study --out atlas --prefix drivers_by_study_
-ecoli_atlas responses $T --models outputs/models --axis atlas/axis_acid_summary.json --drivers atlas --drivers-prefix drivers_by_study_ \
-    --out atlas --prefix responses_
+ecoli_atlas drivers   $T --models outputs/models --axis atlas/axis_acid_summary.json --within-study --by-study --out atlas
+ecoli_atlas responses $T --models outputs/models --axis atlas/axis_acid_summary.json --drivers atlas --out atlas
 ```
 
 The commands that read another command's folder find the prefixed files: `responses --drivers DIR --drivers-prefix TEXT`
@@ -1110,12 +1122,12 @@ replacement for the range (`--boot`, 1000 draws).
 
 | File | Content |
 |---|---|
-| `responses_<label>.tsv` | one row per gene, largest absolute response first: `response`, `response_lo` / `response_hi` (2.5% and 97.5% points over the study draws), `response_sd`, `boot_same_sign`, `direction`, `studies_same_sign`, `top_study` / `top_study_share` (the largest study's part, recorded and never a filter), `response_<study>` |
-| `response_units_<label>.tsv` | the same per expression unit: the mean response of its genes |
-| `fig_responses_<label>`, `fig_response_units_<label>` | the largest responses up and down with their ranges (capped lines) |
-| `response_modules_<label>.tsv`, `fig_response_modules_<label>_<source>` | with `--modules`: the modules by their response, with the direction of their members |
-| `fig_response_vs_attribution_<label>`, `fig_response_vs_attribution_modules_<label>` | with `--drivers DIR` (the output of `drivers` for the same axis or head): every gene, and every module, at its response and its attribution; the tables then have `attribution` and `reading` (towards or against the high class) |
-| `responses_<label>.json` | studies, numbers of genes with a range that excludes 0, and with `--drivers` how the responding genes are read |
+| `responses_<head or axis>_genes.tsv` | one row per gene, largest absolute response first: `response`, `response_lo` / `response_hi` (2.5% and 97.5% points over the study draws), `response_sd`, `boot_same_sign`, `direction`, `studies_same_sign`, `top_study` / `top_study_share` (the largest study's part, recorded and never a filter), `response_<study>` |
+| `responses_<..>_units.tsv` | the same per expression unit: the mean response of its genes |
+| `responses_<..>_genes`, `responses_<..>_units` (figures) | the largest responses up and down with their ranges (capped lines) |
+| `responses_<..>_modules.tsv`, `responses_<..>_modules_<source>` | with `--modules`: the modules by their response, with the direction of their members |
+| `responses_<..>_vs_drivers_units`, `responses_<..>_vs_drivers_modules` | with `--drivers DIR` (the output of `drivers` for the same axis or head): every gene, and every module, at its response and its attribution; the tables then have `attribution` and `reading` (towards or against the high class) |
+| `responses_<..>_summary.json` | studies, numbers of genes with a range that excludes 0, and with `--drivers` how the responding genes are read |
 
 For a response the direction of regulation matters, unlike for an attribution, so the modules are scored with signs
 (`modules.signed_membership`): a regulator's activated targets count +1 and its repressed targets -1, one regulon per

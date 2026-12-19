@@ -19,7 +19,9 @@ the high-class studies: its part of the score gap between the two classes (the a
 score minus the baseline's). It is compared with random modules of the same size that respect co-transcription: a
 null draw is a random order of the expression units, whose genes are taken in that order up to the module's size
 (one draw gives a null value for every size). ``z_net`` and the two-sided empirical ``p_net`` follow; ``fdr_net`` is
-Benjamini-Hochberg within a source (the part of the namespace before its first ``_``: regulondb, imodulon, kegg). The null is a little anti-conservative (genes correlate beyond units) and
+Benjamini-Hochberg within a source (``source_of``: regulondb, imodulon, kegg_pathway, kegg_module and, with the GO
+terms, go_biological_process, go_molecular_function, go_cellular_component: KEGG's two kinds of sets and the three
+GO ontologies are ranked, tested and drawn apart). The null is a little anti-conservative (genes correlate beyond units) and
 heavy-tailed (a few genes carry large attributions): read ``z_net`` with ``boot_in_top`` (the share of study draws in
 which the module stays among the top modules of its source) rather than ``fdr_net`` alone.
 """
@@ -161,6 +163,35 @@ def read_module_table(path) -> pd.DataFrame:
         if col not in t.columns:
             t[col] = "modules" if col == "namespace" else t["term"]
     return t
+
+
+GO_NAMESPACES = ("biological_process", "molecular_function", "cellular_component")
+SPLIT_SOURCES = ("kegg_pathway", "kegg_module")
+
+
+def source_of(namespace) -> str:
+    """The group a module is ranked, tested and drawn with, from its namespace: the database (the part before the
+    first ``_``: regulondb, imodulon), and for the databases with kinds of sets that overlap each other the kind:
+    ``kegg_pathway`` and ``kegg_module`` apart, and the three GO ontologies as ``go_biological_process``,
+    ``go_molecular_function`` and ``go_cellular_component``."""
+    ns = str(namespace or "")
+    if ns in GO_NAMESPACES:
+        return f"go_{ns}"
+    return ns if ns in SPLIT_SOURCES else ns.split("_")[0]
+
+
+def go_module_table() -> pd.DataFrame:
+    """The GO terms shipped with the package (``reference/go_gene_sets_ecocyc.tsv.gz``) as a module table."""
+    from .gsea import gene_sets_path
+    return read_module_table(gene_sets_path())
+
+
+def read_module_tables(path=None, go: bool = False) -> pd.DataFrame:
+    """The module table ``path`` and, with ``go``, the package's GO terms after it (either alone as well)."""
+    tables = ([read_module_table(path)] if path else []) + ([go_module_table()] if go else [])
+    if not tables:
+        raise ValueError("no module table: give --modules TSV, --go, or both")
+    return tables[0] if len(tables) == 1 else pd.concat(tables, ignore_index=True).fillna("")
 
 
 def whole_regulons(table: pd.DataFrame) -> pd.DataFrame:
@@ -315,7 +346,7 @@ def score_signed_modules(values: np.ndarray, unit: np.ndarray, modules: pd.DataF
     mu, sd = nn.mean(0), nn.std(0)
     sd = np.where(sd > 0, sd, 1.0)
     out = modules[["term", "namespace", "name"]].copy()
-    out.insert(1, "source", out["namespace"].astype(str).str.split("_").str[0])
+    out.insert(1, "source", out["namespace"].map(source_of))
     out["size"], out["n_plus"], out["n_minus"] = size, n_plus, n_minus
     out["weighted"] = modules["weighted"].to_numpy() if "weighted" in modules.columns else False
     out["response"] = resp
@@ -413,7 +444,7 @@ def score_modules(attr: np.ndarray, unit: np.ndarray, modules: pd.DataFrame, G: 
     z = (net - mu) / sd
     p = (1 + (np.abs(nn - mu) >= np.abs(net - mu)[None, :]).sum(0)) / (n_null + 1)
     out = modules[["term", "namespace", "name"]].copy()
-    out.insert(1, "source", out["namespace"].astype(str).str.split("_").str[0])
+    out.insert(1, "source", out["namespace"].map(source_of))
     out["size"] = size
     out["weighted"] = modules["weighted"].to_numpy() if "weighted" in modules.columns else False
     out["net"], out["share_gap"], out["gross"] = net, net / (a.sum() if a.sum() else 1.0), gross

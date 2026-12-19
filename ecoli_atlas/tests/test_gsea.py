@@ -76,17 +76,17 @@ def test_drivers_of_an_axis_with_gsea(trained, train_args, atlas_files, tmp_path
             "--axis", str(axes_out / "axis_phase_summary.json"), "--gsea", "--gene-sets", str(tmp_path / "sets.tsv"),
             "--gsea-permutations", "200", "--study-boot", "20"]
     assert main(args) == 0
-    name = "axis_phase_mid_exponential_to_stationary"
-    table = pd.read_csv(out / f"drivers_{name}.tsv", sep="\t")
-    report = json.loads((out / "drivers_axis_phase.json").read_text())
+    name = "drivers_across_atlas_phase"
+    table = pd.read_csv(out / f"{name}_genes.tsv", sep="\t")
+    report = json.loads((out / f"{name}_summary.json").read_text())
     summary = report["contrasts"][0]
     assert report["axis"]["name"] == "phase" and report["classes"] == ["mid_exponential", "stationary"]
     assert summary["sum_of_attributions"] == pytest.approx(summary["score_gap_high_minus_baseline"], rel=0.05)   # completeness
     assert table.head(10)["feature"].isin(set(feat["Feature_ID"][:10])).sum() >= 6
-    gsea = pd.read_csv(out / f"gsea_{name}_up.tsv", sep="\t").set_index("term")       # the phase genes rise: in the up ranking
+    gsea = pd.read_csv(out / f"{name}_gsea_up.tsv", sep="\t").set_index("term")       # the phase genes rise: in the up ranking
     assert gsea.loc["T:PHASE", "nes"] > 0 and summary["gsea"]["up"]["terms_tested"] >= 1
-    assert (out / f"fig_gsea_{name}_up.png").stat().st_size > 5000 and "down" in summary["gsea"]
-    assert not (out / f"gsea_{name}.tsv").exists()
+    assert (out / f"{name}_gsea_up.png").stat().st_size > 5000 and "down" in summary["gsea"]
+    assert not (out / f"{name}_gsea.tsv").exists()
     # an axis summary that is not one, or a category the axis does not have, is refused
     assert main(args[:-9] + ["--axis", str(tmp_path / "sets.tsv")]) == 2
     assert main(args + ["--contrast", "mid_exponential:nope"]) == 2

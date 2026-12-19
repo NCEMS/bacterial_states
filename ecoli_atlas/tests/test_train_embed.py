@@ -344,12 +344,12 @@ def test_drivers_attributions_add_up_and_find_the_phase_genes(trained, train_arg
     assert unit_matrix(np.array([0, 0, 2, 3])).tolist() == [[1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]
     out = tmp_path / "drivers"
     assert main(["drivers", *train_args, "--models", str(trained), "--out", str(out), "--device", "cpu", "--formats", "png", "--top", "5"]) == 0
-    table = pd.read_csv(out / "drivers_phase_exponential_to_stationary.tsv", sep="\t")
-    units = pd.read_csv(out / "units_phase_exponential_to_stationary.tsv", sep="\t")
+    table = pd.read_csv(out / "drivers_across_atlas_phase_genes.tsv", sep="\t")
+    units = pd.read_csv(out / "drivers_across_atlas_phase_units.tsv", sep="\t")
     for t in (table, units):
         assert t[["study_in_top", "study_same_sign"]].stack().between(0, 1).all() and (t["study_sd"] >= 0).all()
         assert t[["joint_in_top", "joint_same_sign"]].stack().between(0, 1).all() and (t["joint_lo"] <= t["joint_hi"]).all()
-    summary = json.loads((out / "drivers_phase.json").read_text())["contrasts"][0]
+    summary = json.loads((out / "drivers_across_atlas_phase_summary.json").read_text())["contrasts"][0]
     assert summary["sum_of_attributions"] == pytest.approx(summary["score_gap_high_minus_baseline"], rel=0.05)   # completeness
     assert table["share"].sum() == pytest.approx(1.0, abs=1e-3) and table["rank"].tolist() == list(range(1, len(table) + 1))
     feat = pd.read_csv(atlas_files["features"], sep="\t", keep_default_na=False)
@@ -357,10 +357,10 @@ def test_drivers_attributions_add_up_and_find_the_phase_genes(trained, train_arg
     top = table.head(10)
     hit = top["feature"].isin(phase_genes)
     assert hit.sum() >= 7 and (top.loc[hit, "attribution"] > 0).all() and (top.loc[hit, "direction"] == "up").all()
-    units = pd.read_csv(out / "units_phase_exponential_to_stationary.tsv", sep="\t")
+    units = pd.read_csv(out / "drivers_across_atlas_phase_units.tsv", sep="\t")
     assert units["n_genes"].sum() == len(table) and units["attribution"].sum() == pytest.approx(table["attribution"].sum(), rel=1e-3)
-    assert (out / "fig_drivers_phase_exponential_to_stationary.png").stat().st_size > 5000
-    assert (out / "fig_units_phase_exponential_to_stationary.png").stat().st_size > 5000
+    assert (out / "drivers_across_atlas_phase_genes.png").stat().st_size > 5000
+    assert (out / "drivers_across_atlas_phase_units.png").stat().st_size > 5000
     assert main(["drivers", *train_args, "--models", str(trained), "--out", str(out), "--device", "cpu", "--contrast", "rich:stationary"]) == 2
 
 
@@ -370,9 +370,9 @@ def test_drivers_within_studies(trained, train_args, atlas_files, tmp_path):
     out = tmp_path / "within"
     base = ["drivers", *train_args, "--models", str(trained), "--device", "cpu", "--formats", "png", "--top", "5"]
     assert main([*base, "--out", str(out), "--within-study"]) == 0
-    table = pd.read_csv(out / "drivers_phase_within_study.tsv", sep="\t")
-    units = pd.read_csv(out / "units_phase_within_study.tsv", sep="\t")
-    summary = json.loads((out / "drivers_phase.json").read_text())["contrasts"][0]
+    table = pd.read_csv(out / "drivers_within_study_phase_genes.tsv", sep="\t")
+    units = pd.read_csv(out / "drivers_within_study_phase_units.tsv", sep="\t")
+    summary = json.loads((out / "drivers_within_study_phase_summary.json").read_text())["contrasts"][0]
     assert summary["within_study"] and summary["per"] == "class step" and summary["n_studies"]["used"] >= 2
     assert set(summary["studies"]) <= {"GSE00", "GSE03", "GSE09"}                 # the studies with both phases labelled
     assert summary["sum_of_attributions"] == pytest.approx(summary["score_gap_high_minus_baseline"], rel=0.05)   # completeness
@@ -387,7 +387,7 @@ def test_drivers_within_studies(trained, train_args, atlas_files, tmp_path):
     assert by.loc[list(medium_genes), "log2fc"].abs().max() < 1.0
     assert abs(by.loc[list(medium_genes), "log2fc"].mean() - others.mean()) < 0.3
     assert by.loc[list(medium_genes), "share"].sum() < by.loc[list(phase_genes), "share"].sum() / 4
-    assert (out / "fig_units_phase_within_study.png").stat().st_size > 5000
+    assert (out / "drivers_within_study_phase_units.png").stat().st_size > 5000
     assert main([*base, "--out", str(out), "--within-study", "--contrast", "exponential:stationary"]) == 2
     assert main([*base, "--out", str(out), "--within-x", "growth_temperature"]) == 2            # needs --within-study
     assert main([*base, "--out", str(out), "--within-study", "--within-x", "growth_temperature"]) == 2   # 37 C everywhere
@@ -397,12 +397,12 @@ def test_drivers_average_over_the_seeds_of_a_sweep(train_args, tmp_path):
     sweep, out = tmp_path / "sweep", tmp_path / "drivers"
     assert main(["train", *train_args, "--out", str(sweep), "--epochs", "4", "--seeds", "1,2,3", "--device", "cpu", "--test-frac", "0.2"]) == 0
     assert main(["drivers", *train_args, "--models", str(sweep), "--out", str(out), "--device", "cpu", "--formats", "png", "--top", "5"]) == 0
-    table = pd.read_csv(out / "drivers_phase_exponential_to_stationary.tsv", sep="\t")
+    table = pd.read_csv(out / "drivers_across_atlas_phase_genes.tsv", sep="\t")
     assert (table["n_seeds"] == 3).all() and table["seeds_same_sign"].between(0, 3).all() and table["seeds_in_top"].max() == 3
-    summary = json.loads((out / "drivers_phase.json").read_text())
+    summary = json.loads((out / "drivers_across_atlas_phase_summary.json").read_text())
     assert len(summary["models"]) == 3 and -1 <= summary["contrasts"][0]["rank_correlation_between_seeds"] <= 1
     assert main(["drivers", *train_args, "--models", str(sweep), "--out", str(out / "one"), "--device", "cpu", "--formats", "png", "--one-model"]) == 0
-    assert "n_seeds" not in pd.read_csv(out / "one" / "drivers_phase_exponential_to_stationary.tsv", sep="\t").columns
+    assert "n_seeds" not in pd.read_csv(out / "one" / "drivers_across_atlas_phase_genes.tsv", sep="\t").columns
     # an axis of the sweep's bundle: fitted again on every seed's embedding, the seeds averaged
     from ecoli_atlas.drivers import read_axis, refit_axis
     meta = train_args[train_args.index("--metadata") + 1]
@@ -416,8 +416,8 @@ def test_drivers_average_over_the_seeds_of_a_sweep(train_args, tmp_path):
         assert np.allclose(again[k], axis[k], rtol=1e-6, atol=1e-9)
     assert main(["drivers", *train_args, "--models", str(sweep), "--out", str(out / "axis"), "--device", "cpu", "--formats", "png",
                  "--axis", str(tmp_path / "axes" / "axis_phase_summary.json"), "--study-boot", "0"]) == 0
-    table = pd.read_csv(out / "axis" / "drivers_axis_phase_mid_exponential_to_stationary.tsv", sep="\t")
-    assert (table["n_seeds"] == 3).all() and len(json.loads((out / "axis" / "drivers_axis_phase.json").read_text())["models"]) == 3
+    table = pd.read_csv(out / "axis" / "drivers_across_atlas_phase_genes.tsv", sep="\t")
+    assert (table["n_seeds"] == 3).all() and len(json.loads((out / "axis" / "drivers_across_atlas_phase_summary.json").read_text())["models"]) == 3
 
 
 def test_genes_missing_from_a_strain_are_called_masked_and_not_fitted(atlas_files, tmp_path):
@@ -1232,8 +1232,8 @@ def test_embed_and_axes_over_the_seeds_of_a_sweep(train_args, atlas_files, tmp_p
     assert np.allclose(s["ordinal_seed_min"], per_seed.min(axis=1), equal_nan=True)
     assert np.allclose(s["ordinal"], per_seed[f"seed_{chosen}"], equal_nan=True, atol=1e-4)  # the bundle's axis is the chosen seed's
     assert s.loc[list(counts.columns), "ordinal_seed_median"].notna().all()
-    assert {"fig_axis_phase_series.png", "fig_heads_series.png", "fig_heads_phase_by_medium.png",
-            "fig_heads_seed_votes.png"} <= {p.name for p in out.iterdir()}
+    assert {"axis_phase_series.png", "axis_heads_series.png", "axis_heads_phase_by_medium.png",
+            "axis_heads_seed_votes.png"} <= {p.name for p in out.iterdir()}
     # a query embedded without --seeds is refused
     plain = tmp_path / "plain"
     assert main(["embed", "--counts", str(tmp_path / "counts.tsv"), "--qc", str(tmp_path / "qc.tsv"), "--out", str(plain), "--device", "cpu",
@@ -1268,4 +1268,4 @@ def test_extract_writes_an_atlas_study_as_new_samples(train_args, tmp_path):
     assert main(ax + ["--out", str(tmp_path / "clash")]) == 1                     # its samples are atlas samples
     assert main(ax + ["--exclude-study", gse, "--out", str(tmp_path / "axes")]) == 0
     names = {f.name for f in (tmp_path / "axes").iterdir()}
-    assert {"fig_axis_medium_series.png", "fig_heads_series.png", "fig_heads_seed_votes.png"} <= names
+    assert {"axis_medium_series.png", "axis_heads_series.png", "axis_heads_seed_votes.png"} <= names

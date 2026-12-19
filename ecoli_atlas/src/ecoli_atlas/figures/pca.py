@@ -116,7 +116,7 @@ def fig_pca_batch(ctx, out_dir, formats) -> dict:
     subsets = matched_subsets(ctx)
     result = {"n_samples": int(M.shape[0]), "n_features": int(M.shape[1]),
               "explained_variance_pct": [float(ev[0]), float(ev[1])], "subsets": {}}
-    for name, fn in (("MG1655", "fig_pca_mg1655_batch"), ("BW25113", "fig_pca_bw_batch")):
+    for name, fn in (("MG1655", "pca_mg1655_batch"), ("BW25113", "pca_bw_batch")):
         mask = subsets[name]
         result["subsets"][name] = {"n_samples": int(mask.sum()), "n_studies": int(len(np.unique(ctx.gse[mask])))}
         fig, ax = plt.subplots(figsize=(8.5, 5.5))
@@ -126,7 +126,7 @@ def fig_pca_batch(ctx, out_dir, formats) -> dict:
     fig, ax = plt.subplots(figsize=(9.5, 6))
     _scatter(ax, xy, ev, ctx.column("strain_name"), subsets["_rich"], "strain", "Rich-medium samples by strain", topn=8, s=10)
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_pca_strain_all_complex", formats)
+    savefig(fig, out_dir, "pca_strain_all_complex", formats)
     result["subsets"]["rich_medium"] = {"n_samples": int(subsets["_rich"].sum())}
     pd.DataFrame(xy, index=pd.Index(ctx.ids, name="sample"), columns=["PC1", "PC2"]).to_csv(f"{out_dir}/{COORDS_FILE}", sep="\t",
                                                                                            float_format="%.5g")
@@ -187,7 +187,7 @@ def fig_batch_genes(ctx, out_dir, formats) -> dict:
         ax.grid(alpha=0.15, axis="x")
     fig.suptitle("Most study-variable genes within matched subsets", fontsize=12, y=1.02)
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_batch_genes", formats)
+    savefig(fig, out_dir, "batch_genes", formats)
     pd.DataFrame(rows_out, columns=["subset", "gene", "between_study_sd"]).to_csv(f"{out_dir}/batch_genes.tsv", sep="\t", index=False)
     if all(v is not None for v in tops.values()):
         a, b = set(tops["MG1655"].index), set(tops["BW25113"].index)

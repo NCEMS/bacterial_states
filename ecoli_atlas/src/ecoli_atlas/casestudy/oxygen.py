@@ -92,7 +92,7 @@ def run_oxygen(ctx, out_dir, formats=("pdf", "png"), studies=OXYGEN_CASE_STUDIES
     ax.set_title(f"Oxygen axis, {len(rows)} samples of {len(studies)} " + ("study" if len(studies) == 1 else "studies")
                  + f" (AUROC {auroc_loo:.2f} leaving each sample out)", fontsize=12, pad=34)
     fig.tight_layout()
-    savefig(fig, out, "fig_oxygen_lda_projection", formats)
+    savefig(fig, out, "oxygen_lda_projection", formats)
 
     pd.DataFrame({"gene": rho.index, "mean_within_study_rho": rho.values}).sort_values("mean_within_study_rho", ascending=False)\
         .to_csv(out / "oxygen_axis_genes.tsv", sep="\t", index=False, float_format="%.6f")

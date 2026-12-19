@@ -68,6 +68,28 @@ def test_build_module_table_from_the_sources(tmp_path):
     assert set(np.unique(plain[1])) == {0.0, 1.0} and not plain[0]["weighted"].any()
 
 
+def test_kinds_of_sets_are_ranked_apart_and_go_terms_are_modules():
+    from ecoli_atlas.modules import go_module_table, read_module_tables, source_of
+    assert [source_of(n) for n in ("regulondb_tf_regulon", "imodulon_metabolism", "kegg_pathway", "kegg_module", "biological_process", "test_a")] == [
+        "regulondb", "imodulon", "kegg_pathway", "kegg_module", "go_biological_process", "test"]
+    go = go_module_table()
+    assert {"term", "namespace", "name", "genes"} <= set(go.columns) and set(go["namespace"].map(source_of)) == {
+        "go_biological_process", "go_molecular_function", "go_cellular_component"}
+    assert read_module_tables(None, go=True).equals(go)
+    with pytest.raises(ValueError):
+        read_module_tables(None, go=False)
+    # two kinds of one database: each its own source, tested within itself
+    rng = np.random.default_rng(3)
+    F = 40
+    attr = rng.normal(0, 0.01, (2, 4, F))
+    attr[:, :, :4] += 0.3
+    mods = pd.DataFrame({"term": ["p", "m", "g"], "namespace": ["kegg_pathway", "kegg_module", "biological_process"], "name": ["p", "m", "g"], "genes": [""] * 3})
+    G = np.zeros((F, 3))
+    G[:4, 0] = G[:4, 1] = G[10:14, 2] = 1
+    res = score_modules(attr, np.arange(F), mods, G, [f"g{i}" for i in range(F)], n_null=200, n_joint=0).set_index("term")
+    assert res["source"].to_dict() == {"p": "kegg_pathway", "m": "kegg_module", "g": "go_biological_process"}
+
+
 def test_weights_count_the_members_of_a_module_differently():
     """A module whose attribution sits on its heavy members scores higher with the gene weights than without, and one
     whose attribution sits on its light members lower; the random sets carry the same weights, so equal weights change nothing."""
@@ -123,10 +145,10 @@ def test_drivers_with_modules(trained, train_args, atlas_files, tmp_path):
     args = ["drivers", *train_args, "--models", str(trained), "--out", str(out), "--device", "cpu", "--formats", "png",
             "--modules", str(tmp_path / "m.tsv"), "--module-null", "300", "--study-boot", "20"]
     assert main(args) == 0
-    res = pd.read_csv(out / "modules_phase_exponential_to_stationary.tsv", sep="\t").set_index("term")
+    res = pd.read_csv(out / "drivers_across_atlas_phase_modules.tsv", sep="\t").set_index("term")
     assert res.loc["t:phase", "z_net"] > 3 and abs(res.loc["t:phase", "z_net"]) > abs(res.loc["t:other", "z_net"])
-    assert (out / "fig_modules_phase_exponential_to_stationary_test.png").stat().st_size > 3000
-    summary = json.loads((out / "drivers_phase.json").read_text())["contrasts"][0]["modules"]
+    assert (out / "drivers_across_atlas_phase_modules_test.png").stat().st_size > 3000
+    summary = json.loads((out / "drivers_across_atlas_phase_summary.json").read_text())["contrasts"][0]["modules"]
     assert summary["namespaces"]["test"]["modules"] == 2
     assert main(args[:-6] + ["--modules", str(tmp_path / "m.tsv"), "--module-min", "50"]) == 2      # no module that large
 

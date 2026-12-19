@@ -94,7 +94,7 @@ def fig_axis_distributions(scores: pd.DataFrame, spec, thresholds: dict, out_dir
         ax.set_title(f"{pretty(spec.name)}: {METHOD_LABEL[method]}", fontsize=13)
     axes[0][0].legend(fontsize=9, frameon=False, loc="best", markerscale=1.6)
     fig.tight_layout()
-    savefig(fig, out_dir, f"fig_axis_{spec.name}_distributions", formats)
+    savefig(fig, out_dir, f"axis_{spec.name}_distributions", formats)
 
 
 MARKERS = ("o", "s", "^", "D", "v", "P", "X", "<", ">")
@@ -234,7 +234,7 @@ def fig_axis_series(scores: pd.DataFrame, series: pd.DataFrame, spec, out_dir, f
     if seeds is not None:
         extra.append(plt.Line2D([], [], marker="o", ls="", color=GREY, markersize=3, label=f"each of {seeds.shape[1]} seeds"))
     _series_legend(fig, handles if (len(studies) == 1 or by_panel) else [], extra)
-    savefig(fig, out_dir, f"fig_axis_{spec.name}_series", formats)
+    savefig(fig, out_dir, f"axis_{spec.name}_series", formats)
 
 
 def fig_axes_map(scores_x: pd.DataFrame, spec_x, scores_y: pd.DataFrame, spec_y, out_dir, formats, method: str = "ordinal",
@@ -267,7 +267,7 @@ def fig_axes_map(scores_x: pd.DataFrame, spec_x, scores_y: pd.DataFrame, spec_y,
             ax.scatter([], [], s=40, color="white", edgecolors="black", linewidths=1.0, label=f"query ({len(qs)})")
             _query_bar(fig, ax, xs, xlab, series)
         ax.legend(fontsize=9, markerscale=2, frameon=False)
-    savefig(fig, out_dir, f"fig_axes_{spec_x.name}_by_{spec_y.name}", formats)
+    savefig(fig, out_dir, f"axis_{spec_x.name}_by_{spec_y.name}", formats)
 
 
 HEAD_PROB = {"phase": "p_stationary", "medium": "p_minimal", "lab_strain": "p_lab"}
@@ -307,7 +307,7 @@ def fig_heads_series(heads: pd.DataFrame, series: pd.DataFrame, out_dir, formats
         ax.tick_params(labelsize=10)
     extra = [plt.Line2D([], [], marker="o", ls="", color=GREY, markersize=3, label=f"each of {len(seeds)} seeds")] if seeds else []
     _series_legend(fig, handles, extra)
-    savefig(fig, out_dir, "fig_heads_series", formats)
+    savefig(fig, out_dir, "axis_heads_series", formats)
 
 
 def fig_heads_seed_votes(heads: pd.DataFrame, series: pd.DataFrame, seeds: dict, out_dir, formats) -> None:
@@ -370,7 +370,7 @@ def fig_heads_seed_votes(heads: pd.DataFrame, series: pd.DataFrame, seeds: dict,
     if prefix:
         fig.suptitle(f"bars labelled by {prefix}", fontsize=10, y=1.0)
     fig.tight_layout()
-    savefig(fig, out_dir, "fig_heads_seed_votes", formats)
+    savefig(fig, out_dir, "axis_heads_seed_votes", formats)
 
 
 def fig_heads_map(atlas: pd.DataFrame | None, heads: pd.DataFrame, out_dir, formats, series: pd.DataFrame | None = None,
@@ -413,4 +413,4 @@ def fig_heads_map(atlas: pd.DataFrame | None, heads: pd.DataFrame, out_dir, form
         ax.set_ylabel(f"{pretty(y)} call: P({HEADS[y][1]})")
         ax.set_title(f"atlas coloured by its {pretty(head)} labels", fontsize=13)
         ax.legend(fontsize=9, markerscale=2, frameon=False)
-    savefig(fig, out_dir, f"fig_heads_{x}_by_{y}", formats)
+    savefig(fig, out_dir, f"axis_heads_{x}_by_{y}", formats)
